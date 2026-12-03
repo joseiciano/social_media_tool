@@ -263,7 +263,7 @@ function draftChanges(c) {
     const from = c.via === "buffer" ? "Buffer" : `${pl.name} API`, to = d.via === "buffer" ? "Buffer" : `${pl.name} API`;
     out.push([`Publish with: <strong>${from}</strong> → <strong>${to}</strong>`,
       d.via === "buffer"
-        ? `Uses 1 Buffer channel (${bufferCount() + 1} of 3 after you save). Insights stop for this account.${queued > 10 ? ` ${queued} posts are queued; Buffer allows 10.` : ""}`
+        ? (queued > 10 ? `${queued} posts are queued; Buffer allows 10.` : "")
         : `Frees 1 Buffer channel. Insights start at the next sync.`]);
   }
   return out;
@@ -331,7 +331,7 @@ function draftBox(c) {
   if (!changes.length) return "";
   return `<div class="mt-3 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm">
       <p class="font-medium text-indigo-900">Review changes before you save</p>
-      <ul class="mt-1 space-y-1.5 text-indigo-900">${changes.map(([what, effect]) => `<li>${what}<span class="block text-xs text-slate-700">${effect}</span></li>`).join("")}</ul>
+      <ul class="mt-1 space-y-1.5 text-indigo-900">${changes.map(([what, effect]) => `<li>${what}${effect ? `<span class="block text-xs text-slate-700">${effect}</span>` : ""}</li>`).join("")}</ul>
       <div class="mt-3 flex justify-end gap-2">
         <button data-act="draft-cancel" data-ch="${c.id}" class="${btnSecondary} py-1.5">Cancel</button>
         <button data-act="draft-save" data-ch="${c.id}" class="${btnPrimary} py-1.5">Save changes</button>
