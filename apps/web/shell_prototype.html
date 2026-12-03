@@ -167,7 +167,7 @@ const st = {
   profile: qs.get("profile") || "all",
   signedIn: true, next: null, menu: false, acct: false, pmenu: false, upick: false,
   connecting: null, newProfile: false, drafts: {}, saved: null, drawer: null,
-  cview: ["cards", "table", "matrix"].includes(qs.get("cview")) ? qs.get("cview") : "cards", del: false, delError: null,
+  cview: ["cards", "compact", "profile", "table", "matrix"].includes(qs.get("cview")) ? qs.get("cview") : "cards", del: false, delError: null,
   modal: null, qf: "all", week: 0, form: {}, errors: {}, notice: null,
   c: null, lastAction: "loaded",
   dark: document.documentElement.classList.contains("dark"),
@@ -444,6 +444,45 @@ function drawer() {
       <div class="flex-1 overflow-y-auto px-5 py-4 pb-32">${body}</div>
     </aside>`;
 }
+function channelsCompact() {
+  const tile = c => `<li><button data-act="ch-edit" data-ch="${c.id}" class="flex h-full w-full flex-col rounded-lg border ${draftChanges(c).length ? "border-indigo-500 ring-1 ring-indigo-500" : c.health === "reconnect" ? "border-amber-300" : "border-slate-200"} bg-white p-3 text-left hover:border-indigo-400">
+      <span class="flex items-start gap-3">${badge(c.platform, "w-9 h-9 text-xs")}
+        <span class="min-w-0 flex-1"><span class="block text-sm font-medium">${P[c.platform].name}</span><span class="block truncate text-xs text-slate-600">${esc(c.account)}</span></span></span>
+      <span class="mt-3 flex items-center justify-between gap-2">${chStatus(c)}<span class="text-xs text-slate-600">${viaLabel(c) === "Buffer" ? "Buffer" : "API"}</span></span>
+      <span class="mt-2 flex items-center justify-between text-xs text-slate-600"><span>${queueLabel(c)} queued</span><span class="truncate pl-2">${c.via === "buffer" ? "No metrics" : CH_STATS[c.id] ? "Synced " + CH_STATS[c.id].sync.replace(/^Paused.*/, "paused") : "Sync soon"}</span></span>
+    </button></li>`;
+  return attention() + visProfiles().map(p => `<section class="mb-6" aria-labelledby="pc-${p.id}">
+      <div class="mb-2 flex items-center gap-2">${profDot(p.id)}<h2 id="pc-${p.id}" class="text-sm font-semibold">${esc(p.name)}</h2><span class="text-xs text-slate-600">${channelsIn(p.id).length} accounts</span></div>
+      <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">${channelsIn(p.id).map(tile).join("")}
+        <li><button data-act="connect-open" data-profile="${p.id}" class="flex h-full min-h-[7.5rem] w-full items-center justify-center rounded-lg border-2 border-dashed border-slate-300 text-sm text-slate-600 hover:border-indigo-400 hover:text-indigo-700">+ Connect to ${esc(p.name)}</button></li>
+      </ul></section>`).join("");
+}
+function channelsProfileCards() {
+  const row = c => `<li><button data-act="ch-edit" data-ch="${c.id}" class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 ${draftChanges(c).length ? "bg-indigo-50" : ""}">
+      ${badge(c.platform, "w-7 h-7 text-[10px]")}
+      <span class="min-w-0 flex-1"><span class="block truncate text-sm">${esc(c.account)}</span><span class="block text-xs text-slate-600">${viaLabel(c)} · ${queueLabel(c)} queued</span></span>
+      ${chStatus(c)}</button></li>`;
+  const card = p => {
+    const chs = channelsIn(p.id);
+    const bad = chs.filter(c => c.health === "reconnect").length;
+    const queued = chs.reduce((a, c) => a + queuedOn(c.id), 0);
+    return `<section aria-labelledby="pp-${p.id}" class="flex flex-col rounded-xl border border-slate-200 bg-white">
+      <header class="flex items-center gap-2 border-b border-slate-200 px-4 py-3">${profDot(p.id, "w-3 h-3")}<h2 id="pp-${p.id}" class="font-semibold">${esc(p.name)}</h2>
+        <span class="ml-auto text-xs text-slate-600">${chs.length} accounts · ${queued} queued</span></header>
+      ${bad ? `<p class="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">${icon("warn", "w-3.5 h-3.5")}${bad} account${bad > 1 ? "s need" : " needs"} attention</p>` : ""}
+      <ul class="divide-y divide-slate-200">${chs.map(row).join("") || `<li class="px-4 py-3 text-sm text-slate-600">No accounts yet.</li>`}</ul>
+      <footer class="mt-auto border-t border-slate-200 px-4 py-3">
+        <p class="text-xs text-slate-600">Platforms</p>
+        <ul class="mt-2 flex flex-wrap gap-1.5">${ORDER.map(pl => chs.some(c => c.platform === pl)
+          ? `<li title="${P[pl].name}: connected">${badge(pl, "w-8 h-8 text-[10px]")}<span class="sr-only">${P[pl].name} connected</span></li>`
+          : `<li><button data-act="connect-open" data-profile="${p.id}" data-platform="${pl}" title="Connect ${P[pl].name}" class="grid h-8 w-8 place-items-center rounded-full border-2 border-dashed border-slate-300 text-xs font-bold text-slate-600 hover:border-indigo-400 hover:text-indigo-700"><span aria-hidden="true">${P[pl].short}</span><span class="sr-only">Connect ${P[pl].name} to ${esc(p.name)}</span></button></li>`).join("")}</ul>
+        <p class="mt-2 text-[11px] text-slate-600">Dashed: not connected. Select one to connect it.</p>
+      </footer>
+    </section>`;
+  };
+  return attention() + `<div class="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">${visProfiles().map(card).join("")}
+    ${isAll() ? `<button data-act="new-profile" class="min-h-[12rem] rounded-xl border-2 border-dashed border-slate-300 text-sm text-slate-600 hover:border-indigo-400 hover:text-indigo-700">+ New profile</button>` : ""}</div>`;
+}
 function channelsPage() {
   if (!db().profiles.length) return pageHead("Channels") + emptyState("channels");
   const right = `<div class="flex flex-wrap items-center gap-3"><p class="text-sm text-slate-600">Buffer: <strong class="text-slate-900">${bufferCount()} of 3</strong> channels used</p>
@@ -454,7 +493,7 @@ function channelsPage() {
       <button class="${btnPrimary}">Create profile</button><button type="button" data-act="new-profile" class="${btnSecondary}">Cancel</button></form>` : "";
   return pageHead("Channels", "Group accounts into profiles. Changes apply only when you select Save.", right) + form +
     (st.saved ? `<div role="status" class="mb-6 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">${esc(st.saved)}</div>` : "") +
-    ({ cards: channelsCards, table: channelsTable, matrix: channelsMatrix })[st.cview]();
+    ({ cards: channelsCards, compact: channelsCompact, profile: channelsProfileCards, table: channelsTable, matrix: channelsMatrix })[st.cview]();
 }
 
 /* ---------- Queue ---------- */
@@ -939,7 +978,7 @@ function protoBar(r) {
       <button data-act="reset-proto" class="px-2 py-1 rounded hover:bg-white/20">Reset</button>
     </div>
     ${r === "channels" && db().profiles.length ? `<div class="mt-1 flex flex-wrap items-center justify-center gap-1 border-t border-white/20 pt-1"><span class="px-1 text-white/70">Channels view:</span>
-      ${[["cards", "1 · Cards"], ["table", "2 · Table"], ["matrix", "3 · Matrix"]].map(([k, l]) => `<button data-act="cview" data-v="${k}" aria-pressed="${st.cview === k}" class="rounded px-2 py-1 ${st.cview === k ? "bg-[#ffffff] font-semibold text-[#000000]" : "hover:bg-white/20"}">${l}</button>`).join("")}</div>` : ""}
+      ${[["cards", "1a · Cards (current)"], ["compact", "1b · Compact cards"], ["profile", "1c · Profile cards"], ["table", "2 · Table"], ["matrix", "3 · Matrix"]].map(([k, l]) => `<button data-act="cview" data-v="${k}" aria-pressed="${st.cview === k}" class="rounded px-2 py-1 ${st.cview === k ? "bg-[#ffffff] font-semibold text-[#000000]" : "hover:bg-white/20"}">${l}</button>`).join("")}</div>` : ""}
     <p class="text-center text-[10px] text-white/70 font-mono pt-0.5">variant=${st.variant} cview=${st.cview} theme=${st.dark ? "dark" : "light"} data=${st.data} profile=${st.profile} route=/${r} signedIn=${st.signedIn} posts=${visItems().length}/${db().items.length} channels=${visChannels().length}/${db().channels.length} · ${esc(st.lastAction)}</p>
   </div>`;
 }
