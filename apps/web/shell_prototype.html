@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheduler prototype</title>
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<style>
+  body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  :focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased">
+<!--
+  PROTOTYPE - throwaway. Do not ship.
+  Three shell + queue layouts for the social media scheduler, switchable with ?variant=A|B|C
+  and ?data=empty|populated (empty = app-shell module only, populated = all modules in MAP.md).
+  Source: ~/.knowledge/github.com/joseiciano/social_media_tool/work/social-media-tool/{MAP.md, app-shell/SPEC.md}
+-->
+<div id="app"></div>
+<div id="modal"></div>
+<div id="proto"></div>
+<script>
+const EMAIL = "you@example.com";
+const TODAY = "2026-12-03";
+const VARIANTS = { A: "Sidebar + day list", B: "Top nav + week calendar", C: "Icon rail + channel board" };
+const NAV = [["channels", "Channels"], ["queue", "Queue"], ["media", "Media"], ["insights", "Insights"]];
+const PROTECTED = NAV.map(n => n[0]);
+const AUTH = ["signin", "signup", "reset"];
+
+const P = {
+  linkedin: { name: "LinkedIn", short: "in", color: "bg-sky-700" },
+  x:        { name: "X",        short: "X",  color: "bg-neutral-900" },
+  tiktok:   { name: "TikTok",   short: "TT", color: "bg-pink-700" },
+  bluesky:  { name: "Bluesky",  short: "bs", color: "bg-blue-600" },
+  youtube:  { name: "YouTube",  short: "YT", color: "bg-red-700" },
+};
+const ORDER = ["linkedin", "x", "tiktok", "bluesky", "youtube"];
+const LIM = {
+  linkedin: { sec: 1800, chars: 3000 }, x: { sec: 140, chars: 280 }, tiktok: { sec: 600, chars: 2200 },
+  bluesky: { sec: 180, chars: 300 }, youtube: { sec: 43200, chars: 5000 },
+};
+const STATUS = {
+  scheduled:  ["Scheduled",  "bg-slate-100 text-slate-700",     "border-slate-400",   "sleeping"],
+  publishing: ["Publishing", "bg-amber-100 text-amber-900",     "border-amber-500",   "running"],
+  published:  ["Published",  "bg-emerald-100 text-emerald-800", "border-emerald-600", "complete"],
+  failed:     ["Failed",     "bg-red-100 text-red-800",         "border-red-600",     "errored"],
+  cancelled:  ["Cancelled",  "bg-slate-100 text-slate-500 line-through", "border-slate-300", "terminated"],
+};
+const CH_STATS = {
+  linkedin: { views: 12400, likes: 640, comments: 88, followers: "+42", sync: "12 min ago" },
+  x:        { views: 8100,  likes: 410, comments: 57, followers: "+19", sync: "12 min ago" },
+  bluesky:  { views: 1900,  likes: 330, comments: 69, followers: "+11", sync: "Paused: reconnect needed" },
+  youtube:  { views: 5300,  likes: 220, comments: 31, followers: "+8",  sync: "3 min ago" },
+};
+
+function seed() {
+  return {
+    channels: [
+      { id: "linkedin", account: "Studio Example",      via: "api",    health: "ok" },
+      { id: "x",        account: "@studio_example",     via: "api",    health: "ok" },
+      { id: "tiktok",   account: "@studio.example",     via: "buffer", health: "ok" },
+      { id: "bluesky",  account: "@studio.example.com", via: "api",    health: "reconnect" },
+    ],
+    media: [
+      { id: "m1", name: "launch-teaser.mp4",     sec: 42,  res: "1080×1920", mb: 38,  grad: "from-indigo-500 to-pink-500",  link: "Dec 4, 12:00 PM (TikTok through Buffer)" },
+      { id: "m2", name: "studio-tour.mp4",       sec: 252, res: "1920×1080", mb: 410, grad: "from-emerald-500 to-sky-700" },
+      { id: "m3", name: "behind-the-scenes.mov", sec: 65,  res: "1080×1920", mb: 61,  grad: "from-amber-500 to-rose-600" },
+      { id: "m4", name: "q4-recap.mp4",          sec: 150, res: "1920×1080", mb: 128, grad: "from-slate-600 to-indigo-800" },
+    ],
+    items: [
+      { id: "p1",  at: "2026-12-02T17:00", ch: "linkedin", media: "m1", caption: "We built a thing. 42 seconds on why it matters.", status: "published", m: { views: 3120, likes: 184, comments: 22 } },
+      { id: "p2",  at: "2026-12-02T17:00", ch: "x",        media: "m1", caption: "We built a thing. 42 seconds on why it matters.", status: "published", m: { views: 2410, likes: 96, comments: 11 } },
+      { id: "p3",  at: "2026-12-03T09:00", ch: "bluesky",  media: "m3", caption: "Behind the scenes of this week's shoot.", status: "published", m: { views: 640, likes: 88, comments: 14 } },
+      { id: "p4",  at: "2026-12-03T11:30", ch: "x",        media: "m3", caption: "Behind the scenes of this week's shoot.", status: "failed", attempts: 6, error: "X API 503 Service Unavailable. Stopped after 6 attempts." },
+      { id: "p5",  at: "2026-12-03T14:00", ch: "linkedin", media: "m3", caption: "Behind the scenes of this week's shoot.", status: "publishing", attempts: 1 },
+      { id: "p6",  at: "2026-12-04T12:00", ch: "tiktok",   media: "m1", caption: "42 seconds. That's all it takes. #launch", status: "scheduled" },
+      { id: "p7",  at: "2026-12-04T18:00", ch: "bluesky",  media: "m1", caption: "In case you missed it yesterday: the launch teaser.", status: "scheduled" },
+      { id: "p8",  at: "2026-12-05T10:00", ch: "linkedin", media: "m2", caption: "Take a 4 minute tour of the studio where we make everything.", status: "scheduled" },
+      { id: "p9",  at: "2026-12-06T09:00", ch: "x",        media: "m3", caption: "Weekend reading: how we shoot in one take.", status: "scheduled" },
+      { id: "p10", at: "2026-12-08T16:00", ch: "tiktok",   media: "m3", caption: "POV: one take, no retakes.", status: "scheduled" },
+      { id: "p11", at: "2026-12-09T08:30", ch: "linkedin", media: "m4", caption: "Q4 recap: what shipped and what slipped.", status: "scheduled" },
+    ],
+  };
+}
+const FULL = seed();
+const EMPTY = { channels: [], media: [], items: [] };
+
+const qs = new URLSearchParams(location.search);
+const st = {
+  variant: VARIANTS[qs.get("variant")] ? qs.get("variant") : "A",
+  data: qs.get("data") === "empty" ? "empty" : "populated",
+  signedIn: true, next: null, menu: false, acct: false, connecting: null,
+  modal: null, qf: "all", week: 0, form: {}, errors: {}, notice: null,
+  c: null, lastAction: "loaded",
+};
+const db = () => (st.data === "empty" ? EMPTY : FULL);
+
+const I = {
+  channels: '<path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1 1"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1-1"/>',
+  queue: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/>',
+  media: '<rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3z"/>',
+  insights: '<path d="M3 3v18h18"/><path d="M8 16v-5M13 16V8M18 16V7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  play: '<path d="m8 5 11 7-11 7z" fill="currentColor"/>',
+  check: '<path d="m5 12 5 5 9-10"/>',
+  warn: '<path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17.5v.01"/>',
+  upload: '<path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/>',
+};
+const icon = (n, c = "w-5 h-5") => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+const fmtDay = s => new Date(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+const fmtTime = s => new Date(s).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const dur = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+const num = n => (n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n));
+const chan = id => db().channels.find(c => c.id === id);
+const mediaById = id => db().media.find(m => m.id === id);
+const bufferCount = () => db().channels.filter(c => c.via === "buffer").length;
+const queuedOn = ch => db().items.filter(i => i.ch === ch && i.status === "scheduled").length;
+
+const badge = (id, sz = "w-6 h-6 text-[10px]") => `<span class="inline-grid shrink-0 place-items-center ${sz} rounded-full ${P[id].color} text-white font-bold" aria-hidden="true">${P[id].short}</span>`;
+const statusPill = s => `<span class="inline-block shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATUS[s][1]}">${STATUS[s][0]}</span>`;
+const thumb = (m, cls) => `<div class="${cls} shrink-0 rounded bg-gradient-to-br ${m ? m.grad : "from-slate-300 to-slate-400"} grid place-items-center text-white/90">${icon("play", "w-4 h-4")}</div>`;
+const btnPrimary = "inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50";
+const btnSecondary = "inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50";
+const logo = () => `<a href="#/queue" class="flex items-center gap-2 font-semibold"><span class="grid place-items-center w-8 h-8 rounded-lg bg-indigo-600 text-white text-sm">S</span><span>Scheduler</span></a>`;
+
+function route() { return location.hash.replace(/^#\/?/, "") || "queue"; }
+function go(r) { location.hash = "#/" + r; }
+function setParam(k, v) { qs.set(k, v); history.replaceState(null, "", "?" + qs.toString() + location.hash); }
+function act(msg) { st.lastAction = msg; }
+
+/* ---------- empty states (app-shell) ---------- */
+const EMPTY_COPY = {
+  channels: ["No channels yet", "Connect your LinkedIn, X, TikTok, Bluesky and YouTube accounts. Then you can post to all of them from one place."],
+  queue: ["Nothing scheduled", "Your scheduled and published posts show here. Connect a channel and upload a video to schedule your first post."],
+  media: ["No videos yet", "Upload videos here. Each video is checked against the limits of each platform before you schedule it."],
+  insights: ["No insights yet", "Views, likes and comments for your posts show here after they are published."],
+};
+function emptyState(area) {
+  const [t, d] = EMPTY_COPY[area];
+  return `<div class="mx-auto max-w-md text-center py-20">
+    <div class="mx-auto grid place-items-center w-14 h-14 rounded-full bg-indigo-50 text-indigo-700">${icon(area, "w-7 h-7")}</div>
+    <h2 class="mt-4 text-lg font-semibold">${t}</h2>
+    <p class="mt-2 text-sm text-slate-600">${d}</p>
+  </div>`;
+}
+const pageHead = (title, sub, right = "") => `<header class="flex flex-wrap items-end justify-between gap-3 mb-6">
+  <div><h1 class="text-2xl font-semibold">${title}</h1>${sub ? `<p class="mt-1 text-sm text-slate-600">${sub}</p>` : ""}</div>${right}</header>`;
+
+/* ---------- Channels ---------- */
+function channelsPage() {
+  if (!db().channels.length && st.data === "empty") return pageHead("Channels") + emptyState("channels");
+  const nb = bufferCount();
+  return pageHead("Channels", "Connect each account directly, or send it through your Buffer account.",
+    `<p class="text-sm text-slate-600">Buffer: <strong class="text-slate-900">${nb} of 3</strong> channels used</p>`) +
+  `<ul class="grid gap-3 lg:grid-cols-2">${ORDER.map(id => {
+    const c = chan(id);
+    const head = `<div class="flex items-center gap-3">${badge(id, "w-10 h-10 text-sm")}
+      <div class="flex-1 min-w-0"><h2 class="font-medium">${P[id].name}</h2><p class="text-sm text-slate-600 truncate">${c ? esc(c.account) : "Not connected"}</p></div>
+      ${c ? (c.health === "ok" ? `<span class="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-xs font-medium">Connected</span>` : `<span class="rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-xs font-medium">Reconnect needed</span>`)
+          : `<button data-act="connecting" data-ch="${id}" class="${btnSecondary}" aria-expanded="${st.connecting === id}">Connect</button>`}
+    </div>`;
+    let body = "";
+    if (c) {
+      body = `<div class="mt-4 flex flex-wrap items-center gap-3 text-sm">
+        <label for="via-${id}" class="text-slate-600">Publish with</label>
+        <select id="via-${id}" data-change="via" data-ch="${id}" class="rounded-md border-slate-300 border px-2 py-1 bg-white">
+          <option value="api" ${c.via === "api" ? "selected" : ""}>${P[id].name} API</option>
+          <option value="buffer" ${c.via === "buffer" ? "selected" : ""} ${c.via !== "buffer" && nb >= 3 ? "disabled" : ""}>Buffer</option>
+        </select>
+        <button data-act="disconnect" data-ch="${id}" class="ml-auto text-slate-600 underline hover:text-slate-900">Disconnect</button>
+      </div>
+      ${c.via === "buffer" ? `<p class="mt-2 text-xs text-slate-600">${queuedOn(id)} of 10 queued posts used on your Buffer plan. Metrics are not available through Buffer.</p>` : ""}
+      ${c.health === "reconnect" ? `<div class="mt-3 rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">${P[id].name} sign-in expired. Posts to this channel fail until you reconnect.
+        <button data-act="reconnect" data-ch="${id}" class="font-medium underline">Reconnect</button></div>` : ""}`;
+    } else if (st.connecting === id) {
+      body = `<div class="mt-4 grid gap-2 sm:grid-cols-2">
+        <button data-act="connect" data-ch="${id}" data-via="api" class="rounded-lg border border-slate-300 p-3 text-left hover:border-indigo-500">
+          <span class="block text-sm font-medium">Connect directly</span>
+          <span class="block mt-1 text-xs text-slate-600">Uses the ${P[id].name} API. Includes insights.</span></button>
+        <button data-act="connect" data-ch="${id}" data-via="buffer" ${nb >= 3 ? "disabled" : ""} class="rounded-lg border border-slate-300 p-3 text-left hover:border-indigo-500 disabled:opacity-50">
+          <span class="block text-sm font-medium">Through Buffer</span>
+          <span class="block mt-1 text-xs text-slate-600">Uses your Buffer plan. No insights. ${nb} of 3 Buffer channels used.</span></button>
+      </div>`;
+    }
+    return `<li class="bg-white border border-slate-200 rounded-lg p-4">${head}${body}</li>`;
+  }).join("")}</ul>`;
+}
+
+/* ---------- Queue ---------- */
+function filtered() {
+  const items = [...db().items].sort((a, b) => a.at.localeCompare(b.at));
+  return st.qf === "all" ? items : items.filter(i => i.status === st.qf);
+}
+function chanLine(i) {
+  const c = chan(i.ch);
+  return `${badge(i.ch, "w-4 h-4 text-[8px]")}<span>${P[i.ch].name}</span>${c && c.via === "buffer" ? `<span class="rounded bg-slate-100 px-1 text-[10px] text-slate-600">via Buffer</span>` : ""}`;
+}
+function itemWarning(i) {
+  if (i.status === "failed") return `<p class="mt-1 text-xs text-red-700">${esc(i.error)}</p>`;
+  const c = chan(i.ch);
+  if (i.status === "scheduled" && c && c.health === "reconnect") return `<p class="mt-1 text-xs text-amber-800">Reconnect ${P[i.ch].name} or this post fails.</p>`;
+  return "";
+}
+function filterTabs() {
+  const tabs = [["all", "All"], ["scheduled", "Scheduled"], ["failed", "Failed"], ["published", "Published"]];
+  return `<div role="group" aria-label="Filter posts" class="flex gap-1 mb-4 overflow-x-auto">${tabs.map(([k, l]) => {
+    const n = k === "all" ? db().items.length : db().items.filter(i => i.status === k).length;
+    return `<button data-act="qf" data-v="${k}" aria-pressed="${st.qf === k}" class="rounded-full px-3 py-1 text-sm whitespace-nowrap ${st.qf === k ? "bg-slate-900 text-white" : "bg-white border border-slate-300 text-slate-700 hover:bg-slate-50"}">${l} <span class="opacity-70">${n}</span></button>`;
+  }).join("")}</div>`;
+}
+
+function queueA() {
+  const groups = {};
+  filtered().forEach(i => (groups[i.at.slice(0, 10)] ||= []).push(i));
+  const days = Object.keys(groups);
+  return filterTabs() + (days.length ? days.map(d => `<section class="mb-6">
+    <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-600">${d === TODAY ? "Today · " : ""}${fmtDay(d + "T12:00")}</h2>
+    <ul class="mt-2 bg-white rounded-lg border border-slate-200 divide-y divide-slate-200">${groups[d].map(i => `<li>
+      <button data-act="detail" data-id="${i.id}" class="w-full flex items-center gap-3 md:gap-4 px-3 md:px-4 py-3 text-left hover:bg-slate-50">
+        <time class="w-16 md:w-20 shrink-0 text-sm tabular-nums text-slate-700">${fmtTime(i.at)}</time>
+        ${thumb(mediaById(i.media), "w-9 h-12")}
+        <div class="flex-1 min-w-0">
+          <p class="text-sm truncate">${esc(i.caption)}</p>
+          <p class="mt-0.5 flex items-center gap-1.5 text-xs text-slate-600">${chanLine(i)}</p>
+          ${itemWarning(i)}
+        </div>
+        ${statusPill(i.status)}
+      </button></li>`).join("")}</ul></section>`).join("")
+    : `<p class="text-sm text-slate-600 py-10 text-center">No posts match this filter.</p>`);
+}
+
+function weekDays() {
+  const start = new Date("2026-11-30T12:00");
+  start.setDate(start.getDate() + st.week * 7);
+  return [...Array(7)].map((_, k) => { const d = new Date(start); d.setDate(start.getDate() + k); return d.toISOString().slice(0, 10); });
+}
+function queueB() {
+  const days = weekDays();
+  const items = filtered();
+  return `<div class="flex items-center justify-between mb-3">
+      <div class="flex items-center gap-1">
+        <button data-act="week" data-v="-1" class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm" aria-label="Previous week">‹</button>
+        <button data-act="week" data-v="1" class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm" aria-label="Next week">›</button>
+        <h2 class="ml-2 text-sm font-semibold">${fmtDay(days[0] + "T12:00")} – ${fmtDay(days[6] + "T12:00")}</h2>
+      </div>
+      <ul class="hidden sm:flex gap-3 text-xs text-slate-600">${["scheduled", "publishing", "published", "failed"].map(s => `<li class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm border-l-4 ${STATUS[s][2]}"></span>${STATUS[s][0]}</li>`).join("")}</ul>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-7 gap-px bg-slate-200 border border-slate-200 rounded-lg overflow-hidden">${days.map(d => {
+      const dt = new Date(d + "T12:00");
+      const its = items.filter(i => i.at.startsWith(d));
+      const past = d < TODAY;
+      return `<div class="bg-white ${past ? "bg-slate-50" : ""} md:min-h-[26rem] p-2 flex flex-col">
+        <h3 class="flex md:block items-baseline gap-2 mb-2 ${d === TODAY ? "text-indigo-700" : "text-slate-600"}">
+          <span class="text-xs font-semibold uppercase">${dt.toLocaleDateString("en-US", { weekday: "short" })}</span>
+          <span class="md:block text-lg font-semibold ${d === TODAY ? "" : "text-slate-900"}">${dt.getDate()}</span></h3>
+        ${its.map(i => `<button data-act="detail" data-id="${i.id}" class="w-full text-left rounded-md border-l-4 ${STATUS[i.status][2]} bg-slate-50 hover:bg-slate-100 p-1.5 mb-1.5">
+          <span class="flex items-center gap-1 text-[11px] text-slate-700">${badge(i.ch, "w-4 h-4 text-[8px]")} ${fmtTime(i.at)}</span>
+          <span class="block text-xs line-clamp-2">${esc(i.caption)}</span></button>`).join("")}
+        ${past || !db().channels.length ? "" : `<button data-act="compose" data-day="${d}" class="mt-auto w-full rounded-md py-1 text-xs text-slate-600 hover:bg-indigo-50 hover:text-indigo-700">+ Add</button>`}
+      </div>`;
+    }).join("")}</div>`;
+}
+
+function queueC() {
+  const items = filtered();
+  return filterTabs() + `<div class="flex gap-4 overflow-x-auto pb-4 snap-x">${db().channels.map(c => {
+    const its = items.filter(i => i.ch === c.id);
+    return `<section class="w-72 shrink-0 snap-start bg-slate-100 rounded-xl p-3" aria-label="${P[c.id].name} queue">
+      <header class="flex items-center gap-2 mb-3">${badge(c.id, "w-8 h-8 text-xs")}
+        <div class="min-w-0 flex-1"><h2 class="text-sm font-semibold">${P[c.id].name}</h2><p class="text-xs text-slate-600 truncate">${esc(c.account)}</p></div>
+        ${c.via === "buffer" ? `<span class="rounded bg-white px-1.5 py-0.5 text-[11px] text-slate-700">Buffer ${queuedOn(c.id)}/10</span>` : ""}
+      </header>
+      ${c.health === "reconnect" ? `<div class="mb-2 rounded-md bg-amber-50 border border-amber-200 p-2 text-xs text-amber-900">Sign-in expired. <button data-act="reconnect" data-ch="${c.id}" class="font-medium underline">Reconnect</button></div>` : ""}
+      ${its.map(i => `<button data-act="detail" data-id="${i.id}" class="w-full bg-white rounded-lg border border-slate-200 p-3 mb-2 text-left hover:border-indigo-400">
+        <div class="flex gap-3">${thumb(mediaById(i.media), "w-10 h-14")}
+          <div class="min-w-0 flex-1"><p class="text-xs text-slate-600">${fmtDay(i.at)} · ${fmtTime(i.at)}</p>
+          <p class="mt-0.5 text-sm line-clamp-2">${esc(i.caption)}</p></div></div>
+        <div class="mt-2 flex items-center justify-between">${statusPill(i.status)}${i.status === "failed" ? `<span class="text-xs text-red-700">${i.attempts} attempts</span>` : ""}</div>
+      </button>`).join("") || `<p class="text-xs text-slate-600 px-1 py-2">No posts.</p>`}
+      <button data-act="compose" data-ch="${c.id}" class="w-full rounded-lg border-2 border-dashed border-slate-300 py-2 text-sm text-slate-600 hover:border-indigo-400 hover:text-indigo-700">+ Add to queue</button>
+    </section>`;
+  }).join("")}</div>`;
+}
+
+function queuePage() {
+  if (!db().items.length && st.data === "empty") return pageHead("Queue") + emptyState("queue");
+  const sub = `${db().items.filter(i => i.status === "scheduled").length} scheduled across ${db().channels.length} channels`;
+  const right = db().channels.length ? `<button data-act="compose" class="${btnPrimary}">${icon("plus", "w-4 h-4")}New post</button>` : "";
+  return pageHead("Queue", sub, st.variant === "A" ? "" : right) + ({ A: queueA, B: queueB, C: queueC })[st.variant]();
+}
+
+/* ---------- Media ---------- */
+function check(m, ch, caption = "") {
+  if (m.uploading != null) return { ok: false, msg: "Still uploading" };
+  if (m.sec > LIM[ch].sec) return { ok: false, msg: `Too long for ${P[ch].name} (max ${dur(LIM[ch].sec)})` };
+  if (caption.length > LIM[ch].chars) return { ok: false, msg: `Caption too long for ${P[ch].name} (max ${LIM[ch].chars})` };
+  return { ok: true, msg: `Fits ${P[ch].name}` };
+}
+function mediaPage() {
+  const ms = db().media;
+  const right = `<button data-act="upload" class="${btnPrimary}">${icon("upload", "w-4 h-4")}Upload video</button>`;
+  if (!ms.length) return pageHead("Media", "", st.data === "empty" ? "" : right) + emptyState("media");
+  return pageHead("Media", "Videos are checked against each platform's limits.", right) +
+  `<ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">${ms.map(m => {
+    const up = m.uploading != null;
+    const fails = up ? [] : ORDER.map(ch => check(m, ch)).filter(r => !r.ok);
+    return `<li class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div class="relative aspect-video bg-gradient-to-br ${m.grad} grid place-items-center text-white/90">${icon("play", "w-8 h-8")}
+        ${up ? "" : `<span class="absolute bottom-2 right-2 rounded bg-black/70 px-1.5 py-0.5 text-xs text-white tabular-nums">${dur(m.sec)}</span>`}</div>
+      <div class="p-3">
+        <h2 class="text-sm font-medium truncate">${esc(m.name)}</h2>
+        ${up ? `<div class="mt-2"><div class="h-1.5 rounded bg-slate-200" role="progressbar" aria-valuenow="${m.uploading}" aria-valuemin="0" aria-valuemax="100" aria-label="Upload progress"><div class="h-1.5 rounded bg-indigo-600" style="width:${m.uploading}%"></div></div><p class="mt-1 text-xs text-slate-600">Uploading ${m.uploading}%</p></div>`
+        : `<p class="mt-0.5 text-xs text-slate-600">${dur(m.sec)} · ${m.res} · ${m.mb} MB</p>
+        <ul class="mt-3 flex flex-wrap gap-1.5" aria-label="Platform checks">${ORDER.map(ch => { const r = check(m, ch); return `<li title="${r.msg}" class="flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${r.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}">${icon(r.ok ? "check" : "close", "w-3 h-3")}${P[ch].name}</li>`; }).join("")}</ul>
+        ${fails.map(f => `<p class="mt-1.5 text-xs text-red-700">${f.msg}</p>`).join("")}
+        ${m.link ? `<p class="mt-2 text-xs text-slate-600">Temporary public link active until ${m.link}. Deleted after the post goes out.</p>` : ""}`}
+      </div></li>`;
+  }).join("")}</ul>`;
+}
+
+/* ---------- Insights ---------- */
+function insightsPage() {
+  const chs = db().channels;
+  if (!chs.length) return pageHead("Insights") + emptyState("insights");
+  const native = chs.filter(c => c.via === "api" && CH_STATS[c.id]);
+  const sum = k => native.reduce((a, c) => a + CH_STATS[c.id][k], 0);
+  const tiles = [["Views", num(sum("views")), "+12% vs previous 30 days"], ["Likes", num(sum("likes")), "+4%"], ["Comments", num(sum("comments")), "-3%"], ["Posts published", db().items.filter(i => i.status === "published").length, "Last 30 days"]];
+  const vals = [...Array(30)].map((_, i) => Math.round(500 + 260 * Math.sin(i / 3.2) + ((i * 37) % 180) + i * 12));
+  const max = Math.max(...vals);
+  const published = db().items.filter(i => i.status === "published");
+  return pageHead("Insights", "Direct channels only. Buffer channels do not share metrics.",
+    `<label class="text-sm text-slate-600">Range <select class="ml-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-900"><option>Last 30 days</option><option>Last 7 days</option><option>Last 90 days</option></select></label>`) +
+  `<dl class="grid grid-cols-2 lg:grid-cols-4 gap-3">${tiles.map(([l, v, d]) => `<div class="bg-white border border-slate-200 rounded-lg p-4"><dt class="text-xs text-slate-600">${l}</dt><dd class="mt-1 text-2xl font-semibold tabular-nums">${v}</dd><dd class="text-xs text-slate-600">${d}</dd></div>`).join("")}</dl>
+  <section class="mt-4 bg-white border border-slate-200 rounded-lg p-4">
+    <h2 class="text-sm font-semibold">Views per day</h2>
+    <svg viewBox="0 0 300 100" preserveAspectRatio="none" class="mt-3 w-full h-32" role="img" aria-label="Bar chart of daily views for the last 30 days, peak ${max}">
+      ${vals.map((v, i) => `<rect x="${i * 10 + 1}" y="${100 - (v / max) * 96}" width="8" height="${(v / max) * 96}" rx="1" fill="#6366f1"><title>${v} views</title></rect>`).join("")}
+    </svg>
+  </section>
+  <section class="mt-4 bg-white border border-slate-200 rounded-lg overflow-x-auto">
+    <h2 class="text-sm font-semibold px-4 pt-4">By channel</h2>
+    <table class="mt-2 w-full text-sm"><thead class="text-left text-xs text-slate-600"><tr><th class="px-4 py-2 font-medium">Channel</th><th class="px-4 py-2 font-medium text-right">Views</th><th class="px-4 py-2 font-medium text-right">Likes</th><th class="px-4 py-2 font-medium text-right">Comments</th><th class="px-4 py-2 font-medium text-right">Followers</th><th class="px-4 py-2 font-medium">Last sync</th></tr></thead>
+    <tbody class="divide-y divide-slate-200">${chs.map(c => {
+      const s = CH_STATS[c.id];
+      const name = `<td class="px-4 py-2"><span class="flex items-center gap-2">${badge(c.id, "w-5 h-5 text-[9px]")}${P[c.id].name}</span></td>`;
+      if (c.via === "buffer") return `<tr>${name}<td colspan="5" class="px-4 py-2 text-slate-600 italic">Cannot view metrics while using Buffer</td></tr>`;
+      return `<tr>${name}<td class="px-4 py-2 text-right tabular-nums">${num(s.views)}</td><td class="px-4 py-2 text-right tabular-nums">${s.likes}</td><td class="px-4 py-2 text-right tabular-nums">${s.comments}</td><td class="px-4 py-2 text-right tabular-nums">${s.followers}</td><td class="px-4 py-2 ${c.health === "reconnect" ? "text-amber-800" : "text-slate-600"}">${s.sync}</td></tr>`;
+    }).join("")}</tbody></table>
+  </section>
+  <section class="mt-4 bg-white border border-slate-200 rounded-lg overflow-x-auto">
+    <h2 class="text-sm font-semibold px-4 pt-4">By post</h2>
+    <table class="mt-2 w-full text-sm"><thead class="text-left text-xs text-slate-600"><tr><th class="px-4 py-2 font-medium">Post</th><th class="px-4 py-2 font-medium">Published</th><th class="px-4 py-2 font-medium text-right">Views</th><th class="px-4 py-2 font-medium text-right">Likes</th><th class="px-4 py-2 font-medium text-right">Comments</th></tr></thead>
+    <tbody class="divide-y divide-slate-200">${published.map(i => `<tr>
+      <td class="px-4 py-2"><span class="flex items-center gap-2 min-w-[14rem]">${badge(i.ch, "w-5 h-5 text-[9px]")}<span class="truncate">${esc(i.caption)}</span></span></td>
+      <td class="px-4 py-2 whitespace-nowrap text-slate-600">${fmtDay(i.at)}</td>
+      ${chan(i.ch)?.via === "buffer" || !i.m ? `<td colspan="3" class="px-4 py-2 text-slate-600 italic">Cannot view metrics while using Buffer</td>`
+        : `<td class="px-4 py-2 text-right tabular-nums">${num(i.m.views)}</td><td class="px-4 py-2 text-right tabular-nums">${i.m.likes}</td><td class="px-4 py-2 text-right tabular-nums">${i.m.comments}</td>`}
+    </tr>`).join("")}</tbody></table>
+  </section>`;
+}
+
+/* ---------- Shells ---------- */
+function acctMenu(pos) {
+  return `<div data-acct class="absolute ${pos} z-30 w-56 rounded-lg border border-slate-200 bg-white p-2 shadow-lg text-slate-900">
+    <p class="px-2 pt-1 text-xs text-slate-600">Signed in as</p><p class="px-2 pb-2 text-sm font-medium truncate">${EMAIL}</p>
+    <button data-act="signout" class="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100">Sign out</button></div>`;
+}
+function acctButton(cls, pos) {
+  return `<div class="relative" data-acct><button data-act="acct" aria-expanded="${st.acct}" aria-haspopup="menu" class="${cls}"><span class="sr-only">Account menu</span>Y</button>${st.acct ? acctMenu(pos) : ""}</div>`;
+}
+
+function shellA(r, body) {
+  return `<div class="min-h-screen md:flex">
+    <header class="md:hidden flex items-center justify-between bg-white border-b border-slate-200 px-4 h-14">${logo()}
+      <button data-act="menu" aria-expanded="${st.menu}" aria-controls="sidenav" class="p-2 rounded-md hover:bg-slate-100">${icon(st.menu ? "close" : "menu")}<span class="sr-only">Menu</span></button></header>
+    <nav id="sidenav" aria-label="Main" class="${st.menu ? "flex" : "hidden"} md:flex flex-col md:w-60 md:shrink-0 md:h-screen md:sticky md:top-0 bg-white border-b md:border-b-0 md:border-r border-slate-200 px-3 py-4">
+      <div class="hidden md:block px-2 mb-6">${logo()}</div>
+      ${db().channels.length ? `<button data-act="compose" class="${btnPrimary} w-full mb-4">${icon("plus", "w-4 h-4")}New post</button>` : ""}
+      <ul class="space-y-1">${NAV.map(([k, l]) => `<li><a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium ${k === r ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-100"}">${icon(k)}${l}</a></li>`).join("")}</ul>
+      <div class="mt-6 md:mt-auto border-t border-slate-200 pt-4 px-2">
+        <p class="text-xs text-slate-600">Signed in as</p><p class="text-sm font-medium truncate">${EMAIL}</p>
+        <button data-act="signout" class="mt-2 text-sm text-slate-700 underline hover:text-slate-900">Sign out</button>
+      </div>
+    </nav>
+    <main class="flex-1 min-w-0 px-4 md:px-8 py-6 pb-32">${body}</main>
+  </div>`;
+}
+
+function shellB(r, body) {
+  return `<header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 h-14 flex items-center gap-6">${logo()}
+      <nav aria-label="Main" class="hidden md:flex self-stretch gap-1">${NAV.map(([k, l]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex items-center px-3 text-sm font-medium border-b-2 ${k === r ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-700 hover:text-slate-900"}">${l}</a>`).join("")}</nav>
+      <div class="ml-auto flex items-center gap-2">
+        ${acctButton("grid place-items-center w-9 h-9 rounded-full bg-slate-200 text-sm font-semibold hover:bg-slate-300", "right-0 top-11")}
+        <button data-act="menu" aria-expanded="${st.menu}" aria-controls="topnav-m" class="md:hidden p-2 rounded-md hover:bg-slate-100">${icon(st.menu ? "close" : "menu")}<span class="sr-only">Menu</span></button>
+      </div>
+    </div>
+    ${st.menu ? `<nav id="topnav-m" aria-label="Main" class="md:hidden border-t border-slate-200 px-4 py-2"><ul>${NAV.map(([k, l]) => `<li><a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="block py-2 text-sm font-medium ${k === r ? "text-indigo-700" : "text-slate-700"}">${l}</a></li>`).join("")}</ul></nav>` : ""}
+  </header>
+  <main class="max-w-6xl mx-auto px-4 py-6 pb-32">${body}</main>`;
+}
+
+function shellC(r, body) {
+  return `<div class="min-h-screen md:flex">
+    <nav aria-label="Main" class="fixed bottom-0 inset-x-0 z-20 bg-slate-900 text-slate-300 flex justify-around px-2 py-1 md:static md:sticky md:top-0 md:h-screen md:w-20 md:flex-col md:justify-start md:items-center md:gap-1 md:py-4">
+      <a href="#/queue" class="hidden md:grid place-items-center w-10 h-10 mb-4 rounded-lg bg-indigo-500 text-white font-semibold" aria-label="Scheduler home">S</a>
+      ${NAV.map(([k, l]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex flex-col items-center gap-0.5 w-16 py-1.5 rounded-lg text-[11px] ${k === r ? "bg-slate-700 text-white" : "hover:text-white hover:bg-slate-800"}">${icon(k)}${l}</a>`).join("")}
+      ${db().channels.length ? `<button data-act="compose" class="hidden md:grid place-items-center mt-3 w-10 h-10 rounded-lg bg-indigo-500 text-white hover:bg-indigo-400" aria-label="New post">${icon("plus")}</button>` : ""}
+      <div class="hidden md:block mt-auto">${acctButton("grid place-items-center w-10 h-10 rounded-full bg-slate-700 text-sm font-semibold text-white hover:bg-slate-600", "left-12 bottom-0")}</div>
+    </nav>
+    <div class="flex-1 min-w-0">
+      <header class="md:hidden h-14 bg-white border-b border-slate-200 flex items-center justify-between px-4">${logo()}
+        ${acctButton("grid place-items-center w-9 h-9 rounded-full bg-slate-200 text-sm font-semibold", "right-0 top-11")}</header>
+      <main class="px-4 md:px-6 py-6 pb-44 md:pb-32">${body}</main>
+    </div>
+  </div>`;
+}
+
+/* ---------- Auth ---------- */
+function field(id, label, type, extra = "") {
+  const err = st.errors[id];
+  return `<div class="mt-4"><label for="${id}" class="block text-sm font-medium">${label}</label>
+    <input id="${id}" name="${id}" type="${type}" value="${esc(st.form[id] || "")}" ${err ? `aria-invalid="true" aria-describedby="${id}-err"` : ""} ${extra}
+      class="mt-1 w-full rounded-lg border ${err ? "border-red-600" : "border-slate-300"} px-3 py-2 text-sm">
+    ${err ? `<p id="${id}-err" class="mt-1 text-xs text-red-700">${err}</p>` : ""}</div>`;
+}
+function authPage(r) {
+  const n = st.notice;
+  const box = (h, inner, foot) => `<main class="min-h-screen grid place-items-center px-4 py-10"><div class="w-full max-w-sm">
+    <div class="flex justify-center">${logo()}</div>
+    <div class="mt-6 bg-white border border-slate-200 rounded-xl p-6 shadow-sm"><h1 class="text-xl font-semibold">${h}</h1>
+      ${n ? `<div role="${n.type === "error" ? "alert" : "status"}" class="mt-3 rounded-md p-3 text-sm ${n.type === "error" ? "bg-red-50 text-red-800" : n.type === "ok" ? "bg-emerald-50 text-emerald-900" : "bg-indigo-50 text-indigo-900"}">${n.text}</div>` : ""}
+      ${inner}</div>
+    <p class="mt-4 text-center text-sm text-slate-600">${foot}</p>
+    <p class="mt-6 rounded-md border border-dashed border-slate-300 p-2 text-xs text-slate-600">Prototype: password <code>wrong</code> shows the sign-in error. <code>taken@example.com</code> shows the "already registered" error.</p>
+  </div></main>`;
+  if (r === "signup") return box("Create your account", `<form data-form="signup" novalidate>
+      ${field("email", "Email", "email", 'autocomplete="email"')}${field("password", "Password", "password", 'autocomplete="new-password"')}
+      ${st.errors.password ? "" : `<p class="mt-1 text-xs text-slate-600">At least 12 characters.</p>`}
+      <button class="${btnPrimary} w-full mt-6">Create account</button></form>`,
+    `Already have an account? <a href="#/signin" class="font-medium text-indigo-700 underline">Sign in</a>`);
+  if (r === "reset") return box("Reset your password", `<form data-form="reset" novalidate>
+      <p class="mt-2 text-sm text-slate-600">We email you a link. It works once and expires in 1 hour.</p>
+      ${field("email", "Email", "email", 'autocomplete="email"')}
+      <button class="${btnPrimary} w-full mt-6">Send reset link</button></form>`,
+    `<a href="#/signin" class="font-medium text-indigo-700 underline">Back to sign in</a>`);
+  return box("Sign in", `<form data-form="signin" novalidate>
+      ${field("email", "Email", "email", 'autocomplete="email"')}${field("password", "Password", "password", 'autocomplete="current-password"')}
+      <div class="mt-2 text-right"><a href="#/reset" class="text-sm text-indigo-700 underline">Forgot password?</a></div>
+      <button class="${btnPrimary} w-full mt-4">Sign in</button></form>`,
+    `New here? <a href="#/signup" class="font-medium text-indigo-700 underline">Create an account</a>`);
+}
+
+/* ---------- Modals ---------- */
+function dialog(id, title, inner, wide = false) {
+  return `<div class="fixed inset-0 z-40 bg-slate-900/40 flex items-end md:items-center justify-center md:p-6" data-act="close-bg">
+    <div role="dialog" aria-modal="true" aria-labelledby="${id}" class="bg-white w-full ${wide ? "md:max-w-3xl" : "md:max-w-lg"} rounded-t-2xl md:rounded-2xl max-h-[92vh] overflow-y-auto shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-200 px-5 py-3"><h2 id="${id}" class="text-lg font-semibold">${title}</h2>
+        <button data-act="close" class="p-1.5 rounded-md hover:bg-slate-100" aria-label="Close">${icon("close")}</button></div>
+      ${inner}</div></div>`;
+}
+function detailModal(i) {
+  const m = mediaById(i.media), c = chan(i.ch);
+  const row = (k, v) => `<div class="flex justify-between gap-4 py-1.5"><dt class="text-slate-600">${k}</dt><dd class="text-right">${v}</dd></div>`;
+  return dialog("detail-title", "Post details", `<div class="p-5">
+    <div class="flex gap-4">${thumb(m, "w-16 h-24")}<div class="min-w-0"><p class="text-sm">${esc(i.caption)}</p><p class="mt-1 flex items-center gap-1.5 text-xs text-slate-600">${chanLine(i)}</p><div class="mt-2">${statusPill(i.status)}</div></div></div>
+    ${itemWarning(i)}
+    <dl class="mt-4 text-sm divide-y divide-slate-100">
+      ${row("Scheduled for", `${fmtDay(i.at)}, ${fmtTime(i.at)}`)}
+      ${row("Video", m ? `${esc(m.name)} (${dur(m.sec)})` : "-")}
+      ${row("Sent through", c && c.via === "buffer" ? "Buffer" : `${P[i.ch].name} API`)}
+      ${row("Job id", `<code class="text-xs">publish:${i.id}:v1</code>`)}
+      ${row("Job status", `<code class="text-xs">${STATUS[i.status][3]}</code>`)}
+      ${i.attempts ? row("Attempts", i.attempts) : ""}
+    </dl>
+    <div class="mt-5 flex flex-wrap justify-end gap-2">
+      ${i.status === "scheduled" ? `<button data-act="cancel-post" data-id="${i.id}" class="${btnSecondary}">Cancel post</button><button data-act="close" class="${btnPrimary}">Reschedule</button>` : ""}
+      ${i.status === "failed" ? `<button data-act="retry" data-id="${i.id}" class="${btnPrimary}">Retry now</button>` : ""}
+      ${["published", "publishing", "cancelled"].includes(i.status) ? `<button data-act="close" class="${btnSecondary}">Close</button>` : ""}
+    </div></div>`);
+}
+function composerChecks() {
+  const c = st.c, m = mediaById(c.media);
+  return c.chans.map(ch => {
+    const ch2 = chan(ch);
+    let r = m ? check(m, ch, c.caption) : { ok: false, msg: "Pick a video" };
+    if (r.ok && ch2.health === "reconnect") r = { ok: false, msg: `Reconnect ${P[ch].name} first` };
+    if (r.ok && ch2.via === "buffer" && queuedOn(ch) >= 10) r = { ok: false, msg: "Buffer queue is full (10 of 10)" };
+    return `<li class="flex items-center gap-2 text-xs ${r.ok ? "text-emerald-800" : "text-red-700"}">${icon(r.ok ? "check" : "warn", "w-3.5 h-3.5")}${r.msg}${r.ok ? ` · ${c.caption.length}/${LIM[ch].chars}` : ""}</li>`;
+  }).join("");
+}
+function composerModal() {
+  const c = st.c;
+  const ready = db().media.filter(m => m.uploading == null);
+  return dialog("composer-title", "New post", `<form data-form="composer" novalidate>
+    <div class="grid md:grid-cols-2 gap-6 p-5">
+      <div>
+        <fieldset><legend class="text-sm font-medium">Video</legend>
+          <div class="mt-2 grid grid-cols-4 gap-2">${ready.map(m => `<label class="relative cursor-pointer">
+            <input type="radio" name="media" value="${m.id}" ${c.media === m.id ? "checked" : ""} class="peer sr-only">
+            <div class="aspect-[3/4] rounded-md bg-gradient-to-br ${m.grad} ring-offset-2 peer-checked:ring-2 peer-checked:ring-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-400 grid place-items-end p-1"><span class="rounded bg-black/70 px-1 text-[10px] text-white">${dur(m.sec)}</span></div>
+            <span class="mt-1 block truncate text-[11px] text-slate-600">${esc(m.name)}</span></label>`).join("")}</div>
+        </fieldset>
+        <label for="caption" class="mt-4 block text-sm font-medium">Caption</label>
+        <textarea id="caption" name="caption" rows="5" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">${esc(c.caption)}</textarea>
+      </div>
+      <div>
+        <fieldset><legend class="text-sm font-medium">Channels</legend>
+          <ul class="mt-2 space-y-1">${db().channels.map(ch => `<li><label class="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50">
+            <input type="checkbox" name="chans" value="${ch.id}" ${c.chans.includes(ch.id) ? "checked" : ""} class="w-4 h-4 accent-indigo-600">
+            ${badge(ch.id, "w-5 h-5 text-[9px]")}<span class="flex-1">${P[ch.id].name}</span>${ch.via === "buffer" ? `<span class="text-[11px] text-slate-600">via Buffer</span>` : ""}</label></li>`).join("")}</ul>
+        </fieldset>
+        <ul id="checks" class="mt-3 space-y-1" aria-live="polite">${composerChecks()}</ul>
+        <fieldset class="mt-4"><legend class="text-sm font-medium">When</legend>
+          <div class="mt-2 flex gap-2"><label class="sr-only" for="date">Date</label><input id="date" name="date" type="date" value="${c.date}" class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm">
+          <label class="sr-only" for="time">Time</label><input id="time" name="time" type="time" value="${c.time}" class="w-28 rounded-lg border border-slate-300 px-3 py-2 text-sm"></div>
+        </fieldset>
+        ${c.error ? `<p role="alert" class="mt-3 text-sm text-red-700">${c.error}</p>` : ""}
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
+      <button type="button" data-act="close" class="${btnSecondary}">Cancel</button>
+      <button class="${btnPrimary}">Schedule</button></div>
+  </form>`, true);
+}
+
+/* ---------- Prototype bar ---------- */
+function protoBar(r) {
+  const keys = Object.keys(VARIANTS);
+  return `<div role="region" aria-label="Prototype controls" class="fixed left-1/2 -translate-x-1/2 ${st.variant === "C" && PROTECTED.includes(r) ? "bottom-20 md:bottom-4" : "bottom-4"} z-50 w-max max-w-[calc(100vw-1rem)] rounded-2xl bg-black text-white shadow-2xl ring-1 ring-white/20 px-2 py-1.5 text-xs">
+    <div class="flex flex-wrap items-center justify-center gap-1">
+      <button data-act="prev" class="px-2 py-1 rounded hover:bg-white/20" aria-label="Previous variant">←</button>
+      <span class="font-semibold px-1">${st.variant} · ${VARIANTS[st.variant]}</span>
+      <button data-act="next" class="px-2 py-1 rounded hover:bg-white/20" aria-label="Next variant">→</button>
+      <span class="w-px h-4 bg-white/30 mx-1"></span>
+      <button data-act="data" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20">Data: ${st.data === "empty" ? "Empty (app-shell)" : "Populated (all modules)"}</button>
+      <button data-act="reset-proto" class="px-2 py-1 rounded hover:bg-white/20">Reset</button>
+    </div>
+    <p class="text-center text-[10px] text-white/70 font-mono pt-0.5">variant=${st.variant} data=${st.data} route=/${r} signedIn=${st.signedIn} posts=${db().items.length} channels=${db().channels.length} · ${esc(st.lastAction)}</p>
+  </div>`;
+}
+
+/* ---------- Render ---------- */
+function render() {
+  let r = route();
+  if (!PROTECTED.includes(r) && !AUTH.includes(r)) r = "queue";
+  if (PROTECTED.includes(r) && !st.signedIn) {
+    st.next = r; st.notice = { type: "info", text: `Sign in to continue to ${NAV.find(n => n[0] === r)[1]}.` };
+    history.replaceState(null, "", location.search + "#/signin"); r = "signin";
+  }
+  const page = { channels: channelsPage, queue: queuePage, media: mediaPage, insights: insightsPage }[r];
+  document.getElementById("app").innerHTML = page
+    ? ({ A: shellA, B: shellB, C: shellC })[st.variant](r, page())
+    : authPage(r);
+  const md = st.modal;
+  document.getElementById("modal").innerHTML = !md ? "" : md.type === "composer" ? composerModal() : detailModal(db().items.find(i => i.id === md.id));
+  document.getElementById("proto").innerHTML = protoBar(r);
+}
+
+function cycle(d) {
+  const keys = Object.keys(VARIANTS);
+  st.variant = keys[(keys.indexOf(st.variant) + d + keys.length) % keys.length];
+  setParam("variant", st.variant); st.menu = false; st.acct = false;
+  act(`variant -> ${st.variant}`); render();
+}
+function openComposer(day, ch) {
+  st.c = { media: null, caption: "", chans: ch ? [ch] : [], date: day || "2026-12-04", time: "10:00", error: null };
+  st.modal = { type: "composer" }; act("opened composer"); render();
+  document.getElementById("caption")?.focus();
+}
+
+window.addEventListener("hashchange", () => { st.menu = false; st.acct = false; st.connecting = null; st.errors = {}; if (PROTECTED.includes(route())) st.notice = null; act(`route -> /${route()}`); render(); });
+
+document.addEventListener("click", e => {
+  if (st.acct && !e.target.closest("[data-acct]")) { st.acct = false; render(); }
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const a = el.dataset.act;
+  if (a === "close-bg" && e.target !== el) return;
+  const items = db().items;
+  switch (a) {
+    case "prev": return cycle(-1);
+    case "next": return cycle(1);
+    case "data": st.data = st.data === "empty" ? "populated" : "empty"; setParam("data", st.data); st.modal = null; act(`data -> ${st.data}`); break;
+    case "reset-proto": Object.assign(FULL, seed()); st.signedIn = true; st.modal = null; st.qf = "all"; st.week = 0; act("reset sample data"); break;
+    case "menu": st.menu = !st.menu; break;
+    case "acct": st.acct = !st.acct; break;
+    case "signout": st.signedIn = false; st.acct = false; st.next = null; st.form = {}; st.notice = { type: "ok", text: "You are signed out." }; act("signed out"); history.replaceState(null, "", location.search + "#/signin"); break;
+    case "qf": st.qf = el.dataset.v; act(`filter -> ${st.qf}`); break;
+    case "week": st.week += Number(el.dataset.v); act(`week offset ${st.week}`); break;
+    case "compose": return openComposer(el.dataset.day, el.dataset.ch);
+    case "detail": st.modal = { type: "detail", id: el.dataset.id }; act(`opened ${el.dataset.id}`); break;
+    case "close": case "close-bg": st.modal = null; break;
+    case "cancel-post": { const i = items.find(x => x.id === el.dataset.id); i.status = "cancelled"; st.modal = null; act(`${i.id} cancelled (row updated, job terminated)`); break; }
+    case "retry": {
+      const i = items.find(x => x.id === el.dataset.id); i.status = "publishing"; i.attempts = 1; delete i.error; act(`${i.id} retry -> publishing`);
+      setTimeout(() => { i.status = "published"; i.m = { views: 0, likes: 0, comments: 0 }; act(`${i.id} -> published`); render(); }, 2000);
+      break;
+    }
+    case "connecting": st.connecting = st.connecting === el.dataset.ch ? null : el.dataset.ch; break;
+    case "connect": FULL.channels.push({ id: el.dataset.ch, account: "@studio.example", via: el.dataset.via, health: "ok" }); FULL.channels.sort((x, y) => ORDER.indexOf(x.id) - ORDER.indexOf(y.id)); st.connecting = null; act(`connected ${el.dataset.ch} via ${el.dataset.via}`); break;
+    case "disconnect": FULL.channels = FULL.channels.filter(c => c.id !== el.dataset.ch); act(`disconnected ${el.dataset.ch}`); break;
+    case "reconnect": chan(el.dataset.ch).health = "ok"; act(`reconnected ${el.dataset.ch}`); break;
+    case "upload": {
+      const m = { id: "m" + Date.now(), name: "new-clip.mp4", sec: 58, res: "1080×1920", mb: 47, grad: "from-violet-500 to-fuchsia-600", uploading: 0 };
+      FULL.media.unshift(m); act("upload started");
+      const t = setInterval(() => { m.uploading = Math.min(100, m.uploading + 20); if (m.uploading >= 100) { clearInterval(t); delete m.uploading; act("upload done, probed 0:58"); } render(); }, 500);
+      break;
+    }
+    default: return;
+  }
+  render();
+});
+
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.dataset.change === "via") { chan(el.dataset.ch).via = el.value; act(`${el.dataset.ch} via ${el.value}`); render(); return; }
+  if (st.modal?.type === "composer") {
+    if (el.name === "media") st.c.media = el.value;
+    if (el.name === "chans") st.c.chans = [...document.querySelectorAll('input[name="chans"]:checked')].map(x => x.value);
+    if (el.name === "date") st.c.date = el.value;
+    if (el.name === "time") st.c.time = el.value;
+    document.getElementById("checks").innerHTML = composerChecks();
+  }
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "caption" && st.c) { st.c.caption = e.target.value; document.getElementById("checks").innerHTML = composerChecks(); }
+  if (e.target.form?.dataset.form && e.target.form.dataset.form !== "composer") st.form[e.target.name] = e.target.value;
+});
+
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  const f = e.target.dataset.form;
+  const email = (st.form.email || "").trim(), pw = st.form.password || "";
+  st.errors = {}; st.notice = null;
+  if (f === "signin") {
+    if (pw === "wrong" || !email || !pw) { st.notice = { type: "error", text: "Email or password is incorrect." }; act("sign-in rejected"); }
+    else { st.signedIn = true; st.form = {}; act("signed in"); const n = st.next || "queue"; st.next = null; go(n); return; }
+  } else if (f === "signup") {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) st.errors.email = "Enter a valid email address.";
+    else if (email === "taken@example.com") st.errors.email = 'An account with this email already exists. <a href="#/signin" class="underline">Sign in instead</a>.';
+    if (pw.length < 12) st.errors.password = "Use at least 12 characters.";
+    if (!Object.keys(st.errors).length) { st.signedIn = true; st.data = "empty"; setParam("data", "empty"); st.form = {}; act("signed up, workspace created"); go("queue"); return; }
+    act("sign-up rejected");
+  } else if (f === "reset") {
+    st.notice = { type: "ok", text: `If an account exists for ${esc(email || "that email")}, we sent a reset link. It expires in 1 hour.` }; act("reset link sent (logged by mail stub)");
+  } else if (f === "composer") {
+    const c = st.c;
+    if (!c.media || !c.chans.length) c.error = "Pick a video and at least one channel.";
+    else if (document.querySelector("#checks .text-red-700")) c.error = "Fix the problems marked above.";
+    else {
+      c.chans.forEach(ch => FULL.items.push({ id: "p" + Date.now() + ch, at: `${c.date}T${c.time}`, ch, media: c.media, caption: c.caption || "(no caption)", status: "scheduled" }));
+      act(`scheduled ${c.chans.length} post(s) for ${c.date} ${c.time}`); st.modal = null; st.c = null; st.qf = "all";
+      if (route() !== "queue") { go("queue"); return; }
+    }
+  }
+  render();
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && (st.modal || st.acct || st.menu)) { st.modal = null; st.acct = false; st.menu = false; render(); return; }
+  if (e.target.closest("input, textarea, select, [contenteditable]")) return;
+  if (e.key === "ArrowLeft") cycle(-1);
+  if (e.key === "ArrowRight") cycle(1);
+});
+
+render();
+</script>
+</body>
+</html>
