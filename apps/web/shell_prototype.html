@@ -113,7 +113,7 @@ const st = {
   data: qs.get("data") === "empty" ? "empty" : "populated",
   profile: qs.get("profile") || "all",
   signedIn: true, next: null, menu: false, acct: false, pmenu: false, upick: false,
-  connecting: null, newProfile: false,
+  connecting: null, newProfile: false, drafts: {}, saved: null,
   modal: null, qf: "all", week: 0, form: {}, errors: {}, notice: null,
   c: null, lastAction: "loaded",
 };
@@ -192,25 +192,54 @@ const pageHead = (title, sub, right = "") => `<header class="flex flex-wrap item
   <div><h1 class="text-2xl font-semibold">${title}</h1>${sub ? `<p class="mt-1 text-sm text-slate-600">${sub}</p>` : ""}</div>${right}</header>`;
 
 /* ---------- Channels ---------- */
+function draftOf(c) { return { via: c.via, profile: c.profile, ...(st.drafts[c.id] || {}) }; }
+function draftChanges(c) {
+  const d = draftOf(c), pl = P[c.platform], out = [];
+  const queued = queuedOn(c.id);
+  if (d.profile !== c.profile) {
+    out.push([`Profile: <strong>${esc(prof(c.profile).name)}</strong> → <strong>${esc(prof(d.profile).name)}</strong>`,
+      `${queued} scheduled post${queued === 1 ? "" : "s"} move${queued === 1 ? "s" : ""} with this account. Videos stay in ${esc(prof(c.profile).name)}.`]);
+  }
+  if (d.via !== c.via) {
+    const from = c.via === "buffer" ? "Buffer" : `${pl.name} API`, to = d.via === "buffer" ? "Buffer" : `${pl.name} API`;
+    out.push([`Publish with: <strong>${from}</strong> → <strong>${to}</strong>`,
+      d.via === "buffer"
+        ? `Uses 1 Buffer channel (${bufferCount() + 1} of 3 after you save). Insights stop for this account.${queued > 10 ? ` ${queued} posts are queued; Buffer allows 10.` : ""}`
+        : `Frees 1 Buffer channel. Insights start at the next sync.`]);
+  }
+  return out;
+}
 function channelCard(c) {
   const nb = bufferCount();
   const pl = P[c.platform];
-  return `<li class="bg-white border border-slate-200 rounded-lg p-4">
+  const d = draftOf(c);
+  const changes = draftChanges(c);
+  const dirty = changes.length > 0;
+  const changed = k => (d[k] !== c[k] ? "border-indigo-500 bg-indigo-50 font-medium" : "border-slate-300 bg-white");
+  return `<li class="bg-white border ${dirty ? "border-indigo-500 ring-1 ring-indigo-500" : "border-slate-200"} rounded-lg p-4">
     <div class="flex items-center gap-3">${badge(c.platform, "w-10 h-10 text-sm")}
       <div class="flex-1 min-w-0"><h3 class="font-medium">${pl.name}</h3><p class="text-sm text-slate-600 truncate">${esc(c.account)}</p></div>
-      ${c.health === "ok" ? `<span class="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-xs font-medium">Connected</span>` : `<span class="rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-xs font-medium">Reconnect needed</span>`}
+      ${dirty ? `<span class="rounded-full bg-indigo-100 text-indigo-800 px-2 py-0.5 text-xs font-medium">Unsaved</span>`
+        : c.health === "ok" ? `<span class="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-xs font-medium">Connected</span>` : `<span class="rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-xs font-medium">Reconnect needed</span>`}
     </div>
     <div class="mt-4 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-sm">
       <label for="via-${c.id}" class="text-slate-600">Publish with</label>
-      <select id="via-${c.id}" data-change="via" data-ch="${c.id}" class="justify-self-start rounded-md border border-slate-300 px-2 py-1 bg-white">
-        <option value="api" ${c.via === "api" ? "selected" : ""}>${pl.name} API</option>
-        <option value="buffer" ${c.via === "buffer" ? "selected" : ""} ${c.via !== "buffer" && nb >= 3 ? "disabled" : ""}>Buffer</option>
+      <select id="via-${c.id}" data-change="via" data-ch="${c.id}" class="justify-self-start rounded-md border ${changed("via")} px-2 py-1">
+        <option value="api" ${d.via === "api" ? "selected" : ""}>${pl.name} API</option>
+        <option value="buffer" ${d.via === "buffer" ? "selected" : ""} ${c.via !== "buffer" && nb >= 3 ? "disabled" : ""}>Buffer</option>
       </select>
       <label for="prof-${c.id}" class="text-slate-600">Profile</label>
-      <select id="prof-${c.id}" data-change="move" data-ch="${c.id}" class="justify-self-start rounded-md border border-slate-300 px-2 py-1 bg-white">
-        ${db().profiles.map(p => `<option value="${p.id}" ${c.profile === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+      <select id="prof-${c.id}" data-change="move" data-ch="${c.id}" class="justify-self-start rounded-md border ${changed("profile")} px-2 py-1">
+        ${db().profiles.map(p => `<option value="${p.id}" ${d.profile === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
       </select>
     </div>
+    ${dirty ? `<div class="mt-3 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm">
+      <p class="font-medium text-indigo-900">Review changes before you save</p>
+      <ul class="mt-1 space-y-1.5 text-indigo-900">${changes.map(([what, effect]) => `<li>${what}<span class="block text-xs text-slate-700">${effect}</span></li>`).join("")}</ul>
+      <div class="mt-3 flex justify-end gap-2">
+        <button data-act="draft-cancel" data-ch="${c.id}" class="${btnSecondary} py-1.5">Cancel</button>
+        <button data-act="draft-save" data-ch="${c.id}" class="${btnPrimary} py-1.5">Save changes</button>
+      </div></div>` : ""}
     ${c.via === "buffer" ? `<p class="mt-3 text-xs text-slate-600">${queuedOn(c.id)} of 10 queued posts used on your Buffer plan. Metrics are not available through Buffer.</p>` : ""}
     ${c.health === "reconnect" ? `<div class="mt-3 rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">${pl.name} sign-in expired. Posts to this channel fail until you reconnect.
       <button data-act="reconnect" data-ch="${c.id}" class="font-medium underline">Reconnect</button></div>` : ""}
@@ -240,7 +269,8 @@ function channelsPage() {
   const form = st.newProfile ? `<form data-form="profile" class="mb-6 flex flex-wrap items-end gap-2 bg-white border border-slate-200 rounded-lg p-4">
       <div><label for="pname" class="block text-sm font-medium">Profile name</label><input id="pname" name="pname" class="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="For example: Gaming"></div>
       <button class="${btnPrimary}">Create profile</button><button type="button" data-act="new-profile" class="${btnSecondary}">Cancel</button></form>` : "";
-  return pageHead("Channels", "Group accounts into profiles. Connect each account directly, or send it through your Buffer account.", right) + form +
+  return pageHead("Channels", "Group accounts into profiles. Connect each account directly, or send it through your Buffer account. Changes apply only when you select Save.", right) + form +
+    (st.saved ? `<div role="status" class="mb-6 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">${esc(st.saved)}</div>` : "") +
     visProfiles().map(p => `<section class="mb-8" aria-labelledby="ph-${p.id}">
       <div class="flex items-center gap-2 mb-3">${profDot(p.id, "w-3 h-3")}<h2 id="ph-${p.id}" class="text-lg font-semibold">${esc(p.name)}</h2>
         <span class="text-sm text-slate-600">${channelsIn(p.id).length} channels</span></div>
@@ -702,7 +732,7 @@ function openComposer(day, chId) {
 }
 
 window.addEventListener("hashchange", () => {
-  st.menu = false; st.acct = false; st.pmenu = false; st.upick = false; st.connecting = null; st.errors = {};
+  st.menu = false; st.acct = false; st.pmenu = false; st.upick = false; st.connecting = null; st.errors = {}; st.saved = null;
   if (PROTECTED.includes(route())) st.notice = null;
   act(`route -> /${route()}`); render();
 });
@@ -720,8 +750,8 @@ document.addEventListener("click", e => {
   switch (a) {
     case "prev": return cycle(-1);
     case "next": return cycle(1);
-    case "data": st.data = st.data === "empty" ? "populated" : "empty"; setParam("data", st.data); st.profile = "all"; setParam("profile", "all"); st.modal = null; act(`data -> ${st.data}`); break;
-    case "reset-proto": Object.assign(FULL, seed()); st.signedIn = true; st.modal = null; st.qf = "all"; st.week = 0; if (!prof(st.profile)) st.profile = "all"; act("reset sample data"); break;
+    case "data": st.data = st.data === "empty" ? "populated" : "empty"; setParam("data", st.data); st.profile = "all"; setParam("profile", "all"); st.modal = null; st.drafts = {}; st.saved = null; act(`data -> ${st.data}`); break;
+    case "reset-proto": Object.assign(FULL, seed()); st.signedIn = true; st.modal = null; st.qf = "all"; st.week = 0; st.drafts = {}; st.saved = null; if (!prof(st.profile)) st.profile = "all"; act("reset sample data"); break;
     case "menu": st.menu = !st.menu; break;
     case "acct": st.acct = !st.acct; break;
     case "pmenu": st.pmenu = !st.pmenu; break;
@@ -751,6 +781,16 @@ document.addEventListener("click", e => {
     }
     case "disconnect": { const c = chan(el.dataset.ch); FULL.channels = FULL.channels.filter(x => x.id !== c.id); FULL.items = FULL.items.filter(i => i.ch !== c.id); act(`disconnected ${c.platform} ${c.account}`); break; }
     case "reconnect": chan(el.dataset.ch).health = "ok"; act(`reconnected ${el.dataset.ch}`); break;
+    case "draft-cancel": delete st.drafts[el.dataset.ch]; act(`discarded changes to ${el.dataset.ch}`); break;
+    case "draft-save": {
+      const c = chan(el.dataset.ch), d = st.drafts[c.id] || {};
+      const msgs = [];
+      if (d.profile) msgs.push(`moved to ${prof(d.profile).name}`);
+      if (d.via) msgs.push(`now publishes with ${d.via === "buffer" ? "Buffer" : P[c.platform].name + " API"}`);
+      Object.assign(c, d); delete st.drafts[c.id];
+      st.saved = `Saved. ${P[c.platform].name} ${c.account} ${msgs.join(" and ")}.`;
+      act(`saved ${c.id}: ${JSON.stringify(d)}`); break;
+    }
     case "upload": {
       const m = { id: "m" + Date.now(), profile: el.dataset.profile, name: "new-clip.mp4", sec: 58, res: "1080×1920", mb: 47, grad: "from-violet-500 to-fuchsia-600", uploading: 0 };
       FULL.media.unshift(m); st.upick = false; act(`upload to ${m.profile} started`);
@@ -764,8 +804,15 @@ document.addEventListener("click", e => {
 
 document.addEventListener("change", e => {
   const el = e.target;
-  if (el.dataset.change === "via") { chan(el.dataset.ch).via = el.value; act(`${el.dataset.ch} via ${el.value}`); render(); return; }
-  if (el.dataset.change === "move") { const c = chan(el.dataset.ch); c.profile = el.value; act(`moved ${c.platform} ${c.account} -> ${el.value}`); render(); return; }
+  if (el.dataset.change === "via" || el.dataset.change === "move") {
+    const c = chan(el.dataset.ch), key = el.dataset.change === "via" ? "via" : "profile";
+    const d = { ...(st.drafts[c.id] || {}), [key]: el.value };
+    Object.keys(d).forEach(k => { if (d[k] === c[k]) delete d[k]; });
+    if (Object.keys(d).length) st.drafts[c.id] = d; else delete st.drafts[c.id];
+    st.saved = null;
+    act(`draft ${c.id}: ${JSON.stringify(d)} (not saved)`); render();
+    document.getElementById(el.id)?.focus(); return;
+  }
   if (st.modal?.type === "composer") {
     if (el.name === "cprofile") { st.c.profile = el.value; st.c.media = null; st.c.chans = []; st.c.error = null; act(`composer profile -> ${el.value}`); render(); return; }
     if (el.name === "media") st.c.media = el.value;
