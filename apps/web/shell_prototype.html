@@ -166,7 +166,8 @@ const st = {
   data: qs.get("data") === "empty" ? "empty" : "populated",
   profile: qs.get("profile") || "all",
   signedIn: true, next: null, menu: false, acct: false, pmenu: false, upick: false,
-  connecting: null, newProfile: false, drafts: {}, saved: null, del: false, delError: null,
+  connecting: null, newProfile: false, drafts: {}, saved: null, drawer: null,
+  cview: ["cards", "table", "matrix"].includes(qs.get("cview")) ? qs.get("cview") : "cards", del: false, delError: null,
   modal: null, qf: "all", week: 0, form: {}, errors: {}, notice: null,
   c: null, lastAction: "loaded",
   dark: document.documentElement.classList.contains("dark"),
@@ -267,20 +268,16 @@ function draftChanges(c) {
   }
   return out;
 }
-function channelCard(c) {
-  const nb = bufferCount();
-  const pl = P[c.platform];
-  const d = draftOf(c);
-  const changes = draftChanges(c);
-  const dirty = changes.length > 0;
+function chStatus(c) {
+  if (draftChanges(c).length) return `<span class="whitespace-nowrap rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-800">Unsaved</span>`;
+  return c.health === "ok"
+    ? `<span class="whitespace-nowrap rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">Connected</span>`
+    : `<span class="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Reconnect needed</span>`;
+}
+function settingsFields(c) {
+  const nb = bufferCount(), pl = P[c.platform], d = draftOf(c);
   const changed = k => (d[k] !== c[k] ? "border-indigo-500 bg-indigo-50 font-medium" : "border-slate-300 bg-white");
-  return `<li class="bg-white border ${dirty ? "border-indigo-500 ring-1 ring-indigo-500" : "border-slate-200"} rounded-lg p-4">
-    <div class="flex items-center gap-3">${badge(c.platform, "w-10 h-10 text-sm")}
-      <div class="flex-1 min-w-0"><h3 class="font-medium">${pl.name}</h3><p class="text-sm text-slate-600 truncate">${esc(c.account)}</p></div>
-      ${dirty ? `<span class="rounded-full bg-indigo-100 text-indigo-800 px-2 py-0.5 text-xs font-medium">Unsaved</span>`
-        : c.health === "ok" ? `<span class="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-xs font-medium">Connected</span>` : `<span class="rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-xs font-medium">Reconnect needed</span>`}
-    </div>
-    <div class="mt-4 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-sm">
+  return `<div class="mt-4 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-sm">
       <label for="via-${c.id}" class="text-slate-600">Publish with</label>
       <select id="via-${c.id}" data-change="via" data-ch="${c.id}" class="justify-self-start rounded-md border ${changed("via")} px-2 py-1">
         <option value="api" ${d.via === "api" ? "selected" : ""}>${pl.name} API</option>
@@ -290,17 +287,37 @@ function channelCard(c) {
       <select id="prof-${c.id}" data-change="move" data-ch="${c.id}" class="justify-self-start rounded-md border ${changed("profile")} px-2 py-1">
         ${db().profiles.map(p => `<option value="${p.id}" ${d.profile === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
       </select>
-    </div>
-    ${dirty ? `<div class="mt-3 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm">
+    </div>`;
+}
+function draftBox(c) {
+  const changes = draftChanges(c);
+  if (!changes.length) return "";
+  return `<div class="mt-3 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm">
       <p class="font-medium text-indigo-900">Review changes before you save</p>
       <ul class="mt-1 space-y-1.5 text-indigo-900">${changes.map(([what, effect]) => `<li>${what}<span class="block text-xs text-slate-700">${effect}</span></li>`).join("")}</ul>
       <div class="mt-3 flex justify-end gap-2">
         <button data-act="draft-cancel" data-ch="${c.id}" class="${btnSecondary} py-1.5">Cancel</button>
         <button data-act="draft-save" data-ch="${c.id}" class="${btnPrimary} py-1.5">Save changes</button>
-      </div></div>` : ""}
+      </div></div>`;
+}
+const viaLabel = c => (c.via === "buffer" ? "Buffer" : `${P[c.platform].name} API`);
+const syncLabel = c => (c.via === "buffer" ? "No metrics (Buffer)" : CH_STATS[c.id]?.sync || "Within 1 hour");
+const queueLabel = c => (c.via === "buffer" ? `${queuedOn(c.id)} of 10` : String(queuedOn(c.id)));
+const reconnectAlert = c => `<div class="mt-3 rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">${P[c.platform].name} sign-in expired. Posts to this channel fail until you reconnect.
+      <button data-act="reconnect" data-ch="${c.id}" class="font-medium underline">Reconnect</button></div>`;
+
+function channelCard(c) {
+  const pl = P[c.platform];
+  const dirty = draftChanges(c).length > 0;
+  return `<li class="bg-white border ${dirty ? "border-indigo-500 ring-1 ring-indigo-500" : "border-slate-200"} rounded-lg p-4">
+    <div class="flex items-center gap-3">${badge(c.platform, "w-10 h-10 text-sm")}
+      <div class="flex-1 min-w-0"><h3 class="font-medium">${pl.name}</h3><p class="text-sm text-slate-600 truncate">${esc(c.account)}</p></div>
+      ${chStatus(c)}
+    </div>
+    ${settingsFields(c)}
+    ${draftBox(c)}
     ${c.via === "buffer" ? `<p class="mt-3 text-xs text-slate-600">${queuedOn(c.id)} of 10 queued posts used on your Buffer plan. Metrics are not available through Buffer.</p>` : ""}
-    ${c.health === "reconnect" ? `<div class="mt-3 rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">${pl.name} sign-in expired. Posts to this channel fail until you reconnect.
-      <button data-act="reconnect" data-ch="${c.id}" class="font-medium underline">Reconnect</button></div>` : ""}
+    ${c.health === "reconnect" ? reconnectAlert(c) : ""}
     <div class="mt-3 text-right"><button data-act="disconnect" data-ch="${c.id}" class="text-sm text-slate-600 underline hover:text-slate-900">Disconnect</button></div>
   </li>`;
 }
@@ -320,20 +337,124 @@ function connectCard(p) {
         <span class="block text-sm font-medium">Through Buffer</span><span class="block mt-1 text-xs text-slate-600">Uses your Buffer plan. No insights. ${nb} of 3 Buffer channels used.</span></button>
     </div>${cancel}</li>`;
 }
-function channelsPage() {
-  if (!db().profiles.length) return pageHead("Channels") + emptyState("channels");
-  const right = `<div class="flex flex-wrap items-center gap-4"><p class="text-sm text-slate-600">Buffer: <strong class="text-slate-900">${bufferCount()} of 3</strong> channels used</p>
-    <button data-act="new-profile" class="${btnSecondary}" aria-expanded="${st.newProfile}">${icon("plus", "w-4 h-4")}New profile</button></div>`;
-  const form = st.newProfile ? `<form data-form="profile" class="mb-6 flex flex-wrap items-end gap-2 bg-white border border-slate-200 rounded-lg p-4">
-      <div><label for="pname" class="block text-sm font-medium">Profile name</label><input id="pname" name="pname" class="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="For example: Gaming"></div>
-      <button class="${btnPrimary}">Create profile</button><button type="button" data-act="new-profile" class="${btnSecondary}">Cancel</button></form>` : "";
-  return pageHead("Channels", "Group accounts into profiles. Connect each account directly, or send it through your Buffer account. Changes apply only when you select Save.", right) + form +
-    (st.saved ? `<div role="status" class="mb-6 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">${esc(st.saved)}</div>` : "") +
-    visProfiles().map(p => `<section class="mb-8" aria-labelledby="ph-${p.id}">
+function attention() {
+  const bad = visChannels().filter(c => c.health === "reconnect");
+  if (!bad.length) return "";
+  return `<div role="status" class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    ${icon("warn", "w-4 h-4 shrink-0")}<strong>${bad.length === 1 ? "1 account needs" : `${bad.length} accounts need`} attention.</strong>
+    ${bad.map(c => `<span>${P[c.platform].name} ${esc(c.account)}: sign-in expired. <button data-act="reconnect" data-ch="${c.id}" class="font-medium underline">Reconnect</button></span>`).join("")}</div>`;
+}
+function channelsCards() {
+  return visProfiles().map(p => `<section class="mb-8" aria-labelledby="ph-${p.id}">
       <div class="flex items-center gap-2 mb-3">${profDot(p.id, "w-3 h-3")}<h2 id="ph-${p.id}" class="text-lg font-semibold">${esc(p.name)}</h2>
         <span class="text-sm text-slate-600">${channelsIn(p.id).length} channels</span></div>
       <ul class="grid gap-3 lg:grid-cols-2">${channelsIn(p.id).map(channelCard).join("")}${connectCard(p)}</ul>
     </section>`).join("");
+}
+function sortedChannels() {
+  const pi = id => db().profiles.findIndex(p => p.id === id);
+  return [...visChannels()].sort((a, b) => pi(a.profile) - pi(b.profile) || ORDER.indexOf(a.platform) - ORDER.indexOf(b.platform));
+}
+function channelsTable() {
+  const chs = sortedChannels();
+  const th = (l, r = false) => `<th class="px-4 py-2.5 font-medium ${r ? "text-right" : ""}">${l}</th>`;
+  const rows = chs.map(c => `<tr class="${draftChanges(c).length ? "bg-indigo-50" : "hover:bg-slate-50"}">
+      <td class="px-4 py-3"><span class="flex items-center gap-3">${badge(c.platform, "w-8 h-8 text-xs")}<span class="min-w-0"><span class="block font-medium">${P[c.platform].name}</span><span class="block truncate text-slate-600">${esc(c.account)}</span></span></span></td>
+      ${isAll() ? `<td class="px-4 py-3">${profTag(c.profile)}</td>` : ""}
+      <td class="px-4 py-3 whitespace-nowrap">${viaLabel(c)}</td>
+      <td class="px-4 py-3">${chStatus(c)}</td>
+      <td class="px-4 py-3 text-right tabular-nums">${queueLabel(c)}</td>
+      <td class="px-4 py-3 whitespace-nowrap ${c.health === "reconnect" ? "text-amber-800" : "text-slate-600"}">${syncLabel(c)}</td>
+      <td class="px-4 py-3 text-right"><button data-act="ch-edit" data-ch="${c.id}" class="${btnSecondary} px-3 py-1.5">Manage<span class="sr-only"> ${P[c.platform].name} ${esc(c.account)}</span></button></td>
+    </tr>`).join("");
+  const mobile = `<ul class="md:hidden divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">${chs.map(c => `<li>
+      <button data-act="ch-edit" data-ch="${c.id}" class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50">${badge(c.platform, "w-8 h-8 text-xs")}
+        <span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium">${P[c.platform].name} <span class="font-normal text-slate-600">${esc(c.account)}</span></span>
+          <span class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">${isAll() ? profTag(c.profile) : ""}${viaLabel(c)} · ${queueLabel(c)} queued</span></span>
+        ${chStatus(c)}</button></li>`).join("")}</ul>`;
+  return attention() + `<div class="hidden md:block overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <table class="w-full text-sm"><thead class="border-b border-slate-200 text-left text-xs text-slate-600"><tr>
+        ${th("Account")}${isAll() ? th("Profile") : ""}${th("Publish with")}${th("Status")}${th("Queued", true)}${th("Last sync")}<th class="px-4"><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody class="divide-y divide-slate-200">${rows}</tbody></table></div>` + mobile;
+}
+function channelsMatrix() {
+  const chip = c => `<button data-act="ch-edit" data-ch="${c.id}" class="mb-1.5 w-full rounded-md border ${draftChanges(c).length ? "border-indigo-500" : "border-slate-200"} bg-white px-2 py-1.5 text-left hover:border-indigo-400">
+      <span class="block truncate text-xs font-medium">${esc(c.account)}</span>
+      <span class="mt-0.5 flex items-center gap-1 text-[11px] text-slate-600"><span class="h-2 w-2 shrink-0 rounded-full ${c.health === "ok" ? "bg-emerald-500" : "bg-amber-500"}" aria-hidden="true"></span>${c.health === "ok" ? "Connected" : "Reconnect"} · ${c.via === "buffer" ? "Buffer" : "API"}</span></button>`;
+  const plus = (p, pl) => `<button data-act="connect-open" data-profile="${p.id}" data-platform="${pl}" class="w-full min-h-[3.25rem] rounded-md border-2 border-dashed border-slate-300 text-xs text-slate-600 hover:border-indigo-400 hover:text-indigo-700"><span class="sr-only">Connect ${P[pl].name} to ${esc(p.name)}</span><span aria-hidden="true">+ Connect</span></button>`;
+  return attention() + `<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+    <table class="w-full min-w-[760px] table-fixed text-sm">
+      <thead><tr class="border-b border-slate-200"><th class="sticky left-0 z-10 w-40 bg-white px-4 py-3 text-left text-xs font-medium text-slate-600">Profile</th>
+        ${ORDER.map(pl => `<th class="px-2 py-3 text-left"><span class="flex items-center gap-2 text-xs font-medium text-slate-700">${badge(pl, "w-5 h-5 text-[9px]")}${P[pl].name}</span></th>`).join("")}</tr></thead>
+      <tbody class="divide-y divide-slate-200">${visProfiles().map(p => `<tr>
+        <th scope="row" class="sticky left-0 z-10 bg-white px-4 py-3 text-left align-top font-medium"><span class="flex items-center gap-2">${profDot(p.id)}${esc(p.name)}</span><span class="mt-0.5 block text-xs font-normal text-slate-600">${channelsIn(p.id).length} accounts</span></th>
+        ${ORDER.map(pl => { const cs = channelsIn(p.id).filter(c => c.platform === pl); return `<td class="px-2 py-3 align-top">${cs.map(chip).join("") || plus(p, pl)}</td>`; }).join("")}
+      </tr>`).join("")}</tbody>
+    </table></div>
+    <ul class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+      <li class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Connected</li>
+      <li class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-500"></span>Reconnect needed</li>
+      <li>API: posts directly. Buffer: posts through your Buffer plan.</li>
+      <li>Empty cell: that profile has no account on that platform.</li></ul>`;
+}
+function radioChip(name, value, checked, label) {
+  return `<label class="cursor-pointer"><input type="radio" name="${name}" value="${value}" ${checked ? "checked" : ""} class="peer sr-only">
+    <span class="flex items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1 text-sm peer-checked:border-slate-900 peer-checked:bg-slate-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500">${label}</span></label>`;
+}
+function drawer() {
+  const dr = st.drawer;
+  if (!dr) return "";
+  let title, body;
+  if (dr.type === "channel") {
+    const c = chan(dr.id);
+    if (!c) return "";
+    title = `<span class="flex items-center gap-3">${badge(c.platform, "w-9 h-9 text-xs")}<span><span class="block">${P[c.platform].name}</span><span class="block text-sm font-normal text-slate-600">${esc(c.account)}</span></span></span>`;
+    body = `<div class="flex items-center justify-between"><span class="text-sm text-slate-600">Status</span>${chStatus(c)}</div>
+      ${c.health === "reconnect" ? reconnectAlert(c) : ""}
+      <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
+        <div class="rounded-md bg-slate-100 p-3"><dt class="text-xs text-slate-600">Queued posts</dt><dd class="mt-0.5 font-semibold">${queueLabel(c)}</dd></div>
+        <div class="rounded-md bg-slate-100 p-3"><dt class="text-xs text-slate-600">Last metrics sync</dt><dd class="mt-0.5 font-semibold">${syncLabel(c)}</dd></div>
+      </dl>
+      <h3 class="mt-6 text-sm font-semibold">Settings</h3>
+      ${settingsFields(c)}
+      ${draftBox(c)}
+      ${c.via === "buffer" ? `<p class="mt-3 text-xs text-slate-600">Uses your Buffer plan (10 queued posts at most). Metrics are not available through Buffer.</p>` : ""}
+      <div class="mt-8 border-t border-slate-200 pt-4"><button data-act="disconnect" data-ch="${c.id}" class="text-sm text-red-700 underline">Disconnect this account</button></div>`;
+  } else {
+    const nb = bufferCount(), pid = dr.profile, pl = dr.platform;
+    title = "Connect an account";
+    body = `<fieldset><legend class="text-sm font-medium">Profile</legend>
+        <div class="mt-2 flex flex-wrap gap-2">${db().profiles.map(p => radioChip("dprofile", p.id, p.id === pid, profDot(p.id) + esc(p.name))).join("")}</div></fieldset>
+      <fieldset class="mt-5"><legend class="text-sm font-medium">Platform</legend>
+        <div class="mt-2 flex flex-wrap gap-2">${ORDER.map(x => radioChip("dplatform", x, x === pl, badge(x, "w-5 h-5 text-[9px]") + P[x].name)).join("")}</div>
+        ${pl && channelsIn(pid).some(c => c.platform === pl) ? `<p class="mt-2 text-xs text-slate-600">${esc(prof(pid).name)} already has a ${P[pl].name} account. You can add another one.</p>` : ""}</fieldset>
+      <fieldset class="mt-5"><legend class="text-sm font-medium">How to post</legend>
+        <div class="mt-2 grid gap-2">
+          <button data-act="connect" data-via="api" ${pl ? "" : "disabled"} class="rounded-lg border border-slate-300 p-3 text-left hover:border-indigo-500 disabled:opacity-50">
+            <span class="block text-sm font-medium">Connect directly</span><span class="block mt-1 text-xs text-slate-600">${pl ? `Uses the ${P[pl].name} API.` : "Uses the platform's API."} Includes insights.</span></button>
+          <button data-act="connect" data-via="buffer" ${pl && nb < 3 ? "" : "disabled"} class="rounded-lg border border-slate-300 p-3 text-left hover:border-indigo-500 disabled:opacity-50">
+            <span class="block text-sm font-medium">Through Buffer</span><span class="block mt-1 text-xs text-slate-600">Uses your Buffer plan. No insights. ${nb} of 3 Buffer channels used.</span></button>
+        </div>
+        ${pl ? "" : `<p class="mt-2 text-xs text-slate-600">Choose a platform first.</p>`}</fieldset>`;
+  }
+  return `<div class="fixed inset-0 z-40 bg-slate-900/40" data-act="drawer-close"></div>
+    <aside role="dialog" aria-modal="true" aria-labelledby="drawer-title" class="fixed inset-y-0 right-0 z-40 flex w-full flex-col bg-white shadow-2xl sm:w-[28rem]">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4"><h2 id="drawer-title" class="text-base font-semibold">${title}</h2>
+        <button data-act="drawer-close" aria-label="Close" class="rounded-md p-1.5 hover:bg-slate-100">${icon("close")}</button></div>
+      <div class="flex-1 overflow-y-auto px-5 py-4 pb-32">${body}</div>
+    </aside>`;
+}
+function channelsPage() {
+  if (!db().profiles.length) return pageHead("Channels") + emptyState("channels");
+  const right = `<div class="flex flex-wrap items-center gap-3"><p class="text-sm text-slate-600">Buffer: <strong class="text-slate-900">${bufferCount()} of 3</strong> channels used</p>
+    <button data-act="new-profile" class="${btnSecondary}" aria-expanded="${st.newProfile}">${icon("plus", "w-4 h-4")}New profile</button>
+    ${st.cview === "cards" ? "" : `<button data-act="connect-open" class="${btnPrimary}">${icon("plus", "w-4 h-4")}Connect account</button>`}</div>`;
+  const form = st.newProfile ? `<form data-form="profile" class="mb-6 flex flex-wrap items-end gap-2 bg-white border border-slate-200 rounded-lg p-4">
+      <div><label for="pname" class="block text-sm font-medium">Profile name</label><input id="pname" name="pname" class="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="For example: Gaming"></div>
+      <button class="${btnPrimary}">Create profile</button><button type="button" data-act="new-profile" class="${btnSecondary}">Cancel</button></form>` : "";
+  return pageHead("Channels", "Group accounts into profiles. Changes apply only when you select Save.", right) + form +
+    (st.saved ? `<div role="status" class="mb-6 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">${esc(st.saved)}</div>` : "") +
+    ({ cards: channelsCards, table: channelsTable, matrix: channelsMatrix })[st.cview]();
 }
 
 /* ---------- Queue ---------- */
@@ -817,7 +938,9 @@ function protoBar(r) {
       <button data-act="data" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20">Data: ${st.data === "empty" ? "Empty (app-shell)" : "Populated (all modules)"}</button>
       <button data-act="reset-proto" class="px-2 py-1 rounded hover:bg-white/20">Reset</button>
     </div>
-    <p class="text-center text-[10px] text-white/70 font-mono pt-0.5">variant=${st.variant} theme=${st.dark ? "dark" : "light"} data=${st.data} profile=${st.profile} route=/${r} signedIn=${st.signedIn} posts=${visItems().length}/${db().items.length} channels=${visChannels().length}/${db().channels.length} · ${esc(st.lastAction)}</p>
+    ${r === "channels" && db().profiles.length ? `<div class="mt-1 flex flex-wrap items-center justify-center gap-1 border-t border-white/20 pt-1"><span class="px-1 text-white/70">Channels view:</span>
+      ${[["cards", "1 · Cards"], ["table", "2 · Table"], ["matrix", "3 · Matrix"]].map(([k, l]) => `<button data-act="cview" data-v="${k}" aria-pressed="${st.cview === k}" class="rounded px-2 py-1 ${st.cview === k ? "bg-[#ffffff] font-semibold text-[#000000]" : "hover:bg-white/20"}">${l}</button>`).join("")}</div>` : ""}
+    <p class="text-center text-[10px] text-white/70 font-mono pt-0.5">variant=${st.variant} cview=${st.cview} theme=${st.dark ? "dark" : "light"} data=${st.data} profile=${st.profile} route=/${r} signedIn=${st.signedIn} posts=${visItems().length}/${db().items.length} channels=${visChannels().length}/${db().channels.length} · ${esc(st.lastAction)}</p>
   </div>`;
 }
 
@@ -832,7 +955,7 @@ function render() {
   const page = { channels: channelsPage, queue: queuePage, media: mediaPage, insights: insightsPage, settings: settingsPage }[r];
   document.getElementById("app").innerHTML = page ? ({ A: shellA, B: shellB, C: shellC })[st.variant](r, page()) : authPage(r);
   const md = st.modal;
-  document.getElementById("modal").innerHTML = !md ? "" : md.type === "composer" ? composerModal() : detailModal(db().items.find(i => i.id === md.id));
+  document.getElementById("modal").innerHTML = (r === "channels" ? drawer() : "") + (!md ? "" : md.type === "composer" ? composerModal() : detailModal(db().items.find(i => i.id === md.id)));
   document.getElementById("proto").innerHTML = protoBar(r);
 }
 
@@ -850,7 +973,7 @@ function openComposer(day, chId) {
 }
 
 window.addEventListener("hashchange", () => {
-  st.menu = false; st.acct = false; st.pmenu = false; st.upick = false; st.connecting = null; st.errors = {}; st.saved = null; st.del = false; st.delError = null;
+  st.menu = false; st.acct = false; st.pmenu = false; st.upick = false; st.connecting = null; st.errors = {}; st.saved = null; st.drawer = null; st.del = false; st.delError = null;
   if (PROTECTED.includes(route())) st.notice = null;
   act(`route -> /${route()}`); render();
 });
@@ -892,15 +1015,21 @@ document.addEventListener("click", e => {
     }
     case "new-profile": st.newProfile = !st.newProfile; if (st.newProfile) setTimeout(() => document.getElementById("pname")?.focus()); break;
     case "connecting": st.connecting = { profile: el.dataset.profile, platform: null }; break;
+    case "cview": st.cview = el.dataset.v; setParam("cview", st.cview); st.drawer = null; st.connecting = null; act(`channels view -> ${st.cview}`); break;
+    case "ch-edit": st.drawer = { type: "channel", id: el.dataset.ch }; act(`opened ${el.dataset.ch}`); break;
+    case "connect-open": st.drawer = { type: "connect", profile: el.dataset.profile || (isAll() ? db().profiles[0].id : st.profile), platform: el.dataset.platform || null }; act("opened connect"); break;
+    case "drawer-close": st.drawer = null; break;
     case "pick-platform": st.connecting.platform = el.dataset.v; break;
     case "connecting-cancel": st.connecting = null; break;
     case "connect": {
-      const { profile, platform } = st.connecting;
+      const src = st.drawer?.type === "connect" ? st.drawer : st.connecting;
+      const { profile, platform } = src;
       const p = prof(profile);
       FULL.channels.push({ id: "c" + Date.now(), platform, profile, account: `@${p.name.toLowerCase().replace(/\W+/g, "")}.example`, via: el.dataset.via, health: "ok" });
-      st.connecting = null; act(`connected ${platform} to ${profile} via ${el.dataset.via}`); break;
+      st.connecting = null; st.drawer = null; st.saved = `Connected ${P[platform].name} to ${p.name}${el.dataset.via === "buffer" ? " through Buffer" : ""}.`;
+      act(`connected ${platform} to ${profile} via ${el.dataset.via}`); break;
     }
-    case "disconnect": { const c = chan(el.dataset.ch); FULL.channels = FULL.channels.filter(x => x.id !== c.id); FULL.items = FULL.items.filter(i => i.ch !== c.id); act(`disconnected ${c.platform} ${c.account}`); break; }
+    case "disconnect": { const c = chan(el.dataset.ch); if (st.drawer?.id === c.id) st.drawer = null; FULL.channels = FULL.channels.filter(x => x.id !== c.id); FULL.items = FULL.items.filter(i => i.ch !== c.id); act(`disconnected ${c.platform} ${c.account}`); break; }
     case "reconnect": chan(el.dataset.ch).health = "ok"; act(`reconnected ${el.dataset.ch}`); break;
     case "draft-cancel": delete st.drafts[el.dataset.ch]; act(`discarded changes to ${el.dataset.ch}`); break;
     case "draft-save": {
@@ -933,6 +1062,10 @@ document.addEventListener("change", e => {
     st.saved = null;
     act(`draft ${c.id}: ${JSON.stringify(d)} (not saved)`); render();
     document.getElementById(el.id)?.focus(); return;
+  }
+  if ((el.name === "dprofile" || el.name === "dplatform") && st.drawer?.type === "connect") {
+    st.drawer[el.name === "dprofile" ? "profile" : "platform"] = el.value; render();
+    document.querySelector(`input[name="${el.name}"][value="${el.value}"]`)?.focus(); return;
   }
   if (st.modal?.type === "composer") {
     if (el.name === "cprofile") { st.c.profile = el.value; st.c.media = null; st.c.chans = []; st.c.error = null; act(`composer profile -> ${el.value}`); render(); return; }
@@ -1000,6 +1133,7 @@ document.addEventListener("submit", e => {
 });
 
 document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && st.drawer && !st.modal) { st.drawer = null; render(); return; }
   if (e.key === "Escape" && (st.modal || st.acct || st.menu || st.pmenu || st.upick)) { st.modal = null; st.acct = false; st.menu = false; st.pmenu = false; st.upick = false; render(); return; }
   if (e.target.closest("input, textarea, select, [contenteditable]")) return;
   if (e.key === "ArrowLeft") cycle(-1);
