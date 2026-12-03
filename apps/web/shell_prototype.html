@@ -8,7 +8,58 @@
 <style>
   body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
   :focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+
+  /* Dark theme (prototype): remaps the light utility classes in use. The real build uses Tailwind dark: variants. */
+  html.dark { color-scheme: dark; }
+  html.dark :focus-visible { outline-color: #a5b4fc; }
+  html.dark body, html.dark .bg-slate-50 { background-color: #0b1220; }
+  html.dark .bg-white { background-color: #141d2f; }
+  html.dark .bg-slate-100 { background-color: #1e293b; }
+  html.dark .bg-slate-200 { background-color: #334155; }
+  html.dark .text-slate-900, html.dark body { color: #f1f5f9; }
+  html.dark .text-slate-800 { color: #e2e8f0; }
+  html.dark .text-slate-700 { color: #cbd5e1; }
+  html.dark .text-slate-600, html.dark .text-slate-500 { color: #9fb0c6; }
+  html.dark .border-slate-200, html.dark .border-slate-100 { border-color: #263247; }
+  html.dark .border-slate-300 { border-color: #3b4a61; }
+  html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+  html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #263247; }
+  html.dark .hover\:bg-slate-50:hover { background-color: #1a2438; }
+  html.dark .hover\:bg-slate-100:hover { background-color: #263247; }
+  html.dark .hover\:bg-slate-300:hover { background-color: #475569; }
+  html.dark .hover\:text-slate-900:hover { color: #fff; }
+  html.dark input, html.dark textarea, html.dark select { background-color: #0f1729; color: #f1f5f9; }
+  html.dark .bg-slate-900.text-white { background-color: #e2e8f0; color: #0f172a; }
+  html.dark .peer:checked ~ .peer-checked\:bg-slate-900 { background-color: #e2e8f0; color: #0f172a; border-color: #e2e8f0; }
+  html.dark .ring-offset-2 { --tw-ring-offset-color: #141d2f; }
+
+  html.dark .bg-indigo-50, html.dark .hover\:bg-indigo-50:hover { background-color: rgb(99 102 241 / 0.16); }
+  html.dark .bg-indigo-100 { background-color: rgb(99 102 241 / 0.25); }
+  html.dark .text-indigo-700, html.dark .text-indigo-800, html.dark .text-indigo-900, html.dark .hover\:text-indigo-700:hover { color: #c7d2fe; }
+  html.dark .border-indigo-200 { border-color: rgb(99 102 241 / 0.4); }
+
+  html.dark .bg-emerald-50, html.dark .bg-emerald-100 { background-color: rgb(16 185 129 / 0.16); }
+  html.dark .text-emerald-800, html.dark .text-emerald-900 { color: #6ee7b7; }
+  html.dark .border-emerald-200 { border-color: rgb(16 185 129 / 0.4); }
+  html.dark .bg-amber-50, html.dark .bg-amber-100 { background-color: rgb(245 158 11 / 0.16); }
+  html.dark .text-amber-800, html.dark .text-amber-900 { color: #fcd34d; }
+  html.dark .border-amber-200 { border-color: rgb(245 158 11 / 0.4); }
+  html.dark .bg-red-50, html.dark .bg-red-100 { background-color: rgb(239 68 68 / 0.16); }
+  html.dark .text-red-700, html.dark .text-red-800 { color: #fca5a5; }
+  html.dark .bg-violet-50 { background-color: rgb(139 92 246 / 0.2); }
+  html.dark .text-violet-800 { color: #c4b5fd; }
+  html.dark .bg-sky-50 { background-color: rgb(14 165 233 / 0.2); }
+  html.dark .text-sky-800 { color: #7dd3fc; }
+  html.dark .bg-rose-50 { background-color: rgb(244 63 94 / 0.2); }
+  html.dark .text-rose-800 { color: #fda4af; }
+  html.dark .bg-neutral-900 { box-shadow: 0 0 0 1px #475569; }
 </style>
+<script>
+  try {
+    const saved = localStorage.getItem("proto-theme");
+    if (saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.classList.add("dark");
+  } catch (e) {}
+</script>
 </head>
 <body class="bg-slate-50 text-slate-900 antialiased">
 <!--
@@ -116,6 +167,7 @@ const st = {
   connecting: null, newProfile: false, drafts: {}, saved: null,
   modal: null, qf: "all", week: 0, form: {}, errors: {}, notice: null,
   c: null, lastAction: "loaded",
+  dark: document.documentElement.classList.contains("dark"),
 };
 const db = () => (st.data === "empty" ? EMPTY : FULL);
 if (st.profile !== "all" && !db().profiles.some(p => p.id === st.profile)) st.profile = "all";
@@ -148,6 +200,8 @@ const I = {
   warn: '<path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17.5v.01"/>',
   upload: '<path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
 };
 const icon = (n, c = "w-5 h-5") => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
@@ -518,6 +572,13 @@ function acctMenu(pos) {
     <p class="px-2 pt-1 text-xs text-slate-600">Signed in as</p><p class="px-2 pb-2 text-sm font-medium truncate">${EMAIL}</p>
     <button data-act="signout" class="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100">Sign out</button></div>`;
 }
+function themeSwitch(label = true, onDark = false) {
+  return `<button data-act="theme" role="switch" aria-checked="${st.dark}" class="inline-flex items-center gap-3 text-sm ${label ? "w-full justify-between" : ""} ${onDark ? "text-slate-300" : "text-slate-700"}">
+    ${label ? `<span>Dark mode</span>` : `<span class="sr-only">Dark mode</span>`}
+    <span class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${st.dark ? "bg-indigo-500" : "bg-slate-300"}" aria-hidden="true">
+      <span class="absolute left-0.5 grid h-5 w-5 place-items-center rounded-full bg-[#ffffff] text-[#334155] shadow transition-transform ${st.dark ? "translate-x-5" : ""}">${icon(st.dark ? "moon" : "sun", "w-3 h-3")}</span>
+    </span></button>`;
+}
 function acctButton(cls, pos) {
   return `<div class="relative" data-acct><button data-act="acct" aria-expanded="${st.acct}" aria-haspopup="menu" class="${cls}"><span class="sr-only">Account menu</span>Y</button>${st.acct ? acctMenu(pos) : ""}</div>`;
 }
@@ -532,6 +593,7 @@ function shellA(r, body) {
       <ul class="space-y-1">${NAV.map(([k, l]) => `<li><a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium ${k === r ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-100"}">${icon(k)}${l}</a></li>`).join("")}</ul>
       ${profileListA()}
       <div class="mt-6 md:mt-auto border-t border-slate-200 pt-4 px-2">
+        <div class="mb-4">${themeSwitch()}</div>
         <p class="text-xs text-slate-600">Signed in as</p><p class="text-sm font-medium truncate">${EMAIL}</p>
         <button data-act="signout" class="mt-2 text-sm text-slate-700 underline hover:text-slate-900">Sign out</button>
       </div>
@@ -546,6 +608,7 @@ function shellB(r, body) {
       ${profileMenuB()}
       <nav aria-label="Main" class="hidden md:flex self-stretch gap-1">${NAV.map(([k, l]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex items-center px-3 text-sm font-medium border-b-2 ${k === r ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-700 hover:text-slate-900"}">${l}</a>`).join("")}</nav>
       <div class="ml-auto flex items-center gap-2">
+        ${themeSwitch(false)}
         ${acctButton("grid place-items-center w-9 h-9 rounded-full bg-slate-200 text-sm font-semibold hover:bg-slate-300", "right-0 top-11")}
         <button data-act="menu" aria-expanded="${st.menu}" aria-controls="topnav-m" class="md:hidden p-2 rounded-md hover:bg-slate-100">${icon(st.menu ? "close" : "menu")}<span class="sr-only">Menu</span></button>
       </div>
@@ -562,11 +625,11 @@ function shellC(r, body) {
       ${profileRailC()}
       ${NAV.map(([k, l]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex flex-col items-center gap-0.5 w-16 py-1.5 rounded-lg text-[11px] ${k === r ? "bg-slate-700 text-white" : "hover:text-white hover:bg-slate-800"}">${icon(k)}${l}</a>`).join("")}
       ${visChannels().length ? `<button data-act="compose" class="hidden md:grid place-items-center mt-3 w-10 h-10 rounded-lg bg-indigo-500 text-white hover:bg-indigo-400" aria-label="New post">${icon("plus")}</button>` : ""}
-      <div class="hidden md:block mt-auto pt-3">${acctButton("grid place-items-center w-10 h-10 rounded-full bg-slate-700 text-sm font-semibold text-white hover:bg-slate-600", "left-12 bottom-0")}</div>
+      <div class="hidden md:flex flex-col items-center gap-3 mt-auto pt-3">${themeSwitch(false, true)}${acctButton("grid place-items-center w-10 h-10 rounded-full bg-slate-700 text-sm font-semibold text-white hover:bg-slate-600", "left-12 bottom-0")}</div>
     </nav>
     <div class="flex-1 min-w-0">
       <header class="md:hidden h-14 bg-white border-b border-slate-200 flex items-center justify-between px-4">${logo()}
-        ${acctButton("grid place-items-center w-9 h-9 rounded-full bg-slate-200 text-sm font-semibold", "right-0 top-11")}</header>
+        <div class="flex items-center gap-3">${themeSwitch(false)}${acctButton("grid place-items-center w-9 h-9 rounded-full bg-slate-200 text-sm font-semibold", "right-0 top-11")}</div></header>
       ${profileChipsC()}
       <main class="px-4 md:px-6 py-6 pb-44 md:pb-32">${body}</main>
     </div>
@@ -584,6 +647,7 @@ function field(id, label, type, extra = "") {
 function authPage(r) {
   const n = st.notice;
   const box = (h, inner, foot) => `<main class="min-h-screen grid place-items-center px-4 py-10"><div class="w-full max-w-sm">
+    <div class="fixed top-4 right-4">${themeSwitch(false)}</div>
     <div class="flex justify-center">${logo()}</div>
     <div class="mt-6 bg-white border border-slate-200 rounded-xl p-6 shadow-sm"><h1 class="text-xl font-semibold">${h}</h1>
       ${n ? `<div role="${n.type === "error" ? "alert" : "status"}" class="mt-3 rounded-md p-3 text-sm ${n.type === "error" ? "bg-red-50 text-red-800" : n.type === "ok" ? "bg-emerald-50 text-emerald-900" : "bg-indigo-50 text-indigo-900"}">${n.text}</div>` : ""}
@@ -699,7 +763,7 @@ function protoBar(r) {
       <button data-act="data" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20">Data: ${st.data === "empty" ? "Empty (app-shell)" : "Populated (all modules)"}</button>
       <button data-act="reset-proto" class="px-2 py-1 rounded hover:bg-white/20">Reset</button>
     </div>
-    <p class="text-center text-[10px] text-white/70 font-mono pt-0.5">variant=${st.variant} data=${st.data} profile=${st.profile} route=/${r} signedIn=${st.signedIn} posts=${visItems().length}/${db().items.length} channels=${visChannels().length}/${db().channels.length} · ${esc(st.lastAction)}</p>
+    <p class="text-center text-[10px] text-white/70 font-mono pt-0.5">variant=${st.variant} theme=${st.dark ? "dark" : "light"} data=${st.data} profile=${st.profile} route=/${r} signedIn=${st.signedIn} posts=${visItems().length}/${db().items.length} channels=${visChannels().length}/${db().channels.length} · ${esc(st.lastAction)}</p>
   </div>`;
 }
 
@@ -752,6 +816,7 @@ document.addEventListener("click", e => {
     case "next": return cycle(1);
     case "data": st.data = st.data === "empty" ? "populated" : "empty"; setParam("data", st.data); st.profile = "all"; setParam("profile", "all"); st.modal = null; st.drafts = {}; st.saved = null; act(`data -> ${st.data}`); break;
     case "reset-proto": Object.assign(FULL, seed()); st.signedIn = true; st.modal = null; st.qf = "all"; st.week = 0; st.drafts = {}; st.saved = null; if (!prof(st.profile)) st.profile = "all"; act("reset sample data"); break;
+    case "theme": st.dark = !st.dark; document.documentElement.classList.toggle("dark", st.dark); try { localStorage.setItem("proto-theme", st.dark ? "dark" : "light"); } catch (err) {} act(`theme -> ${st.dark ? "dark" : "light"}`); break;
     case "menu": st.menu = !st.menu; break;
     case "acct": st.acct = !st.acct; break;
     case "pmenu": st.pmenu = !st.pmenu; break;
