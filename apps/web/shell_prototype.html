@@ -636,7 +636,7 @@ function deleteBody() {
     <button data-act="del-open" class="mt-4 rounded-lg border border-red-600 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Delete account…</button>`;
   const lines = [
     [scheduled.length, `${n(scheduled.length, "scheduled post is", "scheduled posts are")} cancelled and never publish.`],
-    [inBuffer, `${n(inBuffer, "post", "posts")} we queued in Buffer ${inBuffer === 1 ? "is" : "are"} removed from Buffer.`],
+    [inBuffer, `${n(inBuffer, "post", "posts")} we queued in Buffer ${inBuffer === 1 ? "is" : "are"} deleted from Buffer. If Buffer cannot delete one, delete it in Buffer yourself.`],
     [d.channels.length, `${n(d.channels.length, "connected account is", "connected accounts are")} disconnected, and our access to ${d.channels.length === 1 ? "it is" : "each one is"} removed.`],
     [d.media.length, `${n(d.media.length, "video is", "videos are")} deleted from storage.`],
     [d.profiles.length, `${n(d.profiles.length, "profile", "profiles")} and all insights history are deleted.`],
