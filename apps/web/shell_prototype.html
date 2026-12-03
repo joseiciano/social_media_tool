@@ -204,6 +204,7 @@ const I = {
   chevron: '<path d="m6 9 6 6 6-6"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  signout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
 };
 const icon = (n, c = "w-5 h-5") => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
@@ -618,10 +619,10 @@ function profileChipsC() {
 
 /* ---------- Shells ---------- */
 function acctMenu(pos) {
-  return `<div data-acct class="absolute ${pos} z-30 w-56 rounded-lg border border-slate-200 bg-white p-2 shadow-lg text-slate-900">
-    <p class="px-2 pt-1 text-xs text-slate-600">Signed in as</p><p class="px-2 pb-2 text-sm font-medium truncate">${EMAIL}</p>
-    <a href="#/settings" class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-slate-100">${icon("settings", "w-4 h-4")}Settings</a>
-    <button data-act="signout" class="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100">Sign out</button></div>`;
+  return `<div data-acct role="menu" aria-label="Account" class="absolute ${pos} z-30 w-56 rounded-lg border border-slate-200 bg-white p-1 shadow-lg text-slate-900">
+    <p class="truncate px-2 py-2 text-sm font-medium border-b border-slate-200 mb-1">${EMAIL}</p>
+    <a href="#/settings" role="menuitem" class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-slate-100">${icon("settings", "w-4 h-4")}Settings</a>
+    <button data-act="signout" role="menuitem" class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100">${icon("signout", "w-4 h-4")}Sign out</button></div>`;
 }
 function themeSwitch(label = true, onDark = false) {
   return `<button data-act="theme" role="switch" aria-checked="${st.dark}" class="inline-flex items-center gap-3 text-sm ${label ? "w-full justify-between" : ""} ${onDark ? "text-slate-300" : "text-slate-700"}">
@@ -643,12 +644,13 @@ function shellA(r, body) {
       ${visChannels().length ? `<button data-act="compose" class="${btnPrimary} w-full mb-4">${icon("plus", "w-4 h-4")}New post</button>` : ""}
       <ul class="space-y-1">${NAV.map(([k, l]) => `<li><a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium ${k === r ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-100"}">${icon(k)}${l}</a></li>`).join("")}</ul>
       ${profileListA()}
-      <div class="mt-6 md:mt-auto border-t border-slate-200 pt-4 px-2">
-        <p class="text-xs text-slate-600">Signed in as</p><p class="text-sm font-medium truncate">${EMAIL}</p>
-        <div class="mt-2 flex items-center gap-4 text-sm">
-          <a href="#/settings" ${r === "settings" ? 'aria-current="page"' : ""} class="flex items-center gap-1.5 ${r === "settings" ? "font-medium text-indigo-700" : "text-slate-700 hover:text-slate-900"}">${icon("settings", "w-4 h-4")}Settings</a>
-          <button data-act="signout" class="text-slate-700 underline hover:text-slate-900">Sign out</button>
-        </div>
+      <div class="relative mt-6 md:mt-auto border-t border-slate-200 pt-3" data-acct>
+        <button data-act="acct" aria-expanded="${st.acct}" aria-haspopup="menu" class="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-slate-100 ${r === "settings" ? "bg-slate-100" : ""}">
+          <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-200 text-sm font-semibold" aria-hidden="true">Y</span>
+          <span class="min-w-0 flex-1 truncate text-sm font-medium"><span class="sr-only">Account menu, </span>${EMAIL}</span>
+          ${icon("chevron", `w-4 h-4 shrink-0 text-slate-500 transition-transform ${st.acct ? "" : "rotate-180"}`)}
+        </button>
+        ${st.acct ? acctMenu("bottom-full left-0 right-0 mb-1 w-auto") : ""}
       </div>
     </nav>
     <main class="flex-1 min-w-0 px-4 md:px-8 py-6 pb-32">${body}</main>
