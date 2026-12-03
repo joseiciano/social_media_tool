@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as Char91__devChar93DbRouteImport } from './routes/[__dev].db'
 import { Route as Char91__devChar93WorkflowsRouteImport } from './routes/[__dev].workflows'
 import { Route as Char91__devChar93WorkflowsIdRouteImport } from './routes/[__dev].workflows.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const Char91__devChar93DbRoute = Char91__devChar93DbRouteImport.update({
+  id: '/__dev/db',
+  path: '/__dev/db',
   getParentRoute: () => rootRouteImport,
 } as any)
 const Char91__devChar93WorkflowsRoute =
@@ -33,30 +39,35 @@ const Char91__devChar93WorkflowsIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/__dev/workflows' | '/__dev/workflows/$id'
+  fullPaths: '/' | '/__dev/db' | '/__dev/workflows' | '/__dev/workflows/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/__dev/workflows' | '/__dev/workflows/$id'
-  id: '__root__' | '/' | '/__dev/workflows' | '/__dev/workflows/$id'
+  to: '/' | '/__dev/db' | '/__dev/workflows' | '/__dev/workflows/$id'
+  id:
+    '__root__' | '/' | '/__dev/db' | '/__dev/workflows' | '/__dev/workflows/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  Char91__devChar93DbRoute: typeof Char91__devChar93DbRoute
   Char91__devChar93WorkflowsRoute: typeof Char91__devChar93WorkflowsRouteWithChildren
 }
 
@@ -67,6 +78,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/__dev/db': {
+      id: '/__dev/db'
+      path: '/__dev/db'
+      fullPath: '/__dev/db'
+      preLoaderRoute: typeof Char91__devChar93DbRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/__dev/workflows': {
@@ -102,6 +120,7 @@ const Char91__devChar93WorkflowsRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  Char91__devChar93DbRoute: Char91__devChar93DbRoute,
   Char91__devChar93WorkflowsRoute: Char91__devChar93WorkflowsRouteWithChildren,
 }
 export const routeTree = rootRouteImport

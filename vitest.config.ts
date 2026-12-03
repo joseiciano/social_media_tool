@@ -3,7 +3,23 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
 	plugins: [
-		cloudflareTest({ wrangler: { configPath: "./apps/jobs/wrangler.jsonc" } }),
+		cloudflareTest({
+			wrangler: { configPath: "./apps/jobs/wrangler.jsonc" },
+			miniflare: {
+				bindings: {
+					DATABASE_URL:
+						process.env.DATABASE_URL ??
+						"postgres://postgres:postgres@postgres:5432/app?sslmode=disable",
+					DB_WS_PROXY: process.env.DB_WS_PROXY ?? "localhost:54321/v1",
+				},
+			},
+		}),
 	],
-	test: { include: ["apps/jobs/test/**/*.test.ts"] },
+	test: {
+		include: [
+			"apps/jobs/test/**/*.test.ts",
+			"packages/*/src/**/*.test.ts",
+			"apps/web/src/**/*.test.ts",
+		],
+	},
 });

@@ -6,6 +6,9 @@
 		"typecheck": "tsc -p tsconfig.json",
 		"cf-typegen": "wrangler types"
 	},
+	"dependencies": {
+		"@app/db": "workspace:*"
+	},
 	"devDependencies": {
 		"wrangler": "4.171.0"
 	}

@@ -3,6 +3,7 @@ import {
 	type WorkflowEvent,
 	type WorkflowStep,
 } from "cloudflare:workers";
+import { getDb, withStepDb } from "@app/db";
 
 export type NoopWorkflowParams = { sleepSeconds?: number };
 
@@ -12,7 +13,18 @@ export class NoopWorkflow extends WorkflowEntrypoint<Env, NoopWorkflowParams> {
 		if (sleepSeconds > 0) {
 			await step.sleep("wait", `${sleepSeconds} seconds`);
 		}
-		return await step.do("done", async () => ({ ok: true }));
+		return await step.do("done", async () =>
+			withStepDb(
+				{
+					connectionString: this.env.DATABASE_URL,
+					wsProxy: this.env.DB_WS_PROXY,
+				},
+				async () => {
+					await getDb().query("SELECT 1");
+					return { ok: true };
+				},
+			),
+		);
 	}
 }
 
