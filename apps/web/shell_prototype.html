@@ -166,7 +166,8 @@ const st = {
   data: qs.get("data") === "empty" ? "empty" : "populated",
   profile: qs.get("profile") || "all",
   signedIn: true, next: null, menu: false, acct: false, pmenu: false, upick: false,
-  newProfile: false, drafts: {}, saved: null, drawer: null, del: false, delError: null,
+  newProfile: false, drafts: {}, saved: null, drawer: null, moveOpen: null,
+  sview: qs.get("sview") === "dropdowns" ? "dropdowns" : "cards", del: false, delError: null,
   modal: null, qf: "all", week: 0, form: {}, errors: {}, notice: null,
   c: null, lastAction: "loaded",
   dark: document.documentElement.classList.contains("dark"),
@@ -288,6 +289,42 @@ function settingsFields(c) {
       </select>
     </div>`;
 }
+function settingsCards(c) {
+  const nb = bufferCount(), pl = P[c.platform], d = draftOf(c);
+  const bufferFull = c.via !== "buffer" && nb >= 3;
+  const opt = (value, title, lines, disabled = false) => {
+    const on = d.via === value;
+    return `<label class="block ${disabled ? "cursor-not-allowed" : "cursor-pointer"}">
+      <input type="radio" id="via-${c.id}-${value}" name="via-${c.id}" value="${value}" data-change="via" data-ch="${c.id}" ${on ? "checked" : ""} ${disabled ? "disabled" : ""} class="peer sr-only">
+      <span class="flex h-full gap-2.5 rounded-lg border-2 p-3 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 ${on ? "border-indigo-600 bg-indigo-50" : "border-slate-200"} ${disabled ? "opacity-60" : "hover:border-indigo-300"}">
+        <span class="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 ${on ? "border-indigo-600" : "border-slate-400"}" aria-hidden="true">${on ? `<span class="h-2 w-2 rounded-full bg-indigo-600"></span>` : ""}</span>
+        <span class="min-w-0"><span class="flex flex-wrap items-center gap-1.5 text-sm font-medium">${title}${c.via === value ? `<span class="rounded bg-slate-100 px-1.5 text-[10px] font-medium text-slate-600">Current</span>` : ""}</span>
+          ${lines.map(l => `<span class="mt-1 block text-xs text-slate-600">${l}</span>`).join("")}</span>
+      </span></label>`;
+  };
+  const moving = d.profile !== c.profile;
+  const open = st.moveOpen === c.id || moving;
+  return `<fieldset class="mt-3"><legend class="text-sm font-medium">Publish with</legend>
+      <div class="mt-2 grid gap-2 sm:grid-cols-2">
+        ${opt("api", `${pl.name} API`, ["Posts directly.", "Includes insights."])}
+        ${opt("buffer", "Buffer", bufferFull
+          ? ["Uses your Buffer plan. No insights.", `<span class="text-amber-800">All 3 Buffer channels are in use. Move another account off Buffer first.</span>`]
+          : ["Uses your Buffer plan. No insights.", `Up to 10 queued posts. ${c.via === "buffer" ? nb : nb + 1} of 3 Buffer channels${c.via === "buffer" ? " used" : " after the change"}.`], bufferFull)}
+      </div></fieldset>
+    <div class="mt-5"><p class="text-sm font-medium" id="prof-label-${c.id}">Profile</p>
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3">
+        <span class="flex items-center gap-2 text-sm">${profDot(c.profile)}${esc(prof(c.profile).name)}${moving ? `<span aria-hidden="true">→</span>${profDot(d.profile)}<strong>${esc(prof(d.profile).name)}</strong>` : ""}</span>
+        ${moving ? "" : `<button data-act="move-open" data-ch="${c.id}" aria-expanded="${open}" class="text-sm font-medium text-indigo-700 underline">${open ? "Close" : "Move to another profile"}</button>`}
+      </div>
+      ${open ? `<fieldset class="mt-2" aria-labelledby="prof-label-${c.id}"><legend class="sr-only">Move to profile</legend>
+        <ul class="divide-y divide-slate-200 rounded-lg border border-slate-200">${db().profiles.map(p => {
+          const on = d.profile === p.id;
+          return `<li><label class="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm hover:bg-slate-50 ${on ? "bg-indigo-50" : ""}">
+            <input type="radio" id="prof-${c.id}-${p.id}" name="prof-${c.id}" value="${p.id}" data-change="move" data-ch="${c.id}" ${on ? "checked" : ""} class="h-4 w-4 accent-indigo-600">
+            ${profDot(p.id)}<span class="flex-1">${esc(p.name)}</span><span class="text-xs text-slate-600">${p.id === c.profile ? "Current" : `${channelsIn(p.id).length} accounts`}</span></label></li>`;
+        }).join("")}</ul></fieldset>` : ""}
+    </div>`;
+}
 function draftBox(c) {
   const changes = draftChanges(c);
   if (!changes.length) return "";
@@ -331,7 +368,7 @@ function drawer() {
         <div class="rounded-md bg-slate-100 p-3"><dt class="text-xs text-slate-600">Last metrics sync</dt><dd class="mt-0.5 font-semibold">${syncLabel(c)}</dd></div>
       </dl>
       <h3 class="mt-6 text-sm font-semibold">Settings</h3>
-      ${settingsFields(c)}
+      ${st.sview === "cards" ? settingsCards(c) : settingsFields(c)}
       ${draftBox(c)}
       ${c.via === "buffer" ? `<p class="mt-3 text-xs text-slate-600">Uses your Buffer plan (10 queued posts at most). Metrics are not available through Buffer.</p>` : ""}
       <div class="mt-8 border-t border-slate-200 pt-4"><button data-act="disconnect" data-ch="${c.id}" class="text-sm text-red-700 underline">Disconnect this account</button></div>`;
@@ -866,7 +903,9 @@ function protoBar(r) {
       <button data-act="data" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20">Data: ${st.data === "empty" ? "Empty (app-shell)" : "Populated (all modules)"}</button>
       <button data-act="reset-proto" class="px-2 py-1 rounded hover:bg-white/20">Reset</button>
     </div>
-    <p class="text-center text-[10px] text-white/70 font-mono pt-0.5">variant=${st.variant} theme=${st.dark ? "dark" : "light"} data=${st.data} profile=${st.profile} route=/${r} signedIn=${st.signedIn} posts=${visItems().length}/${db().items.length} channels=${visChannels().length}/${db().channels.length} · ${esc(st.lastAction)}</p>
+    ${r === "channels" && db().channels.length ? `<div class="mt-1 flex flex-wrap items-center justify-center gap-1 border-t border-white/20 pt-1"><span class="px-1 text-white/70">Account settings (side panel):</span>
+      ${[["dropdowns", "Drop-downs"], ["cards", "Option cards + Move"]].map(([k, l]) => `<button data-act="sview" data-v="${k}" aria-pressed="${st.sview === k}" class="rounded px-2 py-1 ${st.sview === k ? "bg-[#ffffff] font-semibold text-[#000000]" : "hover:bg-white/20"}">${l}</button>`).join("")}</div>` : ""}
+    <p class="text-center text-[10px] text-white/70 font-mono pt-0.5">variant=${st.variant} sview=${st.sview} theme=${st.dark ? "dark" : "light"} data=${st.data} profile=${st.profile} route=/${r} signedIn=${st.signedIn} posts=${visItems().length}/${db().items.length} channels=${visChannels().length}/${db().channels.length} · ${esc(st.lastAction)}</p>
   </div>`;
 }
 
@@ -942,7 +981,7 @@ document.addEventListener("click", e => {
     case "new-profile": st.newProfile = !st.newProfile; if (st.newProfile) setTimeout(() => document.getElementById("pname")?.focus()); break;
     case "ch-edit": st.drawer = { type: "channel", id: el.dataset.ch }; act(`opened ${el.dataset.ch}`); break;
     case "connect-open": st.drawer = { type: "connect", profile: el.dataset.profile || (isAll() ? db().profiles[0].id : st.profile), platform: el.dataset.platform || null }; act("opened connect"); break;
-    case "drawer-close": st.drawer = null; break;
+    case "drawer-close": st.drawer = null; st.moveOpen = null; break;
     case "connect": {
       const { profile, platform } = st.drawer;
       const p = prof(profile);
@@ -952,13 +991,15 @@ document.addEventListener("click", e => {
     }
     case "disconnect": { const c = chan(el.dataset.ch); if (st.drawer?.id === c.id) st.drawer = null; FULL.channels = FULL.channels.filter(x => x.id !== c.id); FULL.items = FULL.items.filter(i => i.ch !== c.id); act(`disconnected ${c.platform} ${c.account}`); break; }
     case "reconnect": chan(el.dataset.ch).health = "ok"; act(`reconnected ${el.dataset.ch}`); break;
-    case "draft-cancel": delete st.drafts[el.dataset.ch]; act(`discarded changes to ${el.dataset.ch}`); break;
+    case "move-open": st.moveOpen = st.moveOpen === el.dataset.ch ? null : el.dataset.ch; break;
+    case "sview": st.sview = el.dataset.v; setParam("sview", st.sview); act(`account settings -> ${st.sview}`); break;
+    case "draft-cancel": st.moveOpen = null; delete st.drafts[el.dataset.ch]; act(`discarded changes to ${el.dataset.ch}`); break;
     case "draft-save": {
       const c = chan(el.dataset.ch), d = st.drafts[c.id] || {};
       const msgs = [];
       if (d.profile) msgs.push(`moved to ${prof(d.profile).name}`);
       if (d.via) msgs.push(`now publishes with ${d.via === "buffer" ? "Buffer" : P[c.platform].name + " API"}`);
-      Object.assign(c, d); delete st.drafts[c.id];
+      Object.assign(c, d); delete st.drafts[c.id]; st.moveOpen = null;
       st.saved = `Saved. ${P[c.platform].name} ${c.account} ${msgs.join(" and ")}.`;
       act(`saved ${c.id}: ${JSON.stringify(d)}`); break;
     }
