@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | db | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -18,6 +18,7 @@ launch)
   [ -f "$ROOT/apps/web/.dev.vars" ] || cp "$ROOT/apps/web/.dev.vars.example" "$ROOT/apps/web/.dev.vars"
   [ -f "$ROOT/apps/jobs/.dev.vars" ] || cp "$ROOT/apps/jobs/.dev.vars.example" "$ROOT/apps/jobs/.dev.vars"
   if lsof -ti tcp:"$PORT" >/dev/null 2>&1; then echo "port $PORT already in use; refusing to double-drive" >&2; exit 1; fi
+  (cd "$ROOT" && docker compose up -d --wait postgres wsproxy && scripts/db.sh up) > "$EV/db-setup.log" 2>&1 || { echo "database setup failed; see $EV/db-setup.log" >&2; exit 1; }
   cd "$ROOT/apps/web"
   nohup pnpm exec vite dev --port "$PORT" --strictPort > "$EV/dev-server.log" 2>&1 &
   echo $! > "$STATE/pid"
@@ -29,6 +30,7 @@ launch)
 doctor)
   pid="$(cat "$STATE/pid")"; kill -0 "$pid"
   lsof -ti tcp:"$PORT" >/dev/null || { echo "nothing listening on $PORT" >&2; exit 1; }
+  (cd "$ROOT" && docker compose ps --status running --format '{{.Service}}' | sort | tr '\n' ' ' | grep -q 'postgres wsproxy') || { echo "postgres and wsproxy containers are not both running" >&2; exit 1; }
   curl -fs "$BASE/" | grep -q "Social Media Tool" || { echo "page title missing" >&2; exit 1; }
   echo "doctor ok: pid $pid, port $PORT" ;;
 home)
@@ -49,6 +51,16 @@ workflow)
     sleep 1
   done
   echo "FAIL workflow $id not complete: $(cat "$EV/workflow-status.json")" >&2; exit 1 ;;
+db)
+  curl -fs "$BASE/__dev/db" | tee "$EV/db-query.json" | grep -q '"one":1'
+  grep -q 'PostgreSQL 17' "$EV/db-query.json"
+  hdr="$(curl -fs -D - -o /dev/null "$BASE/")"
+  rid="$(printf '%s' "$hdr" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-request-id"{print $2}')"
+  [ -n "$rid" ]
+  sleep 1
+  [ "$(grep -c "\"requestId\":\"$rid\"" "$EV/dev-server.log")" = 1 ]
+  grep "\"requestId\":\"$rid\"" "$EV/dev-server.log" > "$EV/request-log-line.json"
+  echo "PASS db: Postgres 17 queried through getDb(); one JSON log line for request $rid" ;;
 cleanup)
   if [ -f "$STATE/pid" ]; then
     pid="$(cat "$STATE/pid")"
@@ -56,6 +68,7 @@ cleanup)
     kill "$pid" 2>/dev/null || true
     rm -f "$STATE/pid" "$STATE/run"
   fi
+  echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|db|cleanup" >&2; exit 2 ;;
 esac
