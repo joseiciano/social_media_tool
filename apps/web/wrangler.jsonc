@@ -1,0 +1,16 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "app-web",
+	"main": "@tanstack/react-start/server-entry",
+	"compatibility_date": "2026-08-04",
+	"compatibility_flags": ["nodejs_compat"],
+	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "app-media" }],
+	"workflows": [
+		{
+			"name": "noop-workflow",
+			"binding": "NOOP_WORKFLOW",
+			"class_name": "NoopWorkflow",
+			"script_name": "app-jobs"
+		}
+	]
+}

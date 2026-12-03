@@ -1,0 +1,15 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "app-jobs",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-08-04",
+	"compatibility_flags": ["nodejs_compat"],
+	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "app-media" }],
+	"workflows": [
+		{
+			"name": "noop-workflow",
+			"binding": "NOOP_WORKFLOW",
+			"class_name": "NoopWorkflow"
+		}
+	]
+}
