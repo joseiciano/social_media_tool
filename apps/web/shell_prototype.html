@@ -52,6 +52,7 @@
   html.dark .text-sky-800 { color: #7dd3fc; }
   html.dark .bg-rose-50 { background-color: rgb(244 63 94 / 0.2); }
   html.dark .text-rose-800 { color: #fda4af; }
+  html.dark .border-red-200, html.dark .border-red-300 { border-color: rgb(239 68 68 / 0.45); }
   html.dark .bg-neutral-900 { box-shadow: 0 0 0 1px #475569; }
 </style>
 <script>
@@ -77,7 +78,8 @@ const EMAIL = "you@example.com";
 const TODAY = "2026-12-03";
 const VARIANTS = { A: "Sidebar + day list", B: "Top nav + week calendar", C: "Icon rail + channel board" };
 const NAV = [["channels", "Channels"], ["queue", "Queue"], ["media", "Media"], ["insights", "Insights"]];
-const PROTECTED = NAV.map(n => n[0]);
+const PROTECTED = [...NAV.map(n => n[0]), "settings"];
+const PAGE_LABEL = { ...Object.fromEntries(NAV), settings: "Settings" };
 const AUTH = ["signin", "signup", "reset"];
 
 const P = {
@@ -164,7 +166,7 @@ const st = {
   data: qs.get("data") === "empty" ? "empty" : "populated",
   profile: qs.get("profile") || "all",
   signedIn: true, next: null, menu: false, acct: false, pmenu: false, upick: false,
-  connecting: null, newProfile: false, drafts: {}, saved: null,
+  connecting: null, newProfile: false, drafts: {}, saved: null, del: false, delError: null,
   modal: null, qf: "all", week: 0, form: {}, errors: {}, notice: null,
   c: null, lastAction: "loaded",
   dark: document.documentElement.classList.contains("dark"),
@@ -201,6 +203,7 @@ const I = {
   upload: '<path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/>',
   chevron: '<path d="m6 9 6 6 6-6"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
 };
 const icon = (n, c = "w-5 h-5") => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
@@ -535,6 +538,53 @@ function insightsPage() {
   </section>`;
 }
 
+/* ---------- Settings ---------- */
+function deleteBody() {
+  const d = db();
+  const scheduled = d.items.filter(i => i.status === "scheduled");
+  const inBuffer = scheduled.filter(i => chan(i.ch)?.via === "buffer").length;
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  if (!st.del) return `<p class="text-sm text-slate-700">This deletes your workspace and everything in it. You cannot undo this.</p>
+    <button data-act="del-open" class="mt-4 rounded-lg border border-red-600 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Delete account…</button>`;
+  const lines = [
+    [scheduled.length, `${n(scheduled.length, "scheduled post is", "scheduled posts are")} cancelled and never publish.`],
+    [inBuffer, `${n(inBuffer, "post", "posts")} we queued in Buffer ${inBuffer === 1 ? "is" : "are"} removed from Buffer.`],
+    [d.channels.length, `${n(d.channels.length, "connected account is", "connected accounts are")} disconnected, and our access to ${d.channels.length === 1 ? "it is" : "each one is"} removed.`],
+    [d.media.length, `${n(d.media.length, "video is", "videos are")} deleted from storage.`],
+    [d.profiles.length, `${n(d.profiles.length, "profile", "profiles")} and all insights history are deleted.`],
+  ].filter(([k]) => k > 0).map(([, t]) => `<li>${t}</li>`).join("");
+  return `<form data-form="delete" novalidate>
+    <div class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+      <p class="font-medium">This cannot be undone. When you delete your account:</p>
+      <ul class="mt-1 list-disc space-y-0.5 pl-5">${lines}<li>Your sign-in email and password are deleted.</li>
+        <li>Posts that are already published stay on the platforms. Delete them there if you want them gone.</li></ul>
+    </div>
+    <label for="del-email" class="mt-4 block text-sm font-medium">Type <span class="font-mono">${EMAIL}</span> to confirm</label>
+    <input id="del-email" name="del-email" autocomplete="off" spellcheck="false" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    <label for="del-pw" class="mt-3 block text-sm font-medium">Password</label>
+    <input id="del-pw" name="del-pw" type="password" autocomplete="current-password" ${st.delError ? 'aria-invalid="true" aria-describedby="del-err"' : ""} class="mt-1 w-full rounded-lg border ${st.delError ? "border-red-600" : "border-slate-300"} px-3 py-2 text-sm">
+    ${st.delError ? `<p id="del-err" class="mt-1 text-xs text-red-700">${st.delError}</p>` : ""}
+    <div class="mt-4 flex flex-wrap justify-end gap-2">
+      <button type="button" data-act="del-cancel" class="${btnSecondary}">Cancel</button>
+      <button id="del-submit" disabled class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">Delete account permanently</button>
+    </div>
+  </form>`;
+}
+function settingsPage() {
+  const section = (id, title, desc, body, danger = false) => `<section aria-labelledby="set-${id}" class="mb-6 rounded-lg border ${danger ? "border-red-300" : "border-slate-200"} bg-white">
+    <div class="border-b ${danger ? "border-red-200" : "border-slate-200"} px-5 py-4"><h2 id="set-${id}" class="font-semibold ${danger ? "text-red-700" : ""}">${title}</h2>
+      ${desc ? `<p class="mt-0.5 text-sm text-slate-600">${desc}</p>` : ""}</div>
+    <div class="px-5 py-4">${body}</div></section>`;
+  return pageHead("Settings") + `<div class="max-w-2xl">
+    ${section("appearance", "Appearance", "How the app looks on this device.",
+      `<div class="flex items-center justify-between gap-4"><div><p id="dark-label" class="text-sm font-medium">Dark mode</p><p class="text-xs text-slate-600">Uses dark colors. Saved on this device.</p></div>${themeSwitch(false)}</div>`)}
+    ${section("account", "Account", "",
+      `<dl class="text-sm"><div class="flex flex-wrap justify-between gap-2"><dt class="text-slate-600">Email</dt><dd class="font-medium">${EMAIL}</dd></div></dl>
+       <div class="mt-4 flex flex-wrap gap-2"><a href="#/reset" class="${btnSecondary}">Reset password</a><button data-act="signout" class="${btnSecondary}">Sign out</button></div>`)}
+    ${section("delete", "Delete account", "Permanently delete your account and all its data.", deleteBody(), true)}
+  </div>`;
+}
+
 /* ---------- Profile switchers (one per variant) ---------- */
 function profileOptions(cls, activeCls) {
   const opt = (id, label, dot, count) => `<li><button data-act="profile" data-v="${id}" aria-pressed="${st.profile === id}" class="w-full flex items-center gap-2 rounded-md px-3 py-1.5 text-sm ${st.profile === id ? activeCls : cls}">${dot}<span class="flex-1 text-left truncate">${label}</span><span class="text-xs opacity-70">${count}</span></button></li>`;
@@ -570,6 +620,7 @@ function profileChipsC() {
 function acctMenu(pos) {
   return `<div data-acct class="absolute ${pos} z-30 w-56 rounded-lg border border-slate-200 bg-white p-2 shadow-lg text-slate-900">
     <p class="px-2 pt-1 text-xs text-slate-600">Signed in as</p><p class="px-2 pb-2 text-sm font-medium truncate">${EMAIL}</p>
+    <a href="#/settings" class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-slate-100">${icon("settings", "w-4 h-4")}Settings</a>
     <button data-act="signout" class="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100">Sign out</button></div>`;
 }
 function themeSwitch(label = true, onDark = false) {
@@ -593,9 +644,11 @@ function shellA(r, body) {
       <ul class="space-y-1">${NAV.map(([k, l]) => `<li><a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium ${k === r ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-100"}">${icon(k)}${l}</a></li>`).join("")}</ul>
       ${profileListA()}
       <div class="mt-6 md:mt-auto border-t border-slate-200 pt-4 px-2">
-        <div class="mb-4">${themeSwitch()}</div>
         <p class="text-xs text-slate-600">Signed in as</p><p class="text-sm font-medium truncate">${EMAIL}</p>
-        <button data-act="signout" class="mt-2 text-sm text-slate-700 underline hover:text-slate-900">Sign out</button>
+        <div class="mt-2 flex items-center gap-4 text-sm">
+          <a href="#/settings" ${r === "settings" ? 'aria-current="page"' : ""} class="flex items-center gap-1.5 ${r === "settings" ? "font-medium text-indigo-700" : "text-slate-700 hover:text-slate-900"}">${icon("settings", "w-4 h-4")}Settings</a>
+          <button data-act="signout" class="text-slate-700 underline hover:text-slate-900">Sign out</button>
+        </div>
       </div>
     </nav>
     <main class="flex-1 min-w-0 px-4 md:px-8 py-6 pb-32">${body}</main>
@@ -608,7 +661,6 @@ function shellB(r, body) {
       ${profileMenuB()}
       <nav aria-label="Main" class="hidden md:flex self-stretch gap-1">${NAV.map(([k, l]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex items-center px-3 text-sm font-medium border-b-2 ${k === r ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-700 hover:text-slate-900"}">${l}</a>`).join("")}</nav>
       <div class="ml-auto flex items-center gap-2">
-        ${themeSwitch(false)}
         ${acctButton("grid place-items-center w-9 h-9 rounded-full bg-slate-200 text-sm font-semibold hover:bg-slate-300", "right-0 top-11")}
         <button data-act="menu" aria-expanded="${st.menu}" aria-controls="topnav-m" class="md:hidden p-2 rounded-md hover:bg-slate-100">${icon(st.menu ? "close" : "menu")}<span class="sr-only">Menu</span></button>
       </div>
@@ -625,11 +677,11 @@ function shellC(r, body) {
       ${profileRailC()}
       ${NAV.map(([k, l]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex flex-col items-center gap-0.5 w-16 py-1.5 rounded-lg text-[11px] ${k === r ? "bg-slate-700 text-white" : "hover:text-white hover:bg-slate-800"}">${icon(k)}${l}</a>`).join("")}
       ${visChannels().length ? `<button data-act="compose" class="hidden md:grid place-items-center mt-3 w-10 h-10 rounded-lg bg-indigo-500 text-white hover:bg-indigo-400" aria-label="New post">${icon("plus")}</button>` : ""}
-      <div class="hidden md:flex flex-col items-center gap-3 mt-auto pt-3">${themeSwitch(false, true)}${acctButton("grid place-items-center w-10 h-10 rounded-full bg-slate-700 text-sm font-semibold text-white hover:bg-slate-600", "left-12 bottom-0")}</div>
+      <div class="hidden md:flex flex-col items-center gap-3 mt-auto pt-3">${acctButton("grid place-items-center w-10 h-10 rounded-full bg-slate-700 text-sm font-semibold text-white hover:bg-slate-600", "left-12 bottom-0")}</div>
     </nav>
     <div class="flex-1 min-w-0">
       <header class="md:hidden h-14 bg-white border-b border-slate-200 flex items-center justify-between px-4">${logo()}
-        <div class="flex items-center gap-3">${themeSwitch(false)}${acctButton("grid place-items-center w-9 h-9 rounded-full bg-slate-200 text-sm font-semibold", "right-0 top-11")}</div></header>
+        <div class="flex items-center gap-3">${acctButton("grid place-items-center w-9 h-9 rounded-full bg-slate-200 text-sm font-semibold", "right-0 top-11")}</div></header>
       ${profileChipsC()}
       <main class="px-4 md:px-6 py-6 pb-44 md:pb-32">${body}</main>
     </div>
@@ -772,10 +824,10 @@ function render() {
   let r = route();
   if (!PROTECTED.includes(r) && !AUTH.includes(r)) r = "queue";
   if (PROTECTED.includes(r) && !st.signedIn) {
-    st.next = r; st.notice = { type: "info", text: `Sign in to continue to ${NAV.find(n => n[0] === r)[1]}.` };
+    st.next = r; st.notice = { type: "info", text: `Sign in to continue to ${PAGE_LABEL[r]}.` };
     history.replaceState(null, "", location.search + "#/signin"); r = "signin";
   }
-  const page = { channels: channelsPage, queue: queuePage, media: mediaPage, insights: insightsPage }[r];
+  const page = { channels: channelsPage, queue: queuePage, media: mediaPage, insights: insightsPage, settings: settingsPage }[r];
   document.getElementById("app").innerHTML = page ? ({ A: shellA, B: shellB, C: shellC })[st.variant](r, page()) : authPage(r);
   const md = st.modal;
   document.getElementById("modal").innerHTML = !md ? "" : md.type === "composer" ? composerModal() : detailModal(db().items.find(i => i.id === md.id));
@@ -796,7 +848,7 @@ function openComposer(day, chId) {
 }
 
 window.addEventListener("hashchange", () => {
-  st.menu = false; st.acct = false; st.pmenu = false; st.upick = false; st.connecting = null; st.errors = {}; st.saved = null;
+  st.menu = false; st.acct = false; st.pmenu = false; st.upick = false; st.connecting = null; st.errors = {}; st.saved = null; st.del = false; st.delError = null;
   if (PROTECTED.includes(route())) st.notice = null;
   act(`route -> /${route()}`); render();
 });
@@ -815,8 +867,10 @@ document.addEventListener("click", e => {
     case "prev": return cycle(-1);
     case "next": return cycle(1);
     case "data": st.data = st.data === "empty" ? "populated" : "empty"; setParam("data", st.data); st.profile = "all"; setParam("profile", "all"); st.modal = null; st.drafts = {}; st.saved = null; act(`data -> ${st.data}`); break;
-    case "reset-proto": Object.assign(FULL, seed()); st.signedIn = true; st.modal = null; st.qf = "all"; st.week = 0; st.drafts = {}; st.saved = null; if (!prof(st.profile)) st.profile = "all"; act("reset sample data"); break;
+    case "reset-proto": Object.assign(FULL, seed()); st.signedIn = true; st.modal = null; st.qf = "all"; st.week = 0; st.drafts = {}; st.saved = null; st.del = false; if (!prof(st.profile)) st.profile = "all"; act("reset sample data"); break;
     case "theme": st.dark = !st.dark; document.documentElement.classList.toggle("dark", st.dark); try { localStorage.setItem("proto-theme", st.dark ? "dark" : "light"); } catch (err) {} act(`theme -> ${st.dark ? "dark" : "light"}`); break;
+    case "del-open": st.del = true; st.delError = null; setTimeout(() => document.getElementById("del-email")?.focus()); break;
+    case "del-cancel": st.del = false; st.delError = null; act("delete account cancelled"); break;
     case "menu": st.menu = !st.menu; break;
     case "acct": st.acct = !st.acct; break;
     case "pmenu": st.pmenu = !st.pmenu; break;
@@ -888,6 +942,10 @@ document.addEventListener("change", e => {
   }
 });
 document.addEventListener("input", e => {
+  if (e.target.id === "del-email" || e.target.id === "del-pw") {
+    const ok = document.getElementById("del-email").value.trim() === EMAIL && document.getElementById("del-pw").value.length > 0;
+    document.getElementById("del-submit").disabled = !ok;
+  }
   if (e.target.id === "caption" && st.c) { st.c.caption = e.target.value; document.getElementById("checks").innerHTML = composerChecks(); }
   const f = e.target.form?.dataset.form;
   if (f && f !== "composer" && f !== "profile") st.form[e.target.name] = e.target.value;
@@ -909,6 +967,15 @@ document.addEventListener("submit", e => {
     act("sign-up rejected");
   } else if (f === "reset") {
     st.notice = { type: "ok", text: `If an account exists for ${esc(email || "that email")}, we sent a reset link. It expires in 1 hour.` }; act("reset link sent (logged by mail stub)");
+  } else if (f === "delete") {
+    const pw = document.getElementById("del-pw").value;
+    if (document.getElementById("del-email").value.trim() !== EMAIL || !pw) return;
+    if (pw === "wrong") { st.delError = "Password is incorrect."; act("delete rejected: wrong password"); render(); return; }
+    Object.assign(FULL, EMPTY, { profiles: [], channels: [], media: [], items: [] });
+    st.del = false; st.delError = null; st.signedIn = false; st.drafts = {}; st.profile = "all"; setParam("profile", "all"); st.form = {};
+    st.notice = { type: "ok", text: "Your account and all its data were deleted." };
+    act("account deleted (Reset restores sample data)");
+    history.replaceState(null, "", location.search + "#/signin"); render(); return;
   } else if (f === "profile") {
     const name = e.target.pname.value.trim();
     if (name) {
