@@ -166,8 +166,7 @@ const st = {
   data: qs.get("data") === "empty" ? "empty" : "populated",
   profile: qs.get("profile") || "all",
   signedIn: true, next: null, menu: false, acct: false, pmenu: false, upick: false,
-  connecting: null, newProfile: false, drafts: {}, saved: null, drawer: null,
-  cview: ["cards", "compact", "profile", "table", "matrix"].includes(qs.get("cview")) ? qs.get("cview") : "cards", del: false, delError: null,
+  newProfile: false, drafts: {}, saved: null, drawer: null, del: false, delError: null,
   modal: null, qf: "all", week: 0, form: {}, errors: {}, notice: null,
   c: null, lastAction: "loaded",
   dark: document.documentElement.classList.contains("dark"),
@@ -230,7 +229,7 @@ function route() { return location.hash.replace(/^#\/?/, "") || "queue"; }
 function go(r) { location.hash = "#/" + r; }
 function setParam(k, v) { qs.set(k, v); history.replaceState(null, "", "?" + qs.toString() + location.hash); }
 function act(msg) { st.lastAction = msg; }
-function setProfile(v) { st.profile = v; setParam("profile", v); st.pmenu = false; st.connecting = null; act(`profile -> ${v}`); }
+function setProfile(v) { st.profile = v; setParam("profile", v); st.pmenu = false; act(`profile -> ${v}`); }
 
 /* ---------- empty states (app-shell) ---------- */
 const EMPTY_COPY = {
@@ -306,96 +305,12 @@ const queueLabel = c => (c.via === "buffer" ? `${queuedOn(c.id)} of 10` : String
 const reconnectAlert = c => `<div class="mt-3 rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">${P[c.platform].name} sign-in expired. Posts to this channel fail until you reconnect.
       <button data-act="reconnect" data-ch="${c.id}" class="font-medium underline">Reconnect</button></div>`;
 
-function channelCard(c) {
-  const pl = P[c.platform];
-  const dirty = draftChanges(c).length > 0;
-  return `<li class="bg-white border ${dirty ? "border-indigo-500 ring-1 ring-indigo-500" : "border-slate-200"} rounded-lg p-4">
-    <div class="flex items-center gap-3">${badge(c.platform, "w-10 h-10 text-sm")}
-      <div class="flex-1 min-w-0"><h3 class="font-medium">${pl.name}</h3><p class="text-sm text-slate-600 truncate">${esc(c.account)}</p></div>
-      ${chStatus(c)}
-    </div>
-    ${settingsFields(c)}
-    ${draftBox(c)}
-    ${c.via === "buffer" ? `<p class="mt-3 text-xs text-slate-600">${queuedOn(c.id)} of 10 queued posts used on your Buffer plan. Metrics are not available through Buffer.</p>` : ""}
-    ${c.health === "reconnect" ? reconnectAlert(c) : ""}
-    <div class="mt-3 text-right"><button data-act="disconnect" data-ch="${c.id}" class="text-sm text-slate-600 underline hover:text-slate-900">Disconnect</button></div>
-  </li>`;
-}
-function connectCard(p) {
-  const cs = st.connecting && st.connecting.profile === p.id ? st.connecting : null;
-  const nb = bufferCount();
-  if (!cs) return `<li><button data-act="connecting" data-profile="${p.id}" class="w-full h-full min-h-[6rem] rounded-lg border-2 border-dashed border-slate-300 text-sm text-slate-600 hover:border-indigo-400 hover:text-indigo-700">+ Connect an account to ${esc(p.name)}</button></li>`;
-  const cancel = `<button data-act="connecting-cancel" class="mt-3 text-sm text-slate-600 underline">Cancel</button>`;
-  if (!cs.platform) return `<li class="bg-white border border-slate-200 rounded-lg p-4"><p class="text-sm font-medium">Choose a platform for ${esc(p.name)}</p>
-    <div class="mt-3 flex flex-wrap gap-2">${ORDER.map(pl => `<button data-act="pick-platform" data-v="${pl}" class="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm hover:border-indigo-500">${badge(pl, "w-5 h-5 text-[9px]")}${P[pl].name}</button>`).join("")}</div>${cancel}</li>`;
-  const name = P[cs.platform].name;
-  return `<li class="bg-white border border-slate-200 rounded-lg p-4"><p class="flex items-center gap-2 text-sm font-medium">${badge(cs.platform, "w-5 h-5 text-[9px]")}Connect ${name} to ${esc(p.name)}</p>
-    <div class="mt-3 grid gap-2 sm:grid-cols-2">
-      <button data-act="connect" data-via="api" class="rounded-lg border border-slate-300 p-3 text-left hover:border-indigo-500">
-        <span class="block text-sm font-medium">Connect directly</span><span class="block mt-1 text-xs text-slate-600">Uses the ${name} API. Includes insights.</span></button>
-      <button data-act="connect" data-via="buffer" ${nb >= 3 ? "disabled" : ""} class="rounded-lg border border-slate-300 p-3 text-left hover:border-indigo-500 disabled:opacity-50">
-        <span class="block text-sm font-medium">Through Buffer</span><span class="block mt-1 text-xs text-slate-600">Uses your Buffer plan. No insights. ${nb} of 3 Buffer channels used.</span></button>
-    </div>${cancel}</li>`;
-}
 function attention() {
   const bad = visChannels().filter(c => c.health === "reconnect");
   if (!bad.length) return "";
   return `<div role="status" class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
     ${icon("warn", "w-4 h-4 shrink-0")}<strong>${bad.length === 1 ? "1 account needs" : `${bad.length} accounts need`} attention.</strong>
     ${bad.map(c => `<span>${P[c.platform].name} ${esc(c.account)}: sign-in expired. <button data-act="reconnect" data-ch="${c.id}" class="font-medium underline">Reconnect</button></span>`).join("")}</div>`;
-}
-function channelsCards() {
-  return visProfiles().map(p => `<section class="mb-8" aria-labelledby="ph-${p.id}">
-      <div class="flex items-center gap-2 mb-3">${profDot(p.id, "w-3 h-3")}<h2 id="ph-${p.id}" class="text-lg font-semibold">${esc(p.name)}</h2>
-        <span class="text-sm text-slate-600">${channelsIn(p.id).length} channels</span></div>
-      <ul class="grid gap-3 lg:grid-cols-2">${channelsIn(p.id).map(channelCard).join("")}${connectCard(p)}</ul>
-    </section>`).join("");
-}
-function sortedChannels() {
-  const pi = id => db().profiles.findIndex(p => p.id === id);
-  return [...visChannels()].sort((a, b) => pi(a.profile) - pi(b.profile) || ORDER.indexOf(a.platform) - ORDER.indexOf(b.platform));
-}
-function channelsTable() {
-  const chs = sortedChannels();
-  const th = (l, r = false) => `<th class="px-4 py-2.5 font-medium ${r ? "text-right" : ""}">${l}</th>`;
-  const rows = chs.map(c => `<tr class="${draftChanges(c).length ? "bg-indigo-50" : "hover:bg-slate-50"}">
-      <td class="px-4 py-3"><span class="flex items-center gap-3">${badge(c.platform, "w-8 h-8 text-xs")}<span class="min-w-0"><span class="block font-medium">${P[c.platform].name}</span><span class="block truncate text-slate-600">${esc(c.account)}</span></span></span></td>
-      ${isAll() ? `<td class="px-4 py-3">${profTag(c.profile)}</td>` : ""}
-      <td class="px-4 py-3 whitespace-nowrap">${viaLabel(c)}</td>
-      <td class="px-4 py-3">${chStatus(c)}</td>
-      <td class="px-4 py-3 text-right tabular-nums">${queueLabel(c)}</td>
-      <td class="px-4 py-3 whitespace-nowrap ${c.health === "reconnect" ? "text-amber-800" : "text-slate-600"}">${syncLabel(c)}</td>
-      <td class="px-4 py-3 text-right"><button data-act="ch-edit" data-ch="${c.id}" class="${btnSecondary} px-3 py-1.5">Manage<span class="sr-only"> ${P[c.platform].name} ${esc(c.account)}</span></button></td>
-    </tr>`).join("");
-  const mobile = `<ul class="md:hidden divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">${chs.map(c => `<li>
-      <button data-act="ch-edit" data-ch="${c.id}" class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50">${badge(c.platform, "w-8 h-8 text-xs")}
-        <span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium">${P[c.platform].name} <span class="font-normal text-slate-600">${esc(c.account)}</span></span>
-          <span class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">${isAll() ? profTag(c.profile) : ""}${viaLabel(c)} · ${queueLabel(c)} queued</span></span>
-        ${chStatus(c)}</button></li>`).join("")}</ul>`;
-  return attention() + `<div class="hidden md:block overflow-x-auto rounded-lg border border-slate-200 bg-white">
-      <table class="w-full text-sm"><thead class="border-b border-slate-200 text-left text-xs text-slate-600"><tr>
-        ${th("Account")}${isAll() ? th("Profile") : ""}${th("Publish with")}${th("Status")}${th("Queued", true)}${th("Last sync")}<th class="px-4"><span class="sr-only">Actions</span></th></tr></thead>
-      <tbody class="divide-y divide-slate-200">${rows}</tbody></table></div>` + mobile;
-}
-function channelsMatrix() {
-  const chip = c => `<button data-act="ch-edit" data-ch="${c.id}" class="mb-1.5 w-full rounded-md border ${draftChanges(c).length ? "border-indigo-500" : "border-slate-200"} bg-white px-2 py-1.5 text-left hover:border-indigo-400">
-      <span class="block truncate text-xs font-medium">${esc(c.account)}</span>
-      <span class="mt-0.5 flex items-center gap-1 text-[11px] text-slate-600"><span class="h-2 w-2 shrink-0 rounded-full ${c.health === "ok" ? "bg-emerald-500" : "bg-amber-500"}" aria-hidden="true"></span>${c.health === "ok" ? "Connected" : "Reconnect"} · ${c.via === "buffer" ? "Buffer" : "API"}</span></button>`;
-  const plus = (p, pl) => `<button data-act="connect-open" data-profile="${p.id}" data-platform="${pl}" class="w-full min-h-[3.25rem] rounded-md border-2 border-dashed border-slate-300 text-xs text-slate-600 hover:border-indigo-400 hover:text-indigo-700"><span class="sr-only">Connect ${P[pl].name} to ${esc(p.name)}</span><span aria-hidden="true">+ Connect</span></button>`;
-  return attention() + `<div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-    <table class="w-full min-w-[760px] table-fixed text-sm">
-      <thead><tr class="border-b border-slate-200"><th class="sticky left-0 z-10 w-40 bg-white px-4 py-3 text-left text-xs font-medium text-slate-600">Profile</th>
-        ${ORDER.map(pl => `<th class="px-2 py-3 text-left"><span class="flex items-center gap-2 text-xs font-medium text-slate-700">${badge(pl, "w-5 h-5 text-[9px]")}${P[pl].name}</span></th>`).join("")}</tr></thead>
-      <tbody class="divide-y divide-slate-200">${visProfiles().map(p => `<tr>
-        <th scope="row" class="sticky left-0 z-10 bg-white px-4 py-3 text-left align-top font-medium"><span class="flex items-center gap-2">${profDot(p.id)}${esc(p.name)}</span><span class="mt-0.5 block text-xs font-normal text-slate-600">${channelsIn(p.id).length} accounts</span></th>
-        ${ORDER.map(pl => { const cs = channelsIn(p.id).filter(c => c.platform === pl); return `<td class="px-2 py-3 align-top">${cs.map(chip).join("") || plus(p, pl)}</td>`; }).join("")}
-      </tr>`).join("")}</tbody>
-    </table></div>
-    <ul class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-      <li class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>Connected</li>
-      <li class="flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-amber-500"></span>Reconnect needed</li>
-      <li>API: posts directly. Buffer: posts through your Buffer plan.</li>
-      <li>Empty cell: that profile has no account on that platform.</li></ul>`;
 }
 function radioChip(name, value, checked, label) {
   return `<label class="cursor-pointer"><input type="radio" name="${name}" value="${value}" ${checked ? "checked" : ""} class="peer sr-only">
@@ -457,43 +372,17 @@ function channelsCompact() {
         <li><button data-act="connect-open" data-profile="${p.id}" class="flex h-full min-h-[7.5rem] w-full items-center justify-center rounded-lg border-2 border-dashed border-slate-300 text-sm text-slate-600 hover:border-indigo-400 hover:text-indigo-700">+ Connect to ${esc(p.name)}</button></li>
       </ul></section>`).join("");
 }
-function channelsProfileCards() {
-  const row = c => `<li><button data-act="ch-edit" data-ch="${c.id}" class="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 ${draftChanges(c).length ? "bg-indigo-50" : ""}">
-      ${badge(c.platform, "w-7 h-7 text-[10px]")}
-      <span class="min-w-0 flex-1"><span class="block truncate text-sm">${esc(c.account)}</span><span class="block text-xs text-slate-600">${viaLabel(c)} · ${queueLabel(c)} queued</span></span>
-      ${chStatus(c)}</button></li>`;
-  const card = p => {
-    const chs = channelsIn(p.id);
-    const bad = chs.filter(c => c.health === "reconnect").length;
-    const queued = chs.reduce((a, c) => a + queuedOn(c.id), 0);
-    return `<section aria-labelledby="pp-${p.id}" class="flex flex-col rounded-xl border border-slate-200 bg-white">
-      <header class="flex items-center gap-2 border-b border-slate-200 px-4 py-3">${profDot(p.id, "w-3 h-3")}<h2 id="pp-${p.id}" class="font-semibold">${esc(p.name)}</h2>
-        <span class="ml-auto text-xs text-slate-600">${chs.length} accounts · ${queued} queued</span></header>
-      ${bad ? `<p class="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">${icon("warn", "w-3.5 h-3.5")}${bad} account${bad > 1 ? "s need" : " needs"} attention</p>` : ""}
-      <ul class="divide-y divide-slate-200">${chs.map(row).join("") || `<li class="px-4 py-3 text-sm text-slate-600">No accounts yet.</li>`}</ul>
-      <footer class="mt-auto border-t border-slate-200 px-4 py-3">
-        <p class="text-xs text-slate-600">Platforms</p>
-        <ul class="mt-2 flex flex-wrap gap-1.5">${ORDER.map(pl => chs.some(c => c.platform === pl)
-          ? `<li title="${P[pl].name}: connected">${badge(pl, "w-8 h-8 text-[10px]")}<span class="sr-only">${P[pl].name} connected</span></li>`
-          : `<li><button data-act="connect-open" data-profile="${p.id}" data-platform="${pl}" title="Connect ${P[pl].name}" class="grid h-8 w-8 place-items-center rounded-full border-2 border-dashed border-slate-300 text-xs font-bold text-slate-600 hover:border-indigo-400 hover:text-indigo-700"><span aria-hidden="true">${P[pl].short}</span><span class="sr-only">Connect ${P[pl].name} to ${esc(p.name)}</span></button></li>`).join("")}</ul>
-        <p class="mt-2 text-[11px] text-slate-600">Dashed: not connected. Select one to connect it.</p>
-      </footer>
-    </section>`;
-  };
-  return attention() + `<div class="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">${visProfiles().map(card).join("")}
-    ${isAll() ? `<button data-act="new-profile" class="min-h-[12rem] rounded-xl border-2 border-dashed border-slate-300 text-sm text-slate-600 hover:border-indigo-400 hover:text-indigo-700">+ New profile</button>` : ""}</div>`;
-}
 function channelsPage() {
   if (!db().profiles.length) return pageHead("Channels") + emptyState("channels");
   const right = `<div class="flex flex-wrap items-center gap-3"><p class="text-sm text-slate-600">Buffer: <strong class="text-slate-900">${bufferCount()} of 3</strong> channels used</p>
     <button data-act="new-profile" class="${btnSecondary}" aria-expanded="${st.newProfile}">${icon("plus", "w-4 h-4")}New profile</button>
-    ${st.cview === "cards" ? "" : `<button data-act="connect-open" class="${btnPrimary}">${icon("plus", "w-4 h-4")}Connect account</button>`}</div>`;
+    <button data-act="connect-open" class="${btnPrimary}">${icon("plus", "w-4 h-4")}Connect account</button></div>`;
   const form = st.newProfile ? `<form data-form="profile" class="mb-6 flex flex-wrap items-end gap-2 bg-white border border-slate-200 rounded-lg p-4">
       <div><label for="pname" class="block text-sm font-medium">Profile name</label><input id="pname" name="pname" class="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="For example: Gaming"></div>
       <button class="${btnPrimary}">Create profile</button><button type="button" data-act="new-profile" class="${btnSecondary}">Cancel</button></form>` : "";
   return pageHead("Channels", "Group accounts into profiles. Changes apply only when you select Save.", right) + form +
     (st.saved ? `<div role="status" class="mb-6 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">${esc(st.saved)}</div>` : "") +
-    ({ cards: channelsCards, compact: channelsCompact, profile: channelsProfileCards, table: channelsTable, matrix: channelsMatrix })[st.cview]();
+    channelsCompact();
 }
 
 /* ---------- Queue ---------- */
@@ -977,9 +866,7 @@ function protoBar(r) {
       <button data-act="data" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20">Data: ${st.data === "empty" ? "Empty (app-shell)" : "Populated (all modules)"}</button>
       <button data-act="reset-proto" class="px-2 py-1 rounded hover:bg-white/20">Reset</button>
     </div>
-    ${r === "channels" && db().profiles.length ? `<div class="mt-1 flex flex-wrap items-center justify-center gap-1 border-t border-white/20 pt-1"><span class="px-1 text-white/70">Channels view:</span>
-      ${[["cards", "1a · Cards (current)"], ["compact", "1b · Compact cards"], ["profile", "1c · Profile cards"], ["table", "2 · Table"], ["matrix", "3 · Matrix"]].map(([k, l]) => `<button data-act="cview" data-v="${k}" aria-pressed="${st.cview === k}" class="rounded px-2 py-1 ${st.cview === k ? "bg-[#ffffff] font-semibold text-[#000000]" : "hover:bg-white/20"}">${l}</button>`).join("")}</div>` : ""}
-    <p class="text-center text-[10px] text-white/70 font-mono pt-0.5">variant=${st.variant} cview=${st.cview} theme=${st.dark ? "dark" : "light"} data=${st.data} profile=${st.profile} route=/${r} signedIn=${st.signedIn} posts=${visItems().length}/${db().items.length} channels=${visChannels().length}/${db().channels.length} · ${esc(st.lastAction)}</p>
+    <p class="text-center text-[10px] text-white/70 font-mono pt-0.5">variant=${st.variant} theme=${st.dark ? "dark" : "light"} data=${st.data} profile=${st.profile} route=/${r} signedIn=${st.signedIn} posts=${visItems().length}/${db().items.length} channels=${visChannels().length}/${db().channels.length} · ${esc(st.lastAction)}</p>
   </div>`;
 }
 
@@ -1012,7 +899,7 @@ function openComposer(day, chId) {
 }
 
 window.addEventListener("hashchange", () => {
-  st.menu = false; st.acct = false; st.pmenu = false; st.upick = false; st.connecting = null; st.errors = {}; st.saved = null; st.drawer = null; st.del = false; st.delError = null;
+  st.menu = false; st.acct = false; st.pmenu = false; st.upick = false; st.errors = {}; st.saved = null; st.drawer = null; st.del = false; st.delError = null;
   if (PROTECTED.includes(route())) st.notice = null;
   act(`route -> /${route()}`); render();
 });
@@ -1053,19 +940,14 @@ document.addEventListener("click", e => {
       break;
     }
     case "new-profile": st.newProfile = !st.newProfile; if (st.newProfile) setTimeout(() => document.getElementById("pname")?.focus()); break;
-    case "connecting": st.connecting = { profile: el.dataset.profile, platform: null }; break;
-    case "cview": st.cview = el.dataset.v; setParam("cview", st.cview); st.drawer = null; st.connecting = null; act(`channels view -> ${st.cview}`); break;
     case "ch-edit": st.drawer = { type: "channel", id: el.dataset.ch }; act(`opened ${el.dataset.ch}`); break;
     case "connect-open": st.drawer = { type: "connect", profile: el.dataset.profile || (isAll() ? db().profiles[0].id : st.profile), platform: el.dataset.platform || null }; act("opened connect"); break;
     case "drawer-close": st.drawer = null; break;
-    case "pick-platform": st.connecting.platform = el.dataset.v; break;
-    case "connecting-cancel": st.connecting = null; break;
     case "connect": {
-      const src = st.drawer?.type === "connect" ? st.drawer : st.connecting;
-      const { profile, platform } = src;
+      const { profile, platform } = st.drawer;
       const p = prof(profile);
       FULL.channels.push({ id: "c" + Date.now(), platform, profile, account: `@${p.name.toLowerCase().replace(/\W+/g, "")}.example`, via: el.dataset.via, health: "ok" });
-      st.connecting = null; st.drawer = null; st.saved = `Connected ${P[platform].name} to ${p.name}${el.dataset.via === "buffer" ? " through Buffer" : ""}.`;
+      st.drawer = null; st.saved = `Connected ${P[platform].name} to ${p.name}${el.dataset.via === "buffer" ? " through Buffer" : ""}.`;
       act(`connected ${platform} to ${profile} via ${el.dataset.via}`); break;
     }
     case "disconnect": { const c = chan(el.dataset.ch); if (st.drawer?.id === c.id) st.drawer = null; FULL.channels = FULL.channels.filter(x => x.id !== c.id); FULL.items = FULL.items.filter(i => i.ch !== c.id); act(`disconnected ${c.platform} ${c.account}`); break; }
