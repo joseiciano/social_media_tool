@@ -41,9 +41,6 @@ importers:
 
   apps/jobs:
     dependencies:
-      '@app/config':
-        specifier: workspace:*
-        version: link:../../packages/config
       '@app/db':
         specifier: workspace:*
         version: link:../../packages/db
