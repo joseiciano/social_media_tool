@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | db | signup | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | db | signup | signin | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -23,7 +23,7 @@ launch)
   nohup pnpm exec vite dev --port "$PORT" --strictPort > "$EV/dev-server.log" 2>&1 &
   echo $! > "$STATE/pid"
   for _ in $(seq 1 60); do
-    curl -fs "$BASE/" >/dev/null 2>&1 && { echo "ready at $BASE (pid $(cat "$STATE/pid"))"; exit 0; }
+    curl -fsL "$BASE/" >/dev/null 2>&1 && { echo "ready at $BASE (pid $(cat "$STATE/pid"))"; exit 0; }
     sleep 1
   done
   echo "not ready after 60s; see $EV/dev-server.log" >&2; exit 1 ;;
@@ -31,17 +31,17 @@ doctor)
   pid="$(cat "$STATE/pid")"; kill -0 "$pid"
   lsof -ti tcp:"$PORT" >/dev/null || { echo "nothing listening on $PORT" >&2; exit 1; }
   (cd "$ROOT" && docker compose ps --status running --format '{{.Service}}' | sort | tr '\n' ' ' | grep -q 'postgres wsproxy') || { echo "postgres and wsproxy containers are not both running" >&2; exit 1; }
-  curl -fs "$BASE/" | grep -q "Social Media Tool" || { echo "page title missing" >&2; exit 1; }
+  curl -fsL "$BASE/" | grep -q "Social Media Tool" || { echo "page title missing" >&2; exit 1; }
   echo "doctor ok: pid $pid, port $PORT" ;;
 home)
-  curl -fs "$BASE/" > "$EV/home.html"
-  grep -q '<h1[^>]*>Social Media Tool' "$EV/home.html"
+  curl -fs "$BASE/sign-in" > "$EV/home.html"
+  grep -q '<h1[^>]*>Sign in' "$EV/home.html"
   curl -fs "$BASE/src/styles.css" > "$EV/styles.css.js"
-  grep -q 'text-3xl' "$EV/styles.css.js"
+  grep -q 'text-xl' "$EV/styles.css.js"
   "$CHROME" --headless=new --disable-gpu --window-size=1280,800 --virtual-time-budget=5000 \
-    --screenshot="$EV/home-light.png" "$BASE/" >/dev/null 2>&1
+    --screenshot="$EV/home-light.png" "$BASE/sign-in" >/dev/null 2>&1
   [ -s "$EV/home-light.png" ]
-  echo "PASS home: h1 present, Tailwind utilities compiled, screenshot $EV/home-light.png" ;;
+  echo "PASS home: sign-in h1 present, Tailwind utilities compiled, screenshot $EV/home-light.png" ;;
 workflow)
   curl -fs -XPOST "$BASE/__dev/workflows" -d '{}' | tee "$EV/workflow-create.json" > /dev/null
   id="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$EV/workflow-create.json")"
@@ -73,6 +73,25 @@ signup)
   code="$(curl -s -o "$EV/signup-dup.json" -w '%{http_code}' -XPOST "$BASE/api/auth/sign-up/email" -H 'content-type: application/json' -H "origin: $BASE" -d "$body")"
   [ "$code" = 422 ]
   echo "PASS signup: $email signed in, 1 workspace and 1 emerald profile; duplicate rejected with 422" ;;
+signin)
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  pw="correct horse battery"
+  post() { curl -s -D "$2" -o "$3" -w '%{http_code}' -XPOST "$BASE/api/auth/$1" -H 'content-type: application/json' -H "origin: $BASE" ${5:+-H "cookie: $5"} -d "$4"; }
+  [ "$(post sign-up/email "$EV/signin-up-headers.txt" "$EV/signin-up.json" "{\"email\":\"$email\",\"password\":\"$pw\",\"name\":\"$email\"}")" = 200 ]
+  [ "$(post sign-in/email "$EV/signin-headers.txt" "$EV/signin-ok.json" "{\"email\":\"$email\",\"password\":\"$pw\"}")" = 200 ]
+  grep -qi 'set-cookie: .*session_token.*max-age=' "$EV/signin-headers.txt"
+  cookie="$(grep -i '^set-cookie: .*session_token' "$EV/signin-headers.txt" | head -1 | sed 's/^[^:]*: //; s/;.*//' | tr -d '\r')"
+  [ "$(post sign-in/email "$EV/signin-badpw-headers.txt" "$EV/signin-badpw.json" "{\"email\":\"$email\",\"password\":\"wrong password here\"}")" = 401 ]
+  [ "$(post sign-in/email "$EV/signin-noemail-headers.txt" "$EV/signin-noemail.json" "{\"email\":\"nobody-$RANDOM@example.test\",\"password\":\"$pw\"}")" = 401 ]
+  cmp "$EV/signin-badpw.json" "$EV/signin-noemail.json"
+  out="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/queue")"
+  [ "$out" = "307 $BASE/sign-in?redirect=%2Fqueue" ] || { echo "signed-out /queue gave: $out" >&2; exit 1; }
+  curl -fs -H "cookie: $cookie" "$BASE/queue" > "$EV/signin-queue.html"
+  grep -q "$email" "$EV/signin-queue.html"
+  [ "$(post sign-out "$EV/signout-headers.txt" "$EV/signout.json" '{}' "$cookie")" = 200 ]
+  out="$(curl -s -o /dev/null -w '%{http_code}' -H "cookie: $cookie" "$BASE/queue")"
+  [ "$out" = 307 ]
+  echo "PASS signin: $email signed in with a Max-Age cookie, wrong email and wrong password identical 401, /queue redirects signed out, sign-out ends the session" ;;
 cleanup)
   if [ -f "$STATE/pid" ]; then
     pid="$(cat "$STATE/pid")"
@@ -82,5 +101,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|db|signup|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|db|signup|signin|cleanup" >&2; exit 2 ;;
 esac
