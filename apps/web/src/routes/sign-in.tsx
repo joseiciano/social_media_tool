@@ -1,4 +1,8 @@
-import { SIGN_IN_FAILED_MESSAGE, safeRedirect } from "@app/auth";
+import {
+	describeSignInError,
+	RETRY_LATER_MESSAGE,
+	safeRedirect,
+} from "@app/auth";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../auth-client";
@@ -37,7 +41,7 @@ function SignInPage() {
 				password: checked.value.password,
 			});
 			if (error) {
-				setFormError(SIGN_IN_FAILED_MESSAGE);
+				setFormError(describeSignInError(error));
 				setPending(false);
 				return;
 			}
@@ -45,7 +49,7 @@ function SignInPage() {
 				safeRedirect(search.redirect, window.location.origin),
 			);
 		} catch {
-			setFormError(SIGN_IN_FAILED_MESSAGE);
+			setFormError(RETRY_LATER_MESSAGE);
 			setPending(false);
 		}
 	}

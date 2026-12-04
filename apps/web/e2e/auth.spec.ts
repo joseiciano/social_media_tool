@@ -1,5 +1,6 @@
-import { expect, type Page, type Request, test } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import { expectNoSeriousAxeViolations } from "./axe";
+import { expect, startBurstInFreshWindow, test } from "./fixtures";
 
 const PASSWORD = "correct horse battery";
 const GENERIC_ERROR = "Incorrect email or password.";
@@ -126,6 +127,22 @@ test("a server function answers 401 without a session", async ({
 	await context.clearCookies();
 	const signedOut = await context.request.get(url, { headers });
 	expect(signedOut.status()).toBe(401);
+});
+
+test("the 6th sign-in for one email shows the rate limit message", async ({
+	page,
+}) => {
+	await startBurstInFreshWindow();
+	const email = uniqueEmail();
+	await page.goto("/sign-in");
+	for (let attempt = 1; attempt <= 5; attempt++) {
+		await signIn(page, email, "wrong password 1");
+		await expect(page.getByRole("alert")).toHaveText(GENERIC_ERROR);
+	}
+	await signIn(page, email, "wrong password 1");
+	await expect(page.getByRole("alert")).toHaveText(
+		"Too many attempts. Try again in a minute.",
+	);
 });
 
 for (const theme of ["light", "dark"] as const) {

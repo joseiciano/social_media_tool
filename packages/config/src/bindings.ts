@@ -29,3 +29,6 @@ export const workflowBinding = () =>
 
 export const serviceBinding = () =>
 	z.custom<Fetcher>((value) => hasFunctions(value, ["fetch"]));
+
+export const rateLimitBinding = () =>
+	z.custom<RateLimit>((value) => hasFunctions(value, ["limit"]));

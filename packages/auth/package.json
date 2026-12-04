@@ -12,6 +12,7 @@
 		"@app/db": "workspace:*",
 		"@neondatabase/serverless": "1.2.2",
 		"better-auth": "1.7.29",
-		"kysely": "0.29.9"
+		"kysely": "0.29.9",
+		"zod": "4.6.7"
 	}
 }

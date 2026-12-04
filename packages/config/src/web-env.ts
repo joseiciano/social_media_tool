@@ -3,6 +3,7 @@ import {
 	kvBinding,
 	optionalVar,
 	r2Binding,
+	rateLimitBinding,
 	secret,
 	serviceBinding,
 	workflowBinding,
@@ -18,4 +19,6 @@ export const webEnvSchema = z.object({
 	HEARTBEAT_KV: kvBinding(),
 	NOOP_WORKFLOW: workflowBinding(),
 	JOBS: serviceBinding(),
+	AUTH_IP_LIMIT: rateLimitBinding(),
+	SIGNIN_EMAIL_LIMIT: rateLimitBinding(),
 });
