@@ -21,6 +21,7 @@
 		"@cloudflare/vite-plugin": "1.72.0",
 		"@cloudflare/vitest-plugin": "1.10.3",
 		"@vitest/coverage-istanbul": "5.1.2",
+		"auth": "1.7.29",
 		"dbmate": "2.38.2",
 		"typescript": "7.0.2",
 		"vite": "8.4.1",
