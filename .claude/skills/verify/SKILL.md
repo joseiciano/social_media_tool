@@ -17,9 +17,11 @@ All commands run from the repo root through one helper:
 ```
 
 - Copies `.dev.vars.example` to `.dev.vars` in `apps/web` and `apps/jobs` when missing (both gitignored).
+- Pins `BETTER_AUTH_URL` in `apps/web/.dev.vars` to the run's origin (the fixed URL that reset links use); `cleanup` restores the previous line.
 - Starts `vite dev` in `apps/web` on port `5199` (`VERIFY_PORT` overrides) with `--strictPort`.
 - Ready means `GET /` returns 200. The script waits up to 60 seconds.
 - Refuses to start when the port is taken: never drive an instance you did not start.
+- Refuses to start when something listens on 5173 (a `pnpm dev`), because `launch` rewrites `apps/web/.dev.vars` and would break it. Stop it first.
 - Miniflare state lives in `apps/web/.wrangler/` and is shared with a normal `pnpm dev`. Do not run both at once.
 - Runs `docker compose up -d --wait postgres wsproxy` and `scripts/db.sh up` (dbmate) before Vite, so Docker must be running. The containers stay up after `cleanup`. No seed data is needed.
 
@@ -40,6 +42,7 @@ Read-only. Checks that the recorded PID is alive, the port is listening, the `po
 .claude/skills/verify/scripts/verify.sh db         # web Worker queries Postgres with getDb(); one request log line
 .claude/skills/verify/scripts/verify.sh signup     # sign-up over HTTP, workspace and profile rows, duplicate email rejected
 .claude/skills/verify/scripts/verify.sh signin     # sign-in over HTTP, Max-Age cookie, identical 401s, /queue redirect, sign-out
+.claude/skills/verify/scripts/verify.sh reset      # forgot-password request, mail stub link, one-use reset, sign-in with the new password
 .claude/skills/verify/scripts/verify.sh ratelimit  # 5 wrong sign-ins then 429 with the message, another email unaffected
 .claude/skills/verify/scripts/verify.sh health     # /health 503 or 200 by heartbeat age, pnpm timer heartbeat, ?deep=1
 ```
