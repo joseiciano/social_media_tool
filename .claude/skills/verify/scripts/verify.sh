@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | reset | ratelimit | health | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | reset | ratelimit | health | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -111,6 +111,22 @@ signin)
   out="$(curl -s -o /dev/null -w '%{http_code}' -H "cookie: $cookie" "$BASE/queue")"
   [ "$out" = 307 ]
   echo "PASS signin: $email signed in with a Max-Age cookie, wrong email and wrong password identical 401, /queue redirects signed out, sign-out ends the session" ;;
+shell)
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  curl -s -D "$EV/shell-up-headers.txt" -o /dev/null -XPOST "$BASE/api/auth/sign-up/email" -H 'content-type: application/json' -H "origin: $BASE" \
+    -d "{\"email\":\"$email\",\"password\":\"correct horse battery\",\"name\":\"$email\"}"
+  cookie="$(grep -i '^set-cookie: .*session_token' "$EV/shell-up-headers.txt" | head -1 | sed 's/^[^:]*: //; s/;.*//' | tr -d '\r')"
+  out="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H "cookie: $cookie" "$BASE/")"
+  [ "$out" = "307 $BASE/channels" ] || { echo "signed-in / gave: $out" >&2; exit 1; }
+  for pair in "channels|No channels yet" "queue|Nothing scheduled" "media|No videos yet" "insights|No insights yet" "settings|Settings"; do
+    area="${pair%%|*}"; text="${pair#*|}"
+    curl -fs -H "cookie: $cookie" "$BASE/$area" > "$EV/shell-$area.html"
+    grep -q "$text" "$EV/shell-$area.html"
+    grep -q 'aria-label="Main"' "$EV/shell-$area.html"
+    grep -q "$email" "$EV/shell-$area.html"
+  done
+  grep -q 'aria-current="page"' "$EV/shell-queue.html"
+  echo "PASS shell: / redirects to /channels, four areas show their empty state with the Main nav, aria-current and the account email, /settings placeholder renders" ;;
 reset)
   email="verify-$(date +%s)-$RANDOM@example.test"
   pw="correct horse battery"; newpw="a brand new password"
@@ -178,5 +194,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|reset|ratelimit|health|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|reset|ratelimit|health|cleanup" >&2; exit 2 ;;
 esac

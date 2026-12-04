@@ -6,7 +6,7 @@ A new visitor opens `/sign-up`, enters an email and a password of 12 or more cha
 
 - `signup-account`: valid sign-up creates the user, a session cookie, one workspace and one emerald profile.
 - `signup-errors`: invalid email, password under 12 characters, and a registered email each show their message.
-- `signup-landing`: after sign-up `/` shows "Signed in as <email>".
+- `signup-landing`: after sign-up the user lands on `/channels` with the email in the account button.
 
 ## How to get to it (user POV)
 
@@ -17,7 +17,7 @@ A new visitor opens `/sign-up`, enters an email and a password of 12 or more cha
 Preconditions: launched and doctor ok.
 
 - `signup-account`: run `verify.sh signup`. Expect `PASS signup`.
-- `signup-errors` and `signup-landing`: in Chrome MCP, open `/sign-up`. Submit "not-an-email" with "short": expect the two field errors. Submit a new email with a 12+ character password: expect the URL `/` and "Signed in as <email>". Sign out by clearing cookies, repeat the same email: expect the alert "This email is already registered. Sign in instead."
+- `signup-errors` and `signup-landing`: in Chrome MCP, open `/sign-up`. Submit "not-an-email" with "short": expect the two field errors. Submit a new email with a 12+ character password: expect the URL `/channels` and the email in the account button (open the menu button first at 390px). Sign out by clearing cookies, repeat the same email: expect the alert "This email is already registered. Sign in instead."
 
 ## Gotchas
 

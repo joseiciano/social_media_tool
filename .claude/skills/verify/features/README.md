@@ -15,6 +15,7 @@ Maintained source for verifying user-facing behavior. Drive through `../scripts/
 - Workflow smoke and jobs: web Worker starts, reads and cancels a no-op job (`startJob`, `getJobStatus`, `cancelJob`) in the Jobs Worker. `features/workflow-smoke.md`
 - Database access: web Worker queries local Postgres through wsproxy with `getDb()` and logs one JSON line per request. `features/database-access.md`
 - Sign-up: a visitor creates an account at `/sign-up`; the account gets one workspace and one profile and lands signed in. `features/sign-up.md`
+- Signed-in shell: sidebar (240px) or top bar with menu (below 768px), nav with `aria-current`, empty states, account menu (Settings, Sign out), `/` to `/channels`. `features/shell.md`
 - Sign-in: sign-in, sign-out, the `redirect` parameter and 401 on server functions. `features/sign-in.md`
 - Password reset: forgot-password and reset-password pages, the mail stub (dev log and `/__dev/mail`), one-use links, no reset without `DEV_ROUTES=1`. `features/password-reset.md`
 - Rate limits: the 6th sign-in per email and the 11th per IP in 60 seconds return 429 "Too many attempts. Try again in a minute."; sign-up and reset routes are limited by IP. `features/rate-limits.md`

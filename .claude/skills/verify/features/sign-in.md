@@ -1,6 +1,6 @@
 # Sign-in, sign-out and protected routes
 
-A returning user opens `/sign-in`, enters email and password, and lands on the page they asked for (or `/`). Signed-out visitors to `/` or `/queue` go to `/sign-in?redirect=<path>`. Server functions answer 401 without a session.
+A returning user opens `/sign-in`, enters email and password, and lands on the page they asked for (or `/`, which goes on to `/channels`). Signed-out visitors to `/` or `/queue` go to `/sign-in?redirect=<path>`. Server functions answer 401 without a session.
 
 ## Sub-features
 
