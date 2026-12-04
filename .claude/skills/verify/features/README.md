@@ -14,3 +14,4 @@ Maintained source for verifying user-facing behavior. Drive through `../scripts/
 - Home page: styled TanStack Start page served by the web Worker. `features/home-page.md`
 - Workflow smoke: web Worker creates and reads a no-op Workflow in the Jobs Worker. `features/workflow-smoke.md`
 - Database access: web Worker queries local Postgres through wsproxy with `getDb()` and logs one JSON line per request. `features/database-access.md`
+- Sign-up: a visitor creates an account at `/sign-up`; the account gets one workspace and one profile and lands signed in. `features/sign-up.md`

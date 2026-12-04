@@ -1,0 +1,25 @@
+# Sign-up
+
+A new visitor opens `/sign-up`, enters an email and a password of 12 or more characters, and lands on `/` signed in. The account gets one workspace ("My workspace") and one profile ("My content", emerald), created by the `create_workspace_for_user` trigger.
+
+## Sub-features
+
+- `signup-account`: valid sign-up creates the user, a session cookie, one workspace and one emerald profile.
+- `signup-errors`: invalid email, password under 12 characters, and a registered email each show their message.
+- `signup-landing`: after sign-up `/` shows "Signed in as <email>".
+
+## How to get to it (user POV)
+
+- Open `http://localhost:5199/sign-up`.
+
+## Driving it with verify.sh and Chrome
+
+Preconditions: launched and doctor ok.
+
+- `signup-account`: run `verify.sh signup`. Expect `PASS signup`.
+- `signup-errors` and `signup-landing`: in Chrome MCP, open `/sign-up`. Submit "not-an-email" with "short": expect the two field errors. Submit a new email with a 12+ character password: expect the URL `/` and "Signed in as <email>". Sign out by clearing cookies, repeat the same email: expect the alert "This email is already registered. Sign in instead."
+
+## Gotchas
+
+- Use a fresh email for each run; accounts stay in the local database until `pnpm db:reset`.
+- Sign-in does not exist yet (ticket 05); clear cookies to leave the session.
