@@ -131,6 +131,18 @@ importers:
         specifier: 1.2.2
         version: 1.2.2
 
+  packages/testing:
+    dependencies:
+      '@app/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@app/db':
+        specifier: workspace:*
+        version: link:../db
+      '@neondatabase/serverless':
+        specifier: 1.2.2
+        version: 1.2.2
+
 packages:
 
   '@axe-core/playwright@4.14.1':

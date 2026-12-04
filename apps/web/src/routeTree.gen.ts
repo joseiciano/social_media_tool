@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as QueueRouteImport } from './routes/queue'
+import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as Char91__devChar93DbRouteImport } from './routes/[__dev].db'
 import { Route as Char91__devChar93WorkflowsRouteImport } from './routes/[__dev].workflows'
@@ -19,6 +21,16 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QueueRoute = QueueRouteImport.update({
+  id: '/queue',
+  path: '/queue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignUpRoute = SignUpRouteImport.update({
@@ -51,6 +63,8 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/queue': typeof QueueRoute
+  '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
@@ -59,6 +73,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/queue': typeof QueueRoute
+  '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
@@ -68,6 +84,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/queue': typeof QueueRoute
+  '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
@@ -78,6 +96,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/queue'
+    | '/sign-in'
     | '/sign-up'
     | '/__dev/db'
     | '/__dev/workflows'
@@ -86,6 +106,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/queue'
+    | '/sign-in'
     | '/sign-up'
     | '/__dev/db'
     | '/__dev/workflows'
@@ -94,6 +116,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/queue'
+    | '/sign-in'
     | '/sign-up'
     | '/__dev/db'
     | '/__dev/workflows'
@@ -103,6 +127,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  QueueRoute: typeof QueueRoute
+  SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
   Char91__devChar93DbRoute: typeof Char91__devChar93DbRoute
   Char91__devChar93WorkflowsRoute: typeof Char91__devChar93WorkflowsRouteWithChildren
@@ -116,6 +142,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/queue': {
+      id: '/queue'
+      path: '/queue'
+      fullPath: '/queue'
+      preLoaderRoute: typeof QueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-up': {
@@ -172,6 +212,8 @@ const Char91__devChar93WorkflowsRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  QueueRoute: QueueRoute,
+  SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
   Char91__devChar93DbRoute: Char91__devChar93DbRoute,
   Char91__devChar93WorkflowsRoute: Char91__devChar93WorkflowsRouteWithChildren,

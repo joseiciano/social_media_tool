@@ -1,0 +1,138 @@
+import { expect, type Page, type Request, test } from "@playwright/test";
+import { expectNoSeriousAxeViolations } from "./axe";
+
+const PASSWORD = "correct horse battery";
+const GENERIC_ERROR = "Incorrect email or password.";
+
+function uniqueEmail(): string {
+	return `e2e-${crypto.randomUUID()}@example.test`;
+}
+
+async function signUp(page: Page, email: string) {
+	await page.goto("/sign-up");
+	await page.getByLabel("Email").fill(email);
+	await page.getByLabel("Password").fill(PASSWORD);
+	await page.getByRole("button", { name: "Create account" }).click();
+	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+}
+
+async function signOut(page: Page) {
+	await page.getByRole("button", { name: "Sign out" }).click();
+	await expect(page).toHaveURL(/\/sign-in$/);
+}
+
+async function signIn(page: Page, email: string, password = PASSWORD) {
+	await page.getByLabel("Email").fill(email);
+	await page.getByLabel("Password").fill(password);
+	await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+test("sign up, sign out, sign in, land on the requested page", async ({
+	page,
+}) => {
+	const email = uniqueEmail();
+	await signUp(page, email);
+	await signOut(page);
+
+	await page.goto("/queue?profile=all");
+	await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fqueue%3Fprofile%3Dall$/);
+	await signIn(page, email);
+	await expect(page).toHaveURL("/queue?profile=all");
+	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+});
+
+test("signed-out visitor to / is sent to sign-in and returns to /", async ({
+	page,
+}) => {
+	const email = uniqueEmail();
+	await signUp(page, email);
+	await signOut(page);
+	await page.goto("/");
+	await expect(page).toHaveURL(/\/sign-in\?redirect=%2F$/);
+	await signIn(page, email);
+	await expect(page).toHaveURL("/");
+});
+
+for (const unsafe of [
+	"https://evil.example",
+	"//evil.example",
+	"/\\evil.example",
+]) {
+	test(`unsafe redirect ${unsafe} goes to /`, async ({ page }) => {
+		const email = uniqueEmail();
+		await signUp(page, email);
+		await signOut(page);
+		await page.goto(`/sign-in?redirect=${encodeURIComponent(unsafe)}`);
+		await signIn(page, email);
+		await expect(page).toHaveURL("/");
+		await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+	});
+}
+
+test("a wrong email and a wrong password show the same generic error", async ({
+	page,
+}) => {
+	const email = uniqueEmail();
+	await signUp(page, email);
+	await signOut(page);
+
+	await signIn(page, email, "not the password");
+	await expect(page.getByRole("alert")).toHaveText(GENERIC_ERROR);
+	await page.reload();
+	await signIn(page, uniqueEmail());
+	await expect(page.getByRole("alert")).toHaveText(GENERIC_ERROR);
+});
+
+test("the session cookie has an expiry and is gone after sign-out", async ({
+	page,
+	context,
+}) => {
+	await signUp(page, uniqueEmail());
+	const cookies = await context.cookies();
+	const session = cookies.find((cookie) =>
+		cookie.name.includes("session_token"),
+	);
+	expect(session?.expires ?? -1).toBeGreaterThan(Date.now() / 1000 + 86_400);
+	await signOut(page);
+	const after = await context.cookies();
+	expect(
+		after.find(
+			(cookie) => cookie.name.includes("session_token") && cookie.value,
+		),
+	).toBeUndefined();
+});
+
+test("a server function answers 401 without a session", async ({
+	page,
+	context,
+}) => {
+	await signUp(page, uniqueEmail());
+	const serverFnRequest = new Promise<Request>((resolve) => {
+		page.on("request", (request) => {
+			if (request.url().includes("/_serverFn/")) resolve(request);
+		});
+	});
+	await page.getByRole("link", { name: "Queue" }).click();
+	await expect(page).toHaveURL(/\/queue$/);
+	const captured = await serverFnRequest;
+	const url = captured.url();
+	const headers = {
+		"x-tsr-serverFn": "true",
+		origin: new URL(url).origin,
+	};
+
+	const signedIn = await context.request.get(url, { headers });
+	expect(signedIn.status()).toBe(200);
+	await context.clearCookies();
+	const signedOut = await context.request.get(url, { headers });
+	expect(signedOut.status()).toBe(401);
+});
+
+for (const theme of ["light", "dark"] as const) {
+	test(`sign-in page has no serious axe violations in ${theme} theme`, async ({
+		page,
+	}) => {
+		await page.goto("/sign-in");
+		await expectNoSeriousAxeViolations(page, theme);
+	});
+}
