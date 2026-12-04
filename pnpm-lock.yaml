@@ -44,6 +44,12 @@ importers:
       '@app/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@app/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       wrangler:
         specifier: 4.171.0
@@ -57,6 +63,9 @@ importers:
       '@app/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@app/jobs':
+        specifier: workspace:*
+        version: link:../../packages/jobs
       '@tanstack/react-query':
         specifier: 5.108.4
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
@@ -130,6 +139,15 @@ importers:
       '@neondatabase/serverless':
         specifier: 1.2.2
         version: 1.2.2
+
+  packages/jobs:
+    dependencies:
+      '@app/db':
+        specifier: workspace:*
+        version: link:../db
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/testing:
     dependencies:
