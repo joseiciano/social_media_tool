@@ -7,6 +7,7 @@ import {
 	Scripts,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { THEME_SCRIPT } from "../lib/theme";
 import appCss from "../styles.css?url";
 
 export type RouterContext = { queryClient: QueryClient };
@@ -19,6 +20,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 			{ title: "Social Media Tool" },
 		],
 		links: [{ rel: "stylesheet", href: appCss }],
+		scripts: [{ children: THEME_SCRIPT }],
 	}),
 	component: RootComponent,
 });
@@ -36,7 +38,7 @@ function RootComponent() {
 
 function RootDocument({ children }: { children: ReactNode }) {
 	return (
-		<html lang="en">
+		<html lang="en" suppressHydrationWarning>
 			<head>
 				<HeadContent />
 			</head>
