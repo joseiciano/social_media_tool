@@ -4,3 +4,7 @@ DB_WS_PROXY=localhost:54321/v1
 # Used only by dbmate (pnpm db:migrate, pnpm db:reset), from the host.
 DIRECT_DATABASE_URL=postgres://postgres:postgres@localhost:54320/app?sslmode=disable
 BETTER_AUTH_SECRET=dev-only-secret-replace-me-0123456789abcdef
+# The app's fixed public origin. Reset links and trusted origins come from it, never from a request.
+# `pnpm dev` serves on 5173. `pnpm test:e2e` sets 4173 and the verify skill sets 5199 for their own runs.
+# Behind `pnpm tunnel`, set the tunnel URL here.
+BETTER_AUTH_URL=http://localhost:5173

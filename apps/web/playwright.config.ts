@@ -21,7 +21,9 @@ export default defineConfig({
 		},
 	],
 	webServer: {
-		command: `pnpm build && pnpm preview --port ${PORT} --strictPort`,
+		// The preview Worker reads dist/server/.dev.vars, copied from .dev.vars at build time.
+		// Pin BETTER_AUTH_URL to the preview origin so reset links and trusted origins match it.
+		command: `pnpm build && ../../scripts/pin-auth-url.sh dist/server/.dev.vars ${baseURL} && pnpm preview --port ${PORT} --strictPort`,
 		url: baseURL,
 		timeout: 180_000,
 		reuseExistingServer: !process.env.CI,

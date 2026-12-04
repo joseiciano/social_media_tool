@@ -7,6 +7,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../auth-client";
 import { SignInForm } from "../components/sign-in-form";
+import { getResetEnabled } from "../reset-enabled";
 import {
 	type SignInFieldErrors,
 	SignInSearch,
@@ -15,11 +16,13 @@ import {
 
 export const Route = createFileRoute("/sign-in")({
 	validateSearch: SignInSearch,
+	loader: () => getResetEnabled(),
 	component: SignInPage,
 });
 
 function SignInPage() {
 	const search = Route.useSearch();
+	const resetEnabled = Route.useLoaderData();
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 	const [errors, setErrors] = useState<SignInFieldErrors>({});
@@ -74,6 +77,7 @@ function SignInPage() {
 						errors={errors}
 						formError={formError}
 						pending={pending}
+						resetEnabled={resetEnabled}
 						onEmailChange={setEmail}
 						onPasswordChange={setPassword}
 						onSubmit={submit}

@@ -3,6 +3,7 @@ export {
 	type AuthConfig,
 	createAuthOptions,
 	MIN_PASSWORD_LENGTH,
+	RESET_TOKEN_LIFETIME_SECONDS,
 	SESSION_LIFETIME_SECONDS,
 } from "./options";
 export {
@@ -11,6 +12,11 @@ export {
 	type RateLimiter,
 } from "./rate-limit";
 export { type AppSession, requireSessionFor } from "./require-session";
+export {
+	describeResetError,
+	INVALID_RESET_LINK_MESSAGE,
+	RESET_UNAVAILABLE_MESSAGE,
+} from "./reset-errors";
 export { safeRedirect } from "./safe-redirect";
 export {
 	describeSignInError,

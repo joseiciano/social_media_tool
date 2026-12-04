@@ -1,3 +1,4 @@
+import type { MailTransport } from "@app/mail";
 import type { Pool } from "@neondatabase/serverless";
 import type { BetterAuthOptions } from "better-auth";
 import { PostgresDialect } from "kysely";
@@ -6,6 +7,7 @@ import { type AuthRateLimits, createRateLimitHook } from "./rate-limit";
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 128;
 export const SESSION_LIFETIME_SECONDS = 60 * 60 * 24 * 30;
+export const RESET_TOKEN_LIFETIME_SECONDS = 60 * 60;
 
 type PostgresPool = ConstructorParameters<typeof PostgresDialect>[0]["pool"];
 
@@ -13,8 +15,13 @@ export type AuthConfig = {
 	/** The request's pool, from getDb(). */
 	pool: Pool;
 	secret: string;
-	/** Public origin of the app. When unset, Better Auth uses the request origin. */
-	baseURL?: string;
+	/**
+	 * The app's fixed public origin (`BETTER_AUTH_URL`). Reset links are built on it and it is
+	 * the only trusted origin, so no link ever takes its host from a request.
+	 */
+	baseURL: string;
+	/** The mail transport. Without one, password reset is off (`RESET_PASSWORD_DISABLED`). */
+	mail?: MailTransport | undefined;
 	/** The two Workers Rate Limiting bindings. The web Worker always passes them. */
 	rateLimits?: AuthRateLimits;
 };
@@ -24,6 +31,7 @@ export function createAuthOptions(config: AuthConfig) {
 		appName: "Social Media Tool",
 		secret: config.secret,
 		baseURL: config.baseURL,
+		trustedOrigins: [new URL(config.baseURL).origin],
 		database: {
 			dialect: new PostgresDialect({
 				// Neon's Pool has the pg.Pool methods Kysely calls; only its overloaded types differ.
@@ -38,6 +46,10 @@ export function createAuthOptions(config: AuthConfig) {
 			maxPasswordLength: MAX_PASSWORD_LENGTH,
 			autoSignIn: true,
 			requireEmailVerification: false,
+			resetPasswordTokenExpiresIn: RESET_TOKEN_LIFETIME_SECONDS,
+			...(config.mail
+				? { sendResetPassword: sendResetEmail(config.mail) }
+				: {}),
 		},
 		// Persistent cookie (Max-Age) so the session survives a browser restart.
 		// cookieCache stays off: account deletion must end sessions on every device at once.
@@ -53,4 +65,14 @@ export function createAuthOptions(config: AuthConfig) {
 				: async () => {},
 		},
 	} satisfies BetterAuthOptions;
+}
+
+function sendResetEmail(mail: MailTransport) {
+	return async ({ user, url }: { user: { email: string }; url: string }) => {
+		await mail.send({
+			to: user.email,
+			subject: "Reset your password",
+			body: `Open this link to choose a new password. It works once and expires in 1 hour.\n\n${url}\n\nIf you did not ask for this, ignore this email.`,
+		});
+	};
 }

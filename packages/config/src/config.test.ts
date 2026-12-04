@@ -12,6 +12,7 @@ const SECRET_VALUE = "s3cr3t-value-that-must-not-leak";
 const webEnv = (): Record<string, unknown> => ({
 	DATABASE_URL: "postgres://user:pw@host/db",
 	BETTER_AUTH_SECRET: SECRET_VALUE,
+	BETTER_AUTH_URL: "https://app.example.test",
 	MEDIA: r2,
 	HEARTBEAT_KV: kv,
 	NOOP_WORKFLOW: workflow,
@@ -51,6 +52,26 @@ describe("web env schema", () => {
 		const env = webEnv();
 		delete env[key];
 		expect(missingOf(() => checkEnv("web", webEnvSchema, env))).toEqual([key]);
+	});
+
+	it.each(["not a url", "ftp://app.example.test", ""])(
+		"rejects BETTER_AUTH_URL %j and names the key only",
+		(value) => {
+			const env = { ...webEnv(), BETTER_AUTH_URL: value };
+			expect(missingOf(() => checkEnv("web", webEnvSchema, env))).toEqual([
+				"BETTER_AUTH_URL",
+			]);
+		},
+	);
+
+	it("reduces BETTER_AUTH_URL to its origin", () => {
+		const env = {
+			...webEnv(),
+			BETTER_AUTH_URL: "http://localhost:5173/x/?a=1",
+		};
+		expect(checkEnv("web", webEnvSchema, env).BETTER_AUTH_URL).toBe(
+			"http://localhost:5173",
+		);
 	});
 
 	it("names every missing key at once", () => {

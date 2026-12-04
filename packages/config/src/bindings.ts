@@ -15,6 +15,10 @@ function hasFunctions(value: unknown, names: readonly string[]): boolean {
 /** A required string secret or variable. Never echoed in errors. */
 export const secret = () => z.string().min(1);
 
+/** A required http(s) origin such as `https://app.example.com`. Parsed to its origin, so a path or trailing slash is dropped. */
+export const originVar = () =>
+	z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin);
+
 /** An optional string variable. */
 export const optionalVar = () => z.string().optional();
 

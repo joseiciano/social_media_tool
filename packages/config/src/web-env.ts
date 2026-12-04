@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
 	kvBinding,
 	optionalVar,
+	originVar,
 	r2Binding,
 	rateLimitBinding,
 	secret,
@@ -13,6 +14,8 @@ import {
 export const webEnvSchema = z.object({
 	DATABASE_URL: secret(),
 	BETTER_AUTH_SECRET: secret(),
+	/** The app's fixed public origin. Reset links and trusted origins come from it, never from a request. */
+	BETTER_AUTH_URL: originVar(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),

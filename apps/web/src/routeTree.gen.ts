@@ -10,11 +10,14 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as QueueRouteImport } from './routes/queue'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as Char91__devChar93DbRouteImport } from './routes/[__dev].db'
+import { Route as Char91__devChar93MailRouteImport } from './routes/[__dev].mail'
 import { Route as Char91__devChar93WorkflowsRouteImport } from './routes/[__dev].workflows'
 import { Route as Char91__devChar93TimersNameRouteImport } from './routes/[__dev].timers.$name'
 import { Route as Char91__devChar93WorkflowsIdRouteImport } from './routes/[__dev].workflows.$id'
@@ -25,6 +28,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HealthRoute = HealthRouteImport.update({
   id: '/health',
   path: '/health',
@@ -33,6 +41,11 @@ const HealthRoute = HealthRouteImport.update({
 const QueueRoute = QueueRouteImport.update({
   id: '/queue',
   path: '/queue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
@@ -48,6 +61,11 @@ const SignUpRoute = SignUpRouteImport.update({
 const Char91__devChar93DbRoute = Char91__devChar93DbRouteImport.update({
   id: '/__dev/db',
   path: '/__dev/db',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const Char91__devChar93MailRoute = Char91__devChar93MailRouteImport.update({
+  id: '/__dev/mail',
+  path: '/__dev/mail',
   getParentRoute: () => rootRouteImport,
 } as any)
 const Char91__devChar93WorkflowsRoute =
@@ -76,11 +94,14 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
   '/queue': typeof QueueRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
+  '/__dev/mail': typeof Char91__devChar93MailRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
@@ -88,11 +109,14 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
   '/queue': typeof QueueRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
+  '/__dev/mail': typeof Char91__devChar93MailRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
@@ -101,11 +125,14 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
   '/queue': typeof QueueRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
+  '/__dev/mail': typeof Char91__devChar93MailRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
@@ -115,11 +142,14 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/forgot-password'
     | '/health'
     | '/queue'
+    | '/reset-password'
     | '/sign-in'
     | '/sign-up'
     | '/__dev/db'
+    | '/__dev/mail'
     | '/__dev/workflows'
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
@@ -127,11 +157,14 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/forgot-password'
     | '/health'
     | '/queue'
+    | '/reset-password'
     | '/sign-in'
     | '/sign-up'
     | '/__dev/db'
+    | '/__dev/mail'
     | '/__dev/workflows'
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
@@ -139,11 +172,14 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/forgot-password'
     | '/health'
     | '/queue'
+    | '/reset-password'
     | '/sign-in'
     | '/sign-up'
     | '/__dev/db'
+    | '/__dev/mail'
     | '/__dev/workflows'
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
@@ -152,11 +188,14 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ForgotPasswordRoute: typeof ForgotPasswordRoute
   HealthRoute: typeof HealthRoute
   QueueRoute: typeof QueueRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
   Char91__devChar93DbRoute: typeof Char91__devChar93DbRoute
+  Char91__devChar93MailRoute: typeof Char91__devChar93MailRoute
   Char91__devChar93WorkflowsRoute: typeof Char91__devChar93WorkflowsRouteWithChildren
   Char91__devChar93TimersNameRoute: typeof Char91__devChar93TimersNameRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -171,6 +210,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/health': {
       id: '/health'
       path: '/health'
@@ -183,6 +229,13 @@ declare module '@tanstack/react-router' {
       path: '/queue'
       fullPath: '/queue'
       preLoaderRoute: typeof QueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -204,6 +257,13 @@ declare module '@tanstack/react-router' {
       path: '/__dev/db'
       fullPath: '/__dev/db'
       preLoaderRoute: typeof Char91__devChar93DbRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/__dev/mail': {
+      id: '/__dev/mail'
+      path: '/__dev/mail'
+      fullPath: '/__dev/mail'
+      preLoaderRoute: typeof Char91__devChar93MailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/__dev/workflows': {
@@ -253,11 +313,14 @@ const Char91__devChar93WorkflowsRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ForgotPasswordRoute: ForgotPasswordRoute,
   HealthRoute: HealthRoute,
   QueueRoute: QueueRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
   Char91__devChar93DbRoute: Char91__devChar93DbRoute,
+  Char91__devChar93MailRoute: Char91__devChar93MailRoute,
   Char91__devChar93WorkflowsRoute: Char91__devChar93WorkflowsRouteWithChildren,
   Char91__devChar93TimersNameRoute: Char91__devChar93TimersNameRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
