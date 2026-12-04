@@ -12,6 +12,7 @@
 	},
 	"dependencies": {
 		"@app/auth": "workspace:*",
+		"@app/config": "workspace:*",
 		"@app/db": "workspace:*",
 		"@app/jobs": "workspace:*",
 		"@tanstack/react-query": "5.108.4",
