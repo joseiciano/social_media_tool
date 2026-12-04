@@ -3,7 +3,8 @@ import {
 	type WorkflowEvent,
 	type WorkflowStep,
 } from "cloudflare:workers";
-import type { z } from "zod";
+import { getDb, withStepDb } from "@app/db";
+import { z } from "zod";
 import { assertJobsEnv } from "./assert-jobs-env";
 import { logJob } from "./job-log";
 import { registerJobSchema } from "./registry";
@@ -22,9 +23,20 @@ export type JobContext = {
 	log: (msg: string, fields?: Record<string, unknown>) => void;
 };
 
+/** Opt-out value for `workspaceIdOf`. Only the `AccountDeletion` job uses it. */
+export const EXEMPT_FROM_DELETION_RULE = "exempt";
+
 export type JobDefinition<S extends z.ZodType> = {
 	type: string;
 	schema: S;
+	/**
+	 * The workspace the job works for, read from the payload (written by server code, never the client).
+	 * Before `isCurrent` runs, the wrapper completes the job without `run` when that workspace has
+	 * `deletion_requested_at` set or is gone. Pass `EXEMPT_FROM_DELETION_RULE` only for `AccountDeletion`.
+	 */
+	workspaceIdOf:
+		| ((payload: z.infer<S>) => string)
+		| typeof EXEMPT_FROM_DELETION_RULE;
 	/** Runs as a step after the runAt sleep (or first). Returning false completes the instance without `run`. */
 	isCurrent: (payload: z.infer<S>, ctx: JobContext) => Promise<boolean>;
 	run: (payload: z.infer<S>, ctx: JobContext) => Promise<void>;
@@ -37,6 +49,24 @@ export type DefinedJob = {
 		env: Env,
 	) => WorkflowEntrypoint<Env, JobParams>;
 };
+
+async function workspaceIsLive(
+	env: Env,
+	workspaceId: string,
+): Promise<boolean> {
+	// A value that is not a UUID names no workspace; treat it as gone instead of letting the query throw and retry.
+	if (!z.uuid().safeParse(workspaceId).success) return false;
+	return withStepDb(
+		{ connectionString: env.DATABASE_URL, wsProxy: env.DB_WS_PROXY },
+		async () => {
+			const result = await getDb().query(
+				"SELECT 1 FROM workspace WHERE id = $1 AND deletion_requested_at IS NULL",
+				[workspaceId],
+			);
+			return result.rows.length === 1;
+		},
+	);
+}
 
 export function defineJob<S extends z.ZodType>(
 	definition: JobDefinition<S>,
@@ -65,9 +95,16 @@ export function defineJob<S extends z.ZodType>(
 				if (runAt && Date.parse(runAt) > Date.now()) {
 					await step.sleepUntil("wait-until-run-at", new Date(runAt));
 				}
-				const current = await ctx.step("is-current", () =>
-					definition.isCurrent(payload, ctx),
-				);
+				const { workspaceIdOf } = definition;
+				const current = await ctx.step("is-current", async () => {
+					if (
+						workspaceIdOf !== EXEMPT_FROM_DELETION_RULE &&
+						!(await workspaceIsLive(this.env, workspaceIdOf(payload)))
+					) {
+						return false;
+					}
+					return definition.isCurrent(payload, ctx);
+				});
 				if (!current) {
 					ctx.log("job_skipped");
 					return { ran: false };

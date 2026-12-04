@@ -41,12 +41,18 @@ importers:
 
   apps/jobs:
     dependencies:
+      '@app/account-cleanups':
+        specifier: workspace:*
+        version: link:../../packages/account-cleanups
       '@app/db':
         specifier: workspace:*
         version: link:../../packages/db
       '@app/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
+      '@app/workspace':
+        specifier: workspace:*
+        version: link:../../packages/workspace
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -57,6 +63,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@app/account-cleanups':
+        specifier: workspace:*
+        version: link:../../packages/account-cleanups
       '@app/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -128,6 +137,19 @@ importers:
         specifier: 4.171.0
         version: 4.171.0(vitest@5.1.2)
 
+  packages/account-cleanups:
+    dependencies:
+      '@app/workspace':
+        specifier: workspace:*
+        version: link:../workspace
+    devDependencies:
+      '@app/db':
+        specifier: workspace:*
+        version: link:../db
+      '@app/testing':
+        specifier: workspace:*
+        version: link:../testing
+
   packages/auth:
     dependencies:
       '@app/db':
@@ -172,6 +194,10 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    devDependencies:
+      '@app/testing':
+        specifier: workspace:*
+        version: link:../testing
 
   packages/mail: {}
 
@@ -189,13 +215,22 @@ importers:
 
   packages/workspace:
     dependencies:
+      '@app/auth':
+        specifier: workspace:*
+        version: link:../auth
       '@app/db':
         specifier: workspace:*
         version: link:../db
+      '@app/jobs':
+        specifier: workspace:*
+        version: link:../jobs
       zod:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@app/mail':
+        specifier: workspace:*
+        version: link:../mail
       '@app/testing':
         specifier: workspace:*
         version: link:../testing

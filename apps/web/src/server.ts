@@ -1,4 +1,5 @@
 import { env, waitUntil } from "cloudflare:workers";
+import "@app/account-cleanups";
 import { withRequestDb } from "@app/db";
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { refuseIfMisconfigured } from "./config-guard";

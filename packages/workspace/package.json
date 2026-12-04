@@ -3,16 +3,20 @@
 	"private": true,
 	"type": "module",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./account-deletion": "./src/account-deletion-workflow.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
+		"@app/auth": "workspace:*",
 		"@app/db": "workspace:*",
+		"@app/jobs": "workspace:*",
 		"zod": "4.6.7"
 	},
 	"devDependencies": {
+		"@app/mail": "workspace:*",
 		"@app/testing": "workspace:*"
 	}
 }

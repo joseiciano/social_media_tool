@@ -7,7 +7,13 @@ Jobs run on Cloudflare Workflows. The Postgres row of the owning module decides 
 ```ts
 export const sendReminderJob = defineJob({
 	type: "send-reminder",
-	schema: z.object({ reminderId: z.string(), version: z.number().int() }),
+	schema: z.object({
+		workspaceId: z.uuid(),
+		reminderId: z.string(),
+		version: z.number().int(),
+	}),
+	// The workspace the job works for. Server code writes it into the payload, never the client.
+	workspaceIdOf: (payload) => payload.workspaceId,
 	// Runs as a step after the runAt sleep. Return false to complete without `run`.
 	isCurrent: async (payload, ctx) => rowIsCurrent(payload, ctx),
 	run: async (payload, ctx) => {
@@ -32,7 +38,7 @@ Both helpers check the id, payload, `runAt` and Workflow binding (`validateStart
 
 If the start fails, `undoRow` runs and the start error is rethrown. If `undoRow` also fails, both errors are logged as `job_undo_failed` with the job id, and the start error is still rethrown.
 
-The payload carries the version. `isCurrent` compares it to the row, so an old instance that wakes after a reschedule or cancel completes without running `run`. Every `isCurrent` must also return false when the workspace has `deletion_requested_at` set or the workspace row is gone.
+The payload carries the version. `isCurrent` compares it to the row, so an old instance that wakes after a reschedule or cancel completes without running `run`. The `defineJob` wrapper also checks `workspaceIdOf(payload)` before it calls your `isCurrent`: it completes the job without `run` when that workspace has `deletion_requested_at` set or the workspace row is gone. `workspaceIdOf` is required. Only `AccountDeletion` (and the workspace-less `noop` dev job) pass `EXEMPT_FROM_DELETION_RULE` instead.
 
 ### Example
 

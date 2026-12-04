@@ -1,11 +1,22 @@
 import { z } from "zod";
-import { kvBinding, optionalVar, r2Binding, secret } from "./bindings";
+import {
+	kvBinding,
+	optionalVar,
+	originVar,
+	r2Binding,
+	secret,
+	workflowBinding,
+} from "./bindings";
 
 /** Add each new binding or secret of the Jobs Worker here. */
 export const jobsEnvSchema = z.object({
 	DATABASE_URL: secret(),
+	/** The Better Auth instance of the AccountDeletion Workflow needs the same secret and origin as the web Worker. */
+	BETTER_AUTH_SECRET: secret(),
+	BETTER_AUTH_URL: originVar(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),
 	HEARTBEAT_KV: kvBinding(),
+	ACCOUNT_DELETION_WORKFLOW: workflowBinding(),
 });

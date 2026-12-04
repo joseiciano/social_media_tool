@@ -11,6 +11,7 @@
 		"test:e2e": "playwright test"
 	},
 	"dependencies": {
+		"@app/account-cleanups": "workspace:*",
 		"@app/auth": "workspace:*",
 		"@app/config": "workspace:*",
 		"@app/db": "workspace:*",

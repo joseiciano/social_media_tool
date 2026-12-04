@@ -1,7 +1,16 @@
 import { introspectWorkflowInstance } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { getDb, withStepDb } from "@app/db";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTestUsers } from "@app/testing";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { holdRowJob, rowJobRuns } from "../../../apps/jobs/test/test-worker";
 import {
 	JobAlreadyExistsError,
@@ -41,7 +50,12 @@ const rowBinding = (): Workflow => {
 const newRowId = () => `row-${crypto.randomUUID()}`;
 const runsFor = (rowId: string) => rowJobRuns.filter((r) => r.rowId === rowId);
 const inOneHour = () => new Date(Date.now() + 3_600_000);
-const payloadFor = (rowId: string, version: number) => ({ rowId, version });
+let live = "";
+const payloadFor = (rowId: string, version: number) => ({
+	workspaceId: live,
+	rowId,
+	version,
+});
 
 /**
  * Watches an instance with sleeps disabled and, when `held`, keeps its wake-up (the `isCurrent` step)
@@ -75,14 +89,22 @@ const readRow = async (rowId: string) =>
 		)
 	)[0];
 
+const users = createTestUsers({
+	DATABASE_URL: env.DATABASE_URL,
+	DB_WS_PROXY: env.DB_WS_PROXY,
+});
+
+// The table stays between runs: a late instance of another test file must never find it missing.
 beforeAll(async () => {
-	await exec("DROP TABLE IF EXISTS row_job_probe");
+	live = (await users.create("row-jobs")).workspaceId;
 	await exec(
-		"CREATE TABLE row_job_probe (id text PRIMARY KEY, version integer NOT NULL, cancelled boolean NOT NULL DEFAULT false)",
+		"CREATE TABLE IF NOT EXISTS row_job_probe (id text PRIMARY KEY, version integer NOT NULL, cancelled boolean NOT NULL DEFAULT false)",
 	);
-	return async () => {
-		await exec("DROP TABLE IF EXISTS row_job_probe");
-	};
+});
+
+afterAll(async () => {
+	await users.cleanup();
+	await exec("DELETE FROM row_job_probe WHERE id LIKE 'row-%'");
 });
 
 afterEach(() => {
@@ -146,6 +168,7 @@ describe("row-as-truth jobs", () => {
 	it("cancel updates the row, then terminates the instance", async () => {
 		const rowId = newRowId();
 		const id = versionedJobId(rowId, 1);
+		await using instance = await introspectWorkflowInstance(rowBinding(), id);
 		await scheduleJob({
 			type: "row-job",
 			id,
@@ -160,6 +183,7 @@ describe("row-as-truth jobs", () => {
 			updateRow: markCancelled(rowId),
 		});
 		expect(result.status).toBe("terminated");
+		await instance.waitForStatus("terminated");
 		expect((await readRow(rowId))?.cancelled).toBe(true);
 		expect(runsFor(rowId)).toHaveLength(0);
 	});
@@ -347,6 +371,7 @@ describe("row-as-truth jobs", () => {
 			defineJob({
 				type: "unbound-row-job",
 				schema: z.object({}),
+				workspaceIdOf: () => "unused",
 				isCurrent: async () => true,
 				run: async () => {},
 			});

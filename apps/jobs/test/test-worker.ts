@@ -12,9 +12,11 @@ export const testJobCalls: TestJobCall[] = [];
 export const testJob = defineJob({
 	type: "test-job",
 	schema: z.object({
+		workspaceId: z.uuid(),
 		mode: z.enum(["ok", "fail"]).default("ok"),
 		current: z.boolean().default(true),
 	}),
+	workspaceIdOf: (payload) => payload.workspaceId,
 	isCurrent: async (payload) => payload.current,
 	run: async (payload, ctx) => {
 		await ctx.step("work", async () => {
@@ -31,10 +33,14 @@ export const transformJobValues: { jobId: string; value: unknown }[] = [];
 
 export const transformJob = defineJob({
 	type: "transform-job",
-	schema: z.string().transform(Number),
+	schema: z.object({
+		workspaceId: z.uuid(),
+		value: z.string().transform(Number),
+	}),
+	workspaceIdOf: (payload) => payload.workspaceId,
 	isCurrent: async () => true,
 	run: async (payload, ctx) => {
-		transformJobValues.push({ jobId: ctx.jobId, value: payload });
+		transformJobValues.push({ jobId: ctx.jobId, value: payload.value });
 	},
 });
 
@@ -60,7 +66,12 @@ export function holdRowJob(jobId: string): () => void {
 /** Row-as-truth test job: runs only while its row exists, is not cancelled and has the instance's version. */
 export const rowJob = defineJob({
 	type: "row-job",
-	schema: z.object({ rowId: z.string(), version: z.number().int() }),
+	schema: z.object({
+		workspaceId: z.uuid(),
+		rowId: z.string(),
+		version: z.number().int(),
+	}),
+	workspaceIdOf: (payload) => payload.workspaceId,
 	isCurrent: async (payload, ctx) => {
 		await rowJobGates.get(ctx.jobId);
 		return withStepDb(
@@ -90,3 +101,21 @@ export const rowJob = defineJob({
 });
 
 export const RowJobWorkflow = rowJob.Workflow;
+
+export const looseJobRuns: string[] = [];
+
+/** A job whose schema accepts any string as the workspace id, so a test reaches the wrapper's own check. */
+export const looseJob = defineJob({
+	type: "loose-job",
+	schema: z.object({ workspaceId: z.string() }),
+	workspaceIdOf: (payload) => payload.workspaceId,
+	isCurrent: async () => true,
+	run: async (_payload, ctx) => {
+		await ctx.step("work", async () => {
+			looseJobRuns.push(ctx.jobId);
+			return { done: true };
+		});
+	},
+});
+
+export const LooseJobWorkflow = looseJob.Workflow;

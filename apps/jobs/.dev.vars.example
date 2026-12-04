@@ -2,3 +2,4 @@ DEV_ROUTES=1
 DATABASE_URL=postgres://postgres:postgres@postgres:5432/app?sslmode=disable
 DB_WS_PROXY=localhost:54321/v1
 BETTER_AUTH_SECRET=dev-only-secret-replace-me-0123456789abcdef
+BETTER_AUTH_URL=http://localhost:5173
