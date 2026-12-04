@@ -21,5 +21,12 @@ export default defineConfig({
 			"packages/*/src/**/*.test.ts",
 			"apps/web/src/**/*.test.ts",
 		],
+		coverage: {
+			provider: "istanbul",
+			include: ["packages/*/src/**/*.ts"],
+			exclude: ["**/*.test.ts", "**/*.d.ts"],
+			reporter: ["text", "lcov"],
+			thresholds: { lines: 80 },
+		},
 	},
 });
