@@ -1,6 +1,13 @@
 import type { Page, Request } from "@playwright/test";
 import { expectNoSeriousAxeViolations } from "./axe";
-import { expect, startBurstInFreshWindow, test } from "./fixtures";
+import {
+	expect,
+	expectSignedInAs,
+	openSidebar,
+	signOutFromMenu,
+	startBurstInFreshWindow,
+	test,
+} from "./fixtures";
 
 const PASSWORD = "correct horse battery";
 const GENERIC_ERROR = "Incorrect email or password.";
@@ -14,11 +21,11 @@ async function signUp(page: Page, email: string) {
 	await page.getByLabel("Email").fill(email);
 	await page.getByLabel("Password").fill(PASSWORD);
 	await page.getByRole("button", { name: "Create account" }).click();
-	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+	await expectSignedInAs(page, email);
 }
 
 async function signOut(page: Page) {
-	await page.getByRole("button", { name: "Sign out" }).click();
+	await signOutFromMenu(page);
 	await expect(page).toHaveURL(/\/sign-in$/);
 }
 
@@ -39,7 +46,7 @@ test("sign up, sign out, sign in, land on the requested page", async ({
 	await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fqueue%3Fprofile%3Dall$/);
 	await signIn(page, email);
 	await expect(page).toHaveURL("/queue?profile=all");
-	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+	await expectSignedInAs(page, email);
 });
 
 test("signed-out visitor to / is sent to sign-in and returns to /", async ({
@@ -51,7 +58,7 @@ test("signed-out visitor to / is sent to sign-in and returns to /", async ({
 	await page.goto("/");
 	await expect(page).toHaveURL(/\/sign-in\?redirect=%2F$/);
 	await signIn(page, email);
-	await expect(page).toHaveURL("/");
+	await expect(page).toHaveURL("/channels");
 });
 
 for (const unsafe of [
@@ -65,8 +72,8 @@ for (const unsafe of [
 		await signOut(page);
 		await page.goto(`/sign-in?redirect=${encodeURIComponent(unsafe)}`);
 		await signIn(page, email);
-		await expect(page).toHaveURL("/");
-		await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+		await expect(page).toHaveURL("/channels");
+		await expectSignedInAs(page, email);
 	});
 }
 
@@ -113,6 +120,7 @@ test("a server function answers 401 without a session", async ({
 			if (request.url().includes("/_serverFn/")) resolve(request);
 		});
 	});
+	await openSidebar(page);
 	await page.getByRole("link", { name: "Queue" }).click();
 	await expect(page).toHaveURL(/\/queue$/);
 	const captured = await serverFnRequest;

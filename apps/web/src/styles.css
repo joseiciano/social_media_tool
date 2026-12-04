@@ -7,3 +7,13 @@
 :root.dark {
 	color-scheme: dark;
 }
+
+@layer base {
+	:focus-visible {
+		outline: 2px solid #4f46e5;
+		outline-offset: 2px;
+	}
+	:root.dark :focus-visible {
+		outline-color: #a5b4fc;
+	}
+}

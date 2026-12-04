@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expectNoSeriousAxeViolations } from "./axe";
-import { expect, test } from "./fixtures";
+import { expect, expectSignedInAs, signOutFromMenu, test } from "./fixtures";
 
 const PASSWORD = "correct horse battery";
 const NEW_PASSWORD = "a brand new password";
@@ -19,8 +19,8 @@ async function registerAndSignOut(page: Page, email: string) {
 	await page.getByLabel("Email").fill(email);
 	await page.getByLabel("Password").fill(PASSWORD);
 	await page.getByRole("button", { name: "Create account" }).click();
-	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
-	await page.getByRole("button", { name: "Sign out" }).click();
+	await expectSignedInAs(page, email);
+	await signOutFromMenu(page);
 	await expect(page).toHaveURL(/\/sign-in$/);
 }
 
@@ -83,9 +83,9 @@ test("request a reset, open the emailed link, set a password once, sign in with 
 	await page.getByLabel("Email").fill(email);
 	await page.getByLabel("Password").fill(NEW_PASSWORD);
 	await page.getByRole("button", { name: "Sign in" }).click();
-	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+	await expectSignedInAs(page, email);
 
-	await page.getByRole("button", { name: "Sign out" }).click();
+	await signOutFromMenu(page);
 	await expect(page).toHaveURL(/\/sign-in$/);
 	await page.goto(link);
 	await expect(page).toHaveURL(/\/reset-password\?error=INVALID_TOKEN$/);

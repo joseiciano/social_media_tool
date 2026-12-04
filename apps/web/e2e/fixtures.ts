@@ -1,6 +1,6 @@
-import { test as base } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 
-export { expect } from "@playwright/test";
+export { expect };
 
 const WINDOW_MS = 60_000;
 const MIN_SAFE_MS = 10_000;
@@ -23,4 +23,30 @@ export async function startBurstInFreshWindow(): Promise<void> {
 	if (left < MIN_SAFE_MS) {
 		await new Promise((resolve) => setTimeout(resolve, left + 100));
 	}
+}
+
+/** The signed-in shell shows the account email. The sidebar is hidden on phones until the menu opens, so read its text. */
+export async function expectSignedInAs(
+	page: Page,
+	email: string,
+): Promise<void> {
+	await expect(page.locator("nav[aria-label=Main]")).toBeAttached();
+	await expect(page.locator("#sidebar")).toContainText(email);
+}
+
+/** Opens the phone menu when the top bar shows it. Does nothing at 768px and wider. */
+export async function openSidebar(page: Page): Promise<void> {
+	const menu = page.getByRole("button", { name: "Menu", exact: true });
+	if (
+		(await menu.isVisible()) &&
+		(await menu.getAttribute("aria-expanded")) === "false"
+	) {
+		await menu.click();
+	}
+}
+
+export async function signOutFromMenu(page: Page): Promise<void> {
+	await openSidebar(page);
+	await page.getByRole("button", { name: /Account menu/ }).click();
+	await page.getByRole("menuitem", { name: "Sign out" }).click();
 }

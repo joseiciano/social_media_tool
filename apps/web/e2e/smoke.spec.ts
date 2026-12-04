@@ -1,5 +1,5 @@
 import { expectNoSeriousAxeViolations } from "./axe";
-import { expect, test } from "./fixtures";
+import { expect, expectSignedInAs, test } from "./fixtures";
 
 test("root page sends a signed-out visitor to sign-in", async ({ page }) => {
 	const response = await page.goto("/");
@@ -19,7 +19,7 @@ for (const theme of ["light", "dark"] as const) {
 		await page.getByLabel("Email").fill(email);
 		await page.getByLabel("Password").fill("correct horse battery");
 		await page.getByRole("button", { name: "Create account" }).click();
-		await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+		await expectSignedInAs(page, email);
 		await expectNoSeriousAxeViolations(page, theme);
 	});
 }

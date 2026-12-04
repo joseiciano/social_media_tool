@@ -10,15 +10,20 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as HealthRouteImport } from './routes/health'
-import { Route as QueueRouteImport } from './routes/queue'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as Char91__devChar93DbRouteImport } from './routes/[__dev].db'
 import { Route as Char91__devChar93MailRouteImport } from './routes/[__dev].mail'
 import { Route as Char91__devChar93WorkflowsRouteImport } from './routes/[__dev].workflows'
+import { Route as AppChannelsRouteImport } from './routes/_app/channels'
+import { Route as AppInsightsRouteImport } from './routes/_app/insights'
+import { Route as AppMediaRouteImport } from './routes/_app/media'
+import { Route as AppQueueRouteImport } from './routes/_app/queue'
+import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as Char91__devChar93TimersNameRouteImport } from './routes/[__dev].timers.$name'
 import { Route as Char91__devChar93WorkflowsIdRouteImport } from './routes/[__dev].workflows.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -26,6 +31,10 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
@@ -36,11 +45,6 @@ const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
 const HealthRoute = HealthRouteImport.update({
   id: '/health',
   path: '/health',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const QueueRoute = QueueRouteImport.update({
-  id: '/queue',
-  path: '/queue',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -74,6 +78,31 @@ const Char91__devChar93WorkflowsRoute =
     path: '/__dev/workflows',
     getParentRoute: () => rootRouteImport,
   } as any)
+const AppChannelsRoute = AppChannelsRouteImport.update({
+  id: '/channels',
+  path: '/channels',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInsightsRoute = AppInsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMediaRoute = AppMediaRouteImport.update({
+  id: '/media',
+  path: '/media',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppQueueRoute = AppQueueRouteImport.update({
+  id: '/queue',
+  path: '/queue',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
 const Char91__devChar93TimersNameRoute =
   Char91__devChar93TimersNameRouteImport.update({
     id: '/__dev/timers/$name',
@@ -96,13 +125,17 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
-  '/queue': typeof QueueRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/mail': typeof Char91__devChar93MailRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
+  '/channels': typeof AppChannelsRoute
+  '/insights': typeof AppInsightsRoute
+  '/media': typeof AppMediaRoute
+  '/queue': typeof AppQueueRoute
+  '/settings': typeof AppSettingsRoute
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -111,13 +144,17 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
-  '/queue': typeof QueueRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/mail': typeof Char91__devChar93MailRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
+  '/channels': typeof AppChannelsRoute
+  '/insights': typeof AppInsightsRoute
+  '/media': typeof AppMediaRoute
+  '/queue': typeof AppQueueRoute
+  '/settings': typeof AppSettingsRoute
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -125,15 +162,20 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
   '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
-  '/queue': typeof QueueRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/mail': typeof Char91__devChar93MailRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
+  '/_app/channels': typeof AppChannelsRoute
+  '/_app/insights': typeof AppInsightsRoute
+  '/_app/media': typeof AppMediaRoute
+  '/_app/queue': typeof AppQueueRoute
+  '/_app/settings': typeof AppSettingsRoute
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -144,13 +186,17 @@ export interface FileRouteTypes {
     | '/'
     | '/forgot-password'
     | '/health'
-    | '/queue'
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
     | '/__dev/db'
     | '/__dev/mail'
     | '/__dev/workflows'
+    | '/channels'
+    | '/insights'
+    | '/media'
+    | '/queue'
+    | '/settings'
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
@@ -159,28 +205,37 @@ export interface FileRouteTypes {
     | '/'
     | '/forgot-password'
     | '/health'
-    | '/queue'
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
     | '/__dev/db'
     | '/__dev/mail'
     | '/__dev/workflows'
+    | '/channels'
+    | '/insights'
+    | '/media'
+    | '/queue'
+    | '/settings'
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
   id:
     | '__root__'
     | '/'
+    | '/_app'
     | '/forgot-password'
     | '/health'
-    | '/queue'
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
     | '/__dev/db'
     | '/__dev/mail'
     | '/__dev/workflows'
+    | '/_app/channels'
+    | '/_app/insights'
+    | '/_app/media'
+    | '/_app/queue'
+    | '/_app/settings'
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
@@ -188,9 +243,9 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   HealthRoute: typeof HealthRoute
-  QueueRoute: typeof QueueRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
@@ -210,6 +265,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/forgot-password': {
       id: '/forgot-password'
       path: '/forgot-password'
@@ -222,13 +284,6 @@ declare module '@tanstack/react-router' {
       path: '/health'
       fullPath: '/health'
       preLoaderRoute: typeof HealthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/queue': {
-      id: '/queue'
-      path: '/queue'
-      fullPath: '/queue'
-      preLoaderRoute: typeof QueueRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -273,6 +328,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char91__devChar93WorkflowsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/channels': {
+      id: '/_app/channels'
+      path: '/channels'
+      fullPath: '/channels'
+      preLoaderRoute: typeof AppChannelsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/insights': {
+      id: '/_app/insights'
+      path: '/insights'
+      fullPath: '/insights'
+      preLoaderRoute: typeof AppInsightsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/media': {
+      id: '/_app/media'
+      path: '/media'
+      fullPath: '/media'
+      preLoaderRoute: typeof AppMediaRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/queue': {
+      id: '/_app/queue'
+      path: '/queue'
+      fullPath: '/queue'
+      preLoaderRoute: typeof AppQueueRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/__dev/timers/$name': {
       id: '/__dev/timers/$name'
       path: '/__dev/timers/$name'
@@ -297,6 +387,24 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppRouteChildren {
+  AppChannelsRoute: typeof AppChannelsRoute
+  AppInsightsRoute: typeof AppInsightsRoute
+  AppMediaRoute: typeof AppMediaRoute
+  AppQueueRoute: typeof AppQueueRoute
+  AppSettingsRoute: typeof AppSettingsRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppChannelsRoute: AppChannelsRoute,
+  AppInsightsRoute: AppInsightsRoute,
+  AppMediaRoute: AppMediaRoute,
+  AppQueueRoute: AppQueueRoute,
+  AppSettingsRoute: AppSettingsRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 interface Char91__devChar93WorkflowsRouteChildren {
   Char91__devChar93WorkflowsIdRoute: typeof Char91__devChar93WorkflowsIdRoute
 }
@@ -313,9 +421,9 @@ const Char91__devChar93WorkflowsRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
   ForgotPasswordRoute: ForgotPasswordRoute,
   HealthRoute: HealthRoute,
-  QueueRoute: QueueRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
