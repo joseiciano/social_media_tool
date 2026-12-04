@@ -23,6 +23,18 @@ describe("describeSignInError", () => {
 		);
 	});
 
+	it("tells the user the account is being deleted for a 403 with the pending code", () => {
+		expect(
+			describeSignInError({ status: 403, code: "ACCOUNT_DELETION_PENDING" }),
+		).toBe("This account is being deleted.");
+	});
+
+	it("does not show the deletion message for another 403 code", () => {
+		expect(describeSignInError({ status: 403, code: "OTHER" })).toBe(
+			"Something went wrong. Try again.",
+		);
+	});
+
 	it("shows a retry message for a server error or a missing status", () => {
 		expect(describeSignInError({ status: 503 })).toBe(
 			"Something went wrong. Try again.",

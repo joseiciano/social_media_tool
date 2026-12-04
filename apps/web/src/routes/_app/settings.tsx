@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../../auth-client";
 import { AccountSection } from "../../components/account-section";
+import { DeleteAccount } from "../../components/delete-account";
 import { SettingsSection } from "../../components/settings-section";
 import { ThemeSwitch } from "../../components/theme-switch";
 import { getResetEnabled } from "../../reset-enabled";
@@ -89,6 +90,14 @@ function SettingsPage() {
 					onReset={reset}
 					onSignOut={signOut}
 				/>
+				<SettingsSection
+					id="delete"
+					title="Delete account"
+					description="Permanently delete your account and all its data."
+					danger
+				>
+					<DeleteAccount email={email} />
+				</SettingsSection>
 			</div>
 		</>
 	);

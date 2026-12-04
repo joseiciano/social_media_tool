@@ -1,4 +1,7 @@
-import { InvalidDeletionRequestError } from "@app/workspace";
+import {
+	InvalidDeletionRequestError,
+	summarizeAccountDeletion,
+} from "@app/workspace";
 import {
 	RequestAccountDeletionInput,
 	requestAccountDeletion as requestAccountDeletionFor,
@@ -32,4 +35,11 @@ export const requestAccountDeletion = createServerFn({ method: "POST" })
 				input: data,
 			}),
 		),
+	);
+
+/** The summary lines from every registered module for the session workspace. Lines with a count of 0 are never returned. */
+export const getAccountDeletionSummary = createServerFn({ method: "GET" })
+	.middleware([sessionMiddleware])
+	.handler(({ context }) =>
+		summarizeAccountDeletion(context.session.workspaceId),
 	);
