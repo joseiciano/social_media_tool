@@ -1,11 +1,13 @@
 import { introspectWorkflowInstance } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import {
 	testJobCalls,
 	transformJobValues,
 } from "../../../apps/jobs/test/test-worker";
 import { cancelJob } from "./cancel-job";
+import { defineJob } from "./define-job";
 import {
 	JobAlreadyExistsError,
 	JobBindingMissingError,
@@ -332,6 +334,24 @@ describe("step retries", () => {
 		expect(status.error).toContain("work failed on purpose");
 		expect((await instance.getError()).message).toContain(
 			"work failed on purpose",
+		);
+	});
+});
+
+describe("job schema registry", () => {
+	it("knows a job type only after the module that calls defineJob is imported", async () => {
+		const type = "late-registered-job";
+		await expect(startJob(type, {}, { id: "x" })).rejects.toBeInstanceOf(
+			JobUnknownTypeError,
+		);
+		defineJob({
+			type,
+			schema: z.object({}),
+			isCurrent: async () => true,
+			run: async () => {},
+		});
+		await expect(startJob(type, {}, { id: "x" })).rejects.toBeInstanceOf(
+			JobBindingMissingError,
 		);
 	});
 });

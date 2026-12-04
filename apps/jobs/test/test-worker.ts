@@ -1,3 +1,4 @@
+import { getDb, withStepDb } from "@app/db";
 import { defineJob } from "@app/jobs";
 import { z } from "zod";
 
@@ -38,3 +39,54 @@ export const transformJob = defineJob({
 });
 
 export const TransformJobWorkflow = transformJob.Workflow;
+
+export const rowJobRuns: { jobId: string; rowId: string; version: number }[] =
+	[];
+
+const rowJobGates = new Map<string, Promise<void>>();
+
+/** Holds the wake-up of one row-job instance until the returned function is called, so a test changes the row first. */
+export function holdRowJob(jobId: string): () => void {
+	let release: () => void = () => {};
+	rowJobGates.set(
+		jobId,
+		new Promise<void>((resolve) => {
+			release = resolve;
+		}),
+	);
+	return release;
+}
+
+/** Row-as-truth test job: runs only while its row exists, is not cancelled and has the instance's version. */
+export const rowJob = defineJob({
+	type: "row-job",
+	schema: z.object({ rowId: z.string(), version: z.number().int() }),
+	isCurrent: async (payload, ctx) => {
+		await rowJobGates.get(ctx.jobId);
+		return withStepDb(
+			{
+				connectionString: ctx.env.DATABASE_URL,
+				wsProxy: ctx.env.DB_WS_PROXY,
+			},
+			async () => {
+				const result = await getDb().query(
+					"SELECT 1 FROM row_job_probe WHERE id = $1 AND version = $2 AND cancelled = false",
+					[payload.rowId, payload.version],
+				);
+				return result.rows.length === 1;
+			},
+		);
+	},
+	run: async (payload, ctx) => {
+		await ctx.step("work", async () => {
+			rowJobRuns.push({
+				jobId: ctx.jobId,
+				rowId: payload.rowId,
+				version: payload.version,
+			});
+			return { done: true };
+		});
+	},
+});
+
+export const RowJobWorkflow = rowJob.Workflow;
