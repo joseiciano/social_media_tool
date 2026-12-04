@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | deletion | ratelimit | health | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | deletion | deletion-request | ratelimit | health | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -208,6 +208,36 @@ deletion)
   [ "$rc" = 1 ]
   (cd "$ROOT" && DEV_PORT="$PORT" pnpm -s account:delete-retry "$wid") | tee "$EV/deletion-gone.txt" | grep "Nothing started" > /dev/null
   echo "PASS deletion: $email had a session, an account row and a reset row; pnpm account:delete-retry removed workspace, user, session, account and reset rows; a second call did nothing; a newline-injection id is rejected (exit 2) and remote mode without DIRECT_DATABASE_URL exits 1" ;;
+deletion-request)
+  pw="correct horse battery"
+  post() { curl -s -D "$2" -o "$3" -w '%{http_code}' -XPOST "$BASE/api/auth/$1" -H 'content-type: application/json' -H "origin: $BASE" -d "$4"; }
+  psqlq() { (cd "$ROOT" && docker compose exec -T postgres psql -U postgres app -At -F, -c "$1"); }
+  fnid="$(curl -fs "$BASE/src/server/account-deletion.ts" | grep -o 'createClientRpc("[^"]*")' | head -1 | sed 's/createClientRpc("//; s/")//')"
+  [ -n "$fnid" ]
+  call() { curl -s -o "$EV/$1.json" -w '%{http_code}' -XPOST "$BASE/_serverFn/$fnid" -H 'x-tsr-serverFn: true' -H 'content-type: application/json' -H "origin: $BASE" ${4:+-H "cookie: $4"} -d "{\"t\":{\"t\":10,\"i\":0,\"p\":{\"k\":[\"data\",\"context\"],\"v\":[{\"t\":10,\"i\":1,\"p\":{\"k\":[\"email\",\"password\"],\"v\":[{\"t\":1,\"s\":\"$2\"},{\"t\":1,\"s\":\"$3\"}]},\"o\":0},{\"t\":10,\"i\":2,\"p\":{\"k\":[],\"v\":[]},\"o\":0}]},\"o\":0},\"f\":127,\"m\":[]}"; }
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  [ "$(post sign-up/email "$EV/delreq-up-headers.txt" "$EV/delreq-up.json" "{\"email\":\"$email\",\"password\":\"$pw\",\"name\":\"$email\"}")" = 200 ]
+  cookie="$(grep -i '^set-cookie: .*session_token' "$EV/delreq-up-headers.txt" | head -1 | sed 's/^[^:]*: //; s/;.*//' | tr -d '\r')"
+  [ "$(call delreq-signed-out "$email" "$pw")" = 401 ]
+  [ "$(call delreq-wrong-password "$email" "wrong password 1" "$cookie")" = 400 ]
+  grep -q '"PASSWORD_INCORRECT"' "$EV/delreq-wrong-password.json"
+  grep -q 'Password is incorrect.' "$EV/delreq-wrong-password.json"
+  [ "$(call delreq-wrong-email "x-$email" "$pw" "$cookie")" = 400 ]
+  grep -q '"EMAIL_MISMATCH"' "$EV/delreq-wrong-email.json"
+  [ "$(psqlq "SELECT count(*) FROM workspace w JOIN \"user\" u ON u.id = w.owner_user_id WHERE u.email = '$email' AND w.deletion_requested_at IS NULL")" = 1 ]
+  [ "$(call delreq-ok "$email" "$pw" "$cookie")" = 200 ]
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -H "cookie: $cookie" "$BASE/api/auth/get-session")" = 200 ]
+  [ "$(curl -s -H "cookie: $cookie" "$BASE/api/auth/get-session")" = null ]
+  for _ in $(seq 1 30); do [ "$(psqlq "SELECT count(*) FROM \"user\" WHERE email = '$email'")" = 0 ] && break; sleep 1; done
+  [ "$(psqlq "SELECT count(*) FROM \"user\" WHERE email = '$email'")" = 0 ]
+  blocked="verify-$(date +%s)-$RANDOM@example.test"
+  [ "$(post sign-up/email "$EV/delreq-b-headers.txt" "$EV/delreq-b.json" "{\"email\":\"$blocked\",\"password\":\"$pw\",\"name\":\"$blocked\"}")" = 200 ]
+  psqlq "UPDATE workspace SET deletion_requested_at = now() WHERE owner_user_id = (SELECT id FROM \"user\" WHERE email = '$blocked')" > /dev/null
+  [ "$(post sign-in/email "$EV/delreq-block-headers.txt" "$EV/delreq-block.json" "{\"email\":\"$blocked\",\"password\":\"$pw\"}")" = 403 ]
+  grep -q 'ACCOUNT_DELETION_PENDING' "$EV/delreq-block.json"
+  ! grep -qi 'set-cookie' "$EV/delreq-block-headers.txt"
+  psqlq "DELETE FROM \"user\" WHERE email = '$blocked'" > /dev/null
+  echo "PASS deletion-request: signed out 401, wrong password 400 PASSWORD_INCORRECT, wrong email 400 EMAIL_MISMATCH, right request 200 ends the session and the Workflow removes $email; sign-in for a workspace with a pending deletion gets 403 ACCOUNT_DELETION_PENDING and no cookie" ;;
 ratelimit)
   left=$((60 - $(date +%S | sed 's/^0//')))
   [ "$left" -ge 10 ] || sleep $((left + 1))
@@ -249,5 +279,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|deletion|ratelimit|health|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|deletion|deletion-request|ratelimit|health|cleanup" >&2; exit 2 ;;
 esac
