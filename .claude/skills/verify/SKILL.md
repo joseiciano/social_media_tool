@@ -35,7 +35,8 @@ Read-only. Checks that the recorded PID is alive, the port is listening, the `po
 
 ```
 .claude/skills/verify/scripts/verify.sh home       # page, Tailwind, screenshot
-.claude/skills/verify/scripts/verify.sh workflow   # web Worker creates and reads a Jobs Worker Workflow (its step queries Postgres)
+.claude/skills/verify/scripts/verify.sh workflow   # web Worker starts and reads a Jobs Worker job (its step queries Postgres)
+.claude/skills/verify/scripts/verify.sh jobs       # start with runAt, duplicate id 409, bad id 400, status, cancel, not_found, job id in logs
 .claude/skills/verify/scripts/verify.sh db         # web Worker queries Postgres with getDb(); one request log line
 .claude/skills/verify/scripts/verify.sh signup     # sign-up over HTTP, workspace and profile rows, duplicate email rejected
 .claude/skills/verify/scripts/verify.sh signin     # sign-in over HTTP, Max-Age cookie, identical 401s, /queue redirect, sign-out

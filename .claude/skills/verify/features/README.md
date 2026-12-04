@@ -12,7 +12,7 @@ Maintained source for verifying user-facing behavior. Drive through `../scripts/
 ## Features
 
 - Home page: the styled sign-in page served by the web Worker (`/` now needs a session). `features/home-page.md`
-- Workflow smoke: web Worker creates and reads a no-op Workflow in the Jobs Worker. `features/workflow-smoke.md`
+- Workflow smoke and jobs: web Worker starts, reads and cancels a no-op job (`startJob`, `getJobStatus`, `cancelJob`) in the Jobs Worker. `features/workflow-smoke.md`
 - Database access: web Worker queries local Postgres through wsproxy with `getDb()` and logs one JSON line per request. `features/database-access.md`
 - Sign-up: a visitor creates an account at `/sign-up`; the account gets one workspace and one profile and lands signed in. `features/sign-up.md`
 - Sign-in: sign-in, sign-out, the `redirect` parameter and 401 on server functions. `features/sign-in.md`
