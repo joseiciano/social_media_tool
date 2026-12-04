@@ -5,6 +5,12 @@
 	"compatibility_date": "2026-08-04",
 	"compatibility_flags": ["nodejs_compat"],
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "app-media" }],
+	"kv_namespaces": [
+		{ "binding": "HEARTBEAT_KV", "id": "00000000000000000000000000000000" }
+	],
+	"services": [
+		{ "binding": "JOBS", "service": "app-jobs", "entrypoint": "DevTimers" }
+	],
 	"workflows": [
 		{
 			"name": "noop-workflow",
