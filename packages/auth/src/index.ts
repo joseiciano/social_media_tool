@@ -2,6 +2,7 @@ export { type Auth, createAuth } from "./auth";
 export {
 	type AuthConfig,
 	createAuthOptions,
+	MAX_PASSWORD_LENGTH,
 	MIN_PASSWORD_LENGTH,
 	RESET_TOKEN_LIFETIME_SECONDS,
 	SESSION_LIFETIME_SECONDS,
@@ -18,6 +19,10 @@ export {
 	RESET_UNAVAILABLE_MESSAGE,
 } from "./reset-errors";
 export { safeRedirect } from "./safe-redirect";
+export {
+	ACCOUNT_DELETION_PENDING_CODE,
+	ACCOUNT_DELETION_PENDING_MESSAGE,
+} from "./sign-in-block";
 export {
 	describeSignInError,
 	RETRY_LATER_MESSAGE,

@@ -3,6 +3,7 @@ import type { Pool } from "@neondatabase/serverless";
 import type { BetterAuthOptions } from "better-auth";
 import { PostgresDialect } from "kysely";
 import { type AuthRateLimits, createRateLimitHook } from "./rate-limit";
+import { createSignInBlock } from "./sign-in-block";
 
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 128;
@@ -57,6 +58,9 @@ export function createAuthOptions(config: AuthConfig) {
 			expiresIn: SESSION_LIFETIME_SECONDS,
 			updateAge: 60 * 60 * 24,
 			cookieCache: { enabled: false },
+		},
+		databaseHooks: {
+			session: { create: { before: createSignInBlock(config.pool) } },
 		},
 		rateLimit: { enabled: false },
 		hooks: {
