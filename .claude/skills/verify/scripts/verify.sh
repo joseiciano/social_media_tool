@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | ratelimit | health | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | deletion | ratelimit | health | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -188,6 +188,26 @@ reset)
   grep -q INVALID_TOKEN "$EV/reset-again.json"
   [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/__dev/mail")" = 200 ]
   echo "PASS reset: link on $BASE printed in the dev log and recorded, new password set once and works, old password 401, reuse 400 INVALID_TOKEN, unknown email gets the same 200 as a known one" ;;
+deletion)
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  post() { curl -s -D "$2" -o "$3" -w '%{http_code}' -XPOST "$BASE/api/auth/$1" -H 'content-type: application/json' -H "origin: $BASE" -d "$4"; }
+  psqlq() { (cd "$ROOT" && docker compose exec -T postgres psql -U postgres app -At -F, -c "$1"); }
+  [ "$(post sign-up/email "$EV/deletion-up-headers.txt" "$EV/deletion-up.json" "{\"email\":\"$email\",\"password\":\"correct horse battery\",\"name\":\"$email\"}")" = 200 ]
+  [ "$(post request-password-reset "$EV/deletion-reset-headers.txt" "$EV/deletion-reset.json" "{\"email\":\"$email\",\"redirectTo\":\"/reset-password\"}")" = 200 ]
+  wid="$(psqlq "SELECT w.id FROM workspace w JOIN \"user\" u ON u.id = w.owner_user_id WHERE u.email = '$email'")"
+  counts="SELECT (SELECT count(*) FROM workspace WHERE id = '$wid'), (SELECT count(*) FROM \"user\" WHERE email = '$email'), (SELECT count(*) FROM session s JOIN \"user\" u ON u.id = s.\"userId\" WHERE u.email = '$email'), (SELECT count(*) FROM account a JOIN \"user\" u ON u.id = a.\"userId\" WHERE u.email = '$email'), (SELECT count(*) FROM verification v JOIN \"user\" u ON u.id = v.value WHERE v.identifier LIKE 'reset-password:%' AND u.email = '$email')"
+  [ "$(psqlq "$counts")" = "1,1,1,1,1" ]
+  psqlq "UPDATE workspace SET deletion_requested_at = now() WHERE id = '$wid'" > /dev/null
+  (cd "$ROOT" && DEV_PORT="$PORT" pnpm -s account:delete-retry "$wid") | tee "$EV/deletion-retry.txt" | grep "retry-" > /dev/null
+  for _ in $(seq 1 30); do [ "$(psqlq "SELECT count(*) FROM workspace WHERE id = '$wid'")" = 0 ] && break; sleep 1; done
+  [ "$(psqlq "$counts")" = "0,0,0,0,0" ]
+  bad="$wid"$'\nx\'; DROP TABLE t; --'
+  rc=0; (cd "$ROOT" && scripts/account-delete-retry.sh "$bad") > /dev/null 2>&1 || rc=$?
+  [ "$rc" = 2 ]
+  rc=0; (cd "$ROOT" && ACCOUNT_DELETE_TARGET=remote DIRECT_DATABASE_URL= scripts/account-delete-retry.sh "$wid") > /dev/null 2>&1 || rc=$?
+  [ "$rc" = 1 ]
+  (cd "$ROOT" && DEV_PORT="$PORT" pnpm -s account:delete-retry "$wid") | tee "$EV/deletion-gone.txt" | grep "Nothing started" > /dev/null
+  echo "PASS deletion: $email had a session, an account row and a reset row; pnpm account:delete-retry removed workspace, user, session, account and reset rows; a second call did nothing; a newline-injection id is rejected (exit 2) and remote mode without DIRECT_DATABASE_URL exits 1" ;;
 ratelimit)
   left=$((60 - $(date +%S | sed 's/^0//')))
   [ "$left" -ge 10 ] || sleep $((left + 1))
@@ -229,5 +249,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|ratelimit|health|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|deletion|ratelimit|health|cleanup" >&2; exit 2 ;;
 esac
