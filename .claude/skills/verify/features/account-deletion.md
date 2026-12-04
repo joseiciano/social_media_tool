@@ -1,6 +1,6 @@
 # Account deletion (back end)
 
-The request is the `requestAccountDeletion` server function (password check, typed email, `deletion_requested_at`, Workflow start, session revoke); while a deletion is pending, sign-in is rejected with 403 `ACCOUNT_DELETION_PENDING`. The `AccountDeletion` Workflow runs in the Jobs Worker. It runs every registered cleanup in phase order (`stop`, `vendor`, `revoke`, `storage`), deletes the user's `reset-password:%` verification rows, then deletes the user through Better Auth; the workspace and all its data cascade. There is no page yet (the request and the UI come in later tickets). `pnpm account:delete-retry <workspaceId>` starts a new instance for a workspace whose `deletion_requested_at` is set.
+The request is the `requestAccountDeletion` server function (password check, typed email, `deletion_requested_at`, Workflow start, session revoke); while a deletion is pending, sign-in is rejected with 403 `ACCOUNT_DELETION_PENDING`. The `AccountDeletion` Workflow runs in the Jobs Worker. It runs every registered cleanup in phase order (`stop`, `vendor`, `revoke`, `storage`), deletes the user's `reset-password:%` verification rows, then deletes the user through Better Auth; the workspace and all its data cascade. The page is the Delete account section in Settings (`features/delete-account.md`). `pnpm account:delete-retry <workspaceId>` starts a new instance for a workspace whose `deletion_requested_at` is set.
 
 ## Sub-features
 
