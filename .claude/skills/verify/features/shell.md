@@ -1,6 +1,6 @@
 # Signed-in shell
 
-A signed-in user sees a 240px sidebar from 768px up, or a top bar with a menu button below that. The sidebar has the logo, an empty primary-action slot, Channels, Queue, Media and Insights (`aria-current="page"` on the current one), a Profiles slot hidden while empty, and the account button. `/` goes to `/channels`; `/settings` is a placeholder.
+A signed-in user sees a 240px sidebar from 768px up, or a top bar with a menu button below that. The sidebar has the logo, an empty primary-action slot, Channels, Queue, Media and Insights (`aria-current="page"` on the current one), a Profiles slot hidden while empty, and the account button. `/` goes to `/channels`; `/settings` is described in `features/settings.md`.
 
 ## Sub-features
 
