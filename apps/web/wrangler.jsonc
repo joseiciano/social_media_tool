@@ -28,13 +28,21 @@
 			"name": "noop-workflow",
 			"binding": "NOOP_WORKFLOW",
 			"class_name": "NoopWorkflow",
-			"script_name": "app-jobs"
+			"script_name": "app-jobs",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
 		},
 		{
 			"name": "account-deletion",
 			"binding": "ACCOUNT_DELETION_WORKFLOW",
 			"class_name": "AccountDeletionWorkflow",
-			"script_name": "app-jobs"
+			"script_name": "app-jobs",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
 		}
 	]
 }

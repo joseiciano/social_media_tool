@@ -13,12 +13,20 @@
 		{
 			"name": "noop-workflow",
 			"binding": "NOOP_WORKFLOW",
-			"class_name": "NoopWorkflow"
+			"class_name": "NoopWorkflow",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
 		},
 		{
 			"name": "account-deletion",
 			"binding": "ACCOUNT_DELETION_WORKFLOW",
-			"class_name": "AccountDeletionWorkflow"
+			"class_name": "AccountDeletionWorkflow",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
 		}
 	]
 }
