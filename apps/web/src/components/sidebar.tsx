@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { profileSearch } from "../lib/search-schema";
 import { Icon } from "./icon";
 import { Logo } from "./logo";
 
@@ -18,6 +19,8 @@ export type SidebarProps = {
 	/** Extension point: the profiles list renders here. The area stays hidden while empty. */
 	profiles?: ReactNode;
 	account: ReactNode;
+	/** The selected `profile` search value; nav links carry it. */
+	profile?: string;
 };
 
 /** The sidebar content. Below 768px it shows only when `open`; from 768px it is always the 240px column. */
@@ -39,6 +42,7 @@ export function Sidebar(props: SidebarProps) {
 						<li key={item.to}>
 							<Link
 								to={item.to}
+								search={profileSearch(props.profile ?? "all")}
 								className="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
 								activeProps={{
 									className:

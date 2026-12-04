@@ -1,3 +1,5 @@
+import { getDb, withStepDb } from "@app/db";
+import { createProfile } from "@app/workspace";
 import { test as base, expect, type Page } from "@playwright/test";
 
 export { expect };
@@ -49,4 +51,29 @@ export async function signOutFromMenu(page: Page): Promise<void> {
 	await openSidebar(page);
 	await page.getByRole("button", { name: /Account menu/ }).click();
 	await page.getByRole("menuitem", { name: "Sign out" }).click();
+}
+
+const dbConfig = {
+	connectionString:
+		process.env.DATABASE_URL ??
+		"postgres://postgres:postgres@postgres:5432/app?sslmode=disable",
+	wsProxy: process.env.DB_WS_PROXY ?? "localhost:54321/v1",
+};
+
+/** Create a profile in the workspace of the user with this email, through the same domain function the createProfile server function calls. */
+export async function createProfileFor(
+	email: string,
+	name: string,
+): Promise<{ id: string; name: string; color: string }> {
+	return withStepDb(dbConfig, async () => {
+		const result = await getDb().query(
+			`SELECT w.id FROM workspace w JOIN "user" u ON u.id = w.owner_user_id WHERE u.email = $1`,
+			[email],
+		);
+		const workspaceId = result.rows[0]?.id;
+		if (typeof workspaceId !== "string") {
+			throw new Error(`No workspace for ${email}`);
+		}
+		return createProfile(workspaceId, { name });
+	});
 }
