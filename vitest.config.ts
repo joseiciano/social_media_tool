@@ -40,6 +40,7 @@ export default defineConfig({
 					DB_WS_PROXY: process.env.DB_WS_PROXY ?? "localhost:54321/v1",
 					BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-123",
 					BETTER_AUTH_URL: "http://localhost:5173",
+					TOKEN_ENCRYPTION_KEY: "ZGV2LW9ubHktbm90LWEtc2VjcmV0LWtleS0wMTIzNDU=",
 				},
 			},
 		}),

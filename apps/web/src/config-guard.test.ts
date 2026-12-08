@@ -7,6 +7,7 @@ const full = {
 	DATABASE_URL: "postgres://u:pw@h/db",
 	BETTER_AUTH_SECRET: "top-secret-value",
 	BETTER_AUTH_URL: "https://app.example.test",
+	TOKEN_ENCRYPTION_KEY: "ZGV2LW9ubHktbm90LWEtc2VjcmV0LWtleS0wMTIzNDU=",
 	MEDIA: r2,
 	HEARTBEAT_KV: kv,
 	NOOP_WORKFLOW: { create: () => null, get: () => null },

@@ -44,6 +44,9 @@ importers:
       '@app/account-cleanups':
         specifier: workspace:*
         version: link:../../packages/account-cleanups
+      '@app/connections':
+        specifier: workspace:*
+        version: link:../../packages/connections
       '@app/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -72,6 +75,9 @@ importers:
       '@app/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@app/connections':
+        specifier: workspace:*
+        version: link:../../packages/connections
       '@app/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -172,6 +178,12 @@ importers:
         version: 4.6.7
 
   packages/config:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  packages/connections:
     dependencies:
       zod:
         specifier: 4.6.7

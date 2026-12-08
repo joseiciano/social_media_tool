@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** Canonical base64 of exactly 32 bytes: 43 characters and one `=`. */
+const KEY_PATTERN = /^[A-Za-z0-9+/]{43}=$/;
+
 function hasFunctions(value: unknown, names: readonly string[]): boolean {
 	if (
 		value === null ||
@@ -14,6 +17,16 @@ function hasFunctions(value: unknown, names: readonly string[]): boolean {
 
 /** A required string secret or variable. Never echoed in errors. */
 export const secret = () => z.string().min(1);
+
+/** A token encryption key: base64 of 32 bytes. Never echoed in errors. */
+export const encryptionKey = () => z.string().regex(KEY_PATTERN);
+
+/** An optional encryption key. An empty value counts as not set. */
+export const optionalEncryptionKey = () =>
+	z.preprocess(
+		(value) => (value === "" ? undefined : value),
+		encryptionKey().optional(),
+	);
 
 /** A required http(s) origin such as `https://app.example.com`. Parsed to its origin, so a path or trailing slash is dropped. */
 export const originVar = () =>

@@ -14,6 +14,7 @@
 		"@app/account-cleanups": "workspace:*",
 		"@app/auth": "workspace:*",
 		"@app/config": "workspace:*",
+		"@app/connections": "workspace:*",
 		"@app/db": "workspace:*",
 		"@app/jobs": "workspace:*",
 		"@app/mail": "workspace:*",

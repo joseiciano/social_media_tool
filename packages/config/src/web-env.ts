@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
+	encryptionKey,
 	kvBinding,
+	optionalEncryptionKey,
 	optionalVar,
 	originVar,
 	r2Binding,
@@ -16,6 +18,10 @@ export const webEnvSchema = z.object({
 	BETTER_AUTH_SECRET: secret(),
 	/** The app's fixed public origin. Reset links and trusted origins come from it, never from a request. */
 	BETTER_AUTH_URL: originVar(),
+	/** AES-256-GCM key for platform tokens: base64 of 32 bytes. */
+	TOKEN_ENCRYPTION_KEY: encryptionKey(),
+	/** The key before a rotation. Reads only. */
+	TOKEN_ENCRYPTION_KEY_PREVIOUS: optionalEncryptionKey(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),

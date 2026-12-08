@@ -8,3 +8,5 @@ BETTER_AUTH_SECRET=dev-only-secret-replace-me-0123456789abcdef
 # `pnpm dev` serves on 5173. `pnpm test:e2e` sets 4173 and the verify skill sets 5199 for their own runs.
 # Behind `pnpm tunnel`, set the tunnel URL here.
 BETTER_AUTH_URL=http://localhost:5173
+# Fixed dev-only value, NOT a secret. Make a real one with: openssl rand -base64 32
+TOKEN_ENCRYPTION_KEY=ZGV2LW9ubHktbm90LWEtc2VjcmV0LWtleS0wMTIzNDU=
