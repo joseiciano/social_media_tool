@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+	encryptionKey,
 	kvBinding,
 	optionalVar,
 	originVar,
@@ -14,6 +15,10 @@ export const jobsEnvSchema = z.object({
 	/** The Better Auth instance of the AccountDeletion Workflow needs the same secret and origin as the web Worker. */
 	BETTER_AUTH_SECRET: secret(),
 	BETTER_AUTH_URL: originVar(),
+	/** AES-256-GCM key for platform tokens: base64 of 32 bytes. */
+	TOKEN_ENCRYPTION_KEY: encryptionKey(),
+	/** The key before a rotation. Reads only. */
+	TOKEN_ENCRYPTION_KEY_PREVIOUS: encryptionKey().optional(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),

@@ -20,6 +20,7 @@ Check without changing anything: `DEPLOY_DRY_RUN=1 pnpm run deploy`. It builds, 
    - `pnpm exec wrangler secret put DATABASE_URL --name app-web` (and `--name app-jobs`)
    - `pnpm exec wrangler secret put BETTER_AUTH_SECRET --name app-web` (and `--name app-jobs`): the same value on both Workers
    - `pnpm exec wrangler secret put BETTER_AUTH_URL --name app-web` (and `--name app-jobs`): the public origin, for example `https://app.example.com`, the same value on both Workers
+   - `pnpm exec wrangler secret put TOKEN_ENCRYPTION_KEY --name app-web` (and `--name app-jobs`): the same value on both Workers. Make it with `openssl rand -base64 32`. For a rotation, put the old value in `TOKEN_ENCRYPTION_KEY_PREVIOUS` on both Workers.
 7. Export `DIRECT_DATABASE_URL` in the shell that runs the deploy. Do not store it in a file the deploy reads.
 
 Never set `DEV_ROUTES` on either Worker. `wrangler deploy` does not upload `.dev.vars`.

@@ -1,5 +1,15 @@
 import { z } from "zod";
 
+const KEY_BYTES = 32;
+
+function isKey32(value: string): boolean {
+	try {
+		return atob(value).length === KEY_BYTES;
+	} catch {
+		return false;
+	}
+}
+
 function hasFunctions(value: unknown, names: readonly string[]): boolean {
 	if (
 		value === null ||
@@ -14,6 +24,9 @@ function hasFunctions(value: unknown, names: readonly string[]): boolean {
 
 /** A required string secret or variable. Never echoed in errors. */
 export const secret = () => z.string().min(1);
+
+/** A token encryption key: base64 of 32 bytes. Never echoed in errors. */
+export const encryptionKey = () => z.string().refine(isKey32);
 
 /** A required http(s) origin such as `https://app.example.com`. Parsed to its origin, so a path or trailing slash is dropped. */
 export const originVar = () =>

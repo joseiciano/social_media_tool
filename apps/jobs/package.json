@@ -8,6 +8,7 @@
 	},
 	"dependencies": {
 		"@app/account-cleanups": "workspace:*",
+		"@app/connections": "workspace:*",
 		"@app/db": "workspace:*",
 		"@app/jobs": "workspace:*",
 		"@app/workspace": "workspace:*",

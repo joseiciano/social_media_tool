@@ -8,11 +8,14 @@ const service = { fetch: () => null };
 const rateLimit = { limit: () => null };
 
 const SECRET_VALUE = "s3cr3t-value-that-must-not-leak";
+const KEY = "ZGV2LW9ubHktbm90LWEtc2VjcmV0LWtleS0wMTIzNDU=";
+const OTHER_KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
 const webEnv = (): Record<string, unknown> => ({
 	DATABASE_URL: "postgres://user:pw@host/db",
 	BETTER_AUTH_SECRET: SECRET_VALUE,
 	BETTER_AUTH_URL: "https://app.example.test",
+	TOKEN_ENCRYPTION_KEY: KEY,
 	MEDIA: r2,
 	HEARTBEAT_KV: kv,
 	NOOP_WORKFLOW: workflow,
@@ -26,6 +29,7 @@ const jobsEnv = (): Record<string, unknown> => ({
 	DATABASE_URL: "postgres://user:pw@host/db",
 	BETTER_AUTH_SECRET: SECRET_VALUE,
 	BETTER_AUTH_URL: "https://app.example.test",
+	TOKEN_ENCRYPTION_KEY: KEY,
 	ACCOUNT_DELETION_WORKFLOW: workflow,
 	MEDIA: r2,
 	HEARTBEAT_KV: kv,
@@ -103,6 +107,33 @@ describe("web env schema", () => {
 			expect(message).toContain("MEDIA");
 			expect(message).not.toContain(SECRET_VALUE);
 		}
+	});
+});
+
+describe.each([
+	["web", webEnvSchema, webEnv],
+	["jobs", jobsEnvSchema, jobsEnv],
+] as const)("%s token encryption key", (worker, schema, makeEnv) => {
+	it.each([
+		["missing", undefined],
+		["not base64", "not base64 !!"],
+		["31 bytes", btoa("a".repeat(31))],
+		["33 bytes", btoa("a".repeat(33))],
+		["empty", ""],
+	])("rejects a %s TOKEN_ENCRYPTION_KEY and names it only", (_label, value) => {
+		const env = { ...makeEnv(), TOKEN_ENCRYPTION_KEY: value };
+		expect(missingOf(() => checkEnv(worker, schema, env))).toEqual([
+			"TOKEN_ENCRYPTION_KEY",
+		]);
+	});
+
+	it("accepts a previous key and rejects a malformed one", () => {
+		const ok = { ...makeEnv(), TOKEN_ENCRYPTION_KEY_PREVIOUS: OTHER_KEY };
+		expect(() => checkEnv(worker, schema, ok)).not.toThrow();
+		const bad = { ...makeEnv(), TOKEN_ENCRYPTION_KEY_PREVIOUS: "short" };
+		expect(missingOf(() => checkEnv(worker, schema, bad))).toEqual([
+			"TOKEN_ENCRYPTION_KEY_PREVIOUS",
+		]);
 	});
 });
 
