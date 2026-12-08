@@ -1,4 +1,5 @@
 export const KEY_BYTES = 32;
+const KEY_PATTERN = /^[A-Za-z0-9+/]{43}=$/;
 
 export type KeyRing = {
 	currentKeyId: string;
@@ -8,15 +9,12 @@ export type KeyRing = {
 };
 
 function decodeKey(value: string): Uint8Array<ArrayBuffer> {
-	let binary: string;
-	try {
-		binary = atob(value);
-	} catch {
-		throw new Error("Encryption key is not valid base64.");
+	if (!KEY_PATTERN.test(value)) {
+		throw new Error(
+			`Encryption key must be canonical base64 of ${KEY_BYTES} bytes.`,
+		);
 	}
-	if (binary.length !== KEY_BYTES) {
-		throw new Error(`Encryption key must be ${KEY_BYTES} bytes.`);
-	}
+	const binary = atob(value);
 	const bytes = new Uint8Array(KEY_BYTES);
 	for (let i = 0; i < KEY_BYTES; i++) bytes[i] = binary.charCodeAt(i);
 	return bytes;

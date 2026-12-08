@@ -120,11 +120,17 @@ describe.each([
 		["31 bytes", btoa("a".repeat(31))],
 		["33 bytes", btoa("a".repeat(33))],
 		["empty", ""],
+		["trailing newline", `${KEY}\n`],
 	])("rejects a %s TOKEN_ENCRYPTION_KEY and names it only", (_label, value) => {
 		const env = { ...makeEnv(), TOKEN_ENCRYPTION_KEY: value };
 		expect(missingOf(() => checkEnv(worker, schema, env))).toEqual([
 			"TOKEN_ENCRYPTION_KEY",
 		]);
+	});
+
+	it("treats an empty previous key as not set", () => {
+		const env = { ...makeEnv(), TOKEN_ENCRYPTION_KEY_PREVIOUS: "" };
+		expect(() => checkEnv(worker, schema, env)).not.toThrow();
 	});
 
 	it("accepts a previous key and rejects a malformed one", () => {

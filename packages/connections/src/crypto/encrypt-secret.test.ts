@@ -42,7 +42,9 @@ describe("key ring", () => {
 		await expect(createKeyRing({ current: btoa("short") })).rejects.toThrow(
 			"32 bytes",
 		);
-		await expect(createKeyRing({ current: "%%%" })).rejects.toThrow("base64");
+		await expect(createKeyRing({ current: "%%%" })).rejects.toThrow(
+			"canonical base64",
+		);
 		await expect(
 			createKeyRing({ current: randomKey(), previous: "short" }),
 		).rejects.toThrow();
@@ -160,6 +162,22 @@ describe("encryptSecret and decryptSecret", () => {
 		const text = String((error as Error).message);
 		expect(text).not.toContain(keyA);
 		expect(text).not.toContain("tok-123");
+	});
+});
+
+describe("secret location", () => {
+	it("rejects a colon in any field so two locations never share an AAD", async () => {
+		const keyRing = await createKeyRing({ current: randomKey() });
+		await expect(
+			encryptSecret({ ...where, table: "a:b", keyRing, plaintext: "x" }),
+		).rejects.toThrow("colon");
+		await expect(
+			encryptSecret({ ...where, rowId: "b:c", keyRing, plaintext: "x" }),
+		).rejects.toThrow("colon");
+	});
+
+	it("rejects a key with whitespace around it", () => {
+		expect(isValidKey(`${randomKey()}\n`)).toBe(false);
 	});
 });
 

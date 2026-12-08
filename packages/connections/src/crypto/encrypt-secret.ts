@@ -19,6 +19,11 @@ export class SecretDecryptionError extends Error {
 }
 
 function aadOf(location: SecretLocation): Uint8Array<ArrayBuffer> {
+	for (const part of [location.table, location.rowId, location.workspaceId]) {
+		if (part.includes(":")) {
+			throw new Error("A secret location field must not contain a colon.");
+		}
+	}
 	return new TextEncoder().encode(
 		`${location.table}:${location.rowId}:${location.workspaceId}`,
 	);
