@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | deletion | deletion-request | ratelimit | health | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | deletion | deletion-request | ratelimit | health | channels | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -266,6 +266,97 @@ health)
   grep -q '"database":"up"' "$EV/health-deep.json"
   grep -q '"msg":"timer_ran".*"entryPoint":"dev_timer"' "$EV/dev-server.log"
   echo "PASS health: heartbeat timer fired via pnpm timer, /health 200 with jobs up and no database field, ?deep=1 database up, unknown timer 404 (before-state $s)" ;;
+channels)
+  pw="correct horse battery"
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  handle="ada$RANDOM"
+  psqlq() { (cd "$ROOT" && docker compose exec -T postgres psql -U postgres app -At -F, -c "$1"); }
+  fail() { echo "FAIL channels step $1: $2" >&2; exit 1; }
+  # signs in at the Fake vendor and returns the result code the callback redirects to; never prints the code or state
+  connect() {
+    local q="$1" loc ru st cb back
+    loc="$(curl -s -o /dev/null -w '%{redirect_url}' -H "cookie: $cookie" "$BASE/connect/fake/start?$q")"
+    case "$loc" in "$BASE/__dev/fake-oauth/authorize?"*) ;; *) echo "start gave: ${loc%%\?*}"; return 1 ;; esac
+    ru="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["redirect_uri"][0])' "$loc")"
+    st="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["state"][0])' "$loc")"
+    cb="$(curl -s -o /dev/null -w '%{redirect_url}' -XPOST "$loc" --data-urlencode "redirect_uri=$ru" --data-urlencode "state=$st" --data-urlencode "handle=$handle" --data-urlencode accounts=1 --data-urlencode decision=allow)"
+    case "$cb" in "$BASE/connect/fake/callback?"*) ;; *) echo "authorize gave: ${cb%%\?*}"; return 1 ;; esac
+    back="$(curl -s -o /dev/null -w '%{redirect_url}' -H "cookie: $cookie" "$cb")"
+    case "$back" in "$BASE/channels?"*) ;; *) echo "callback gave: ${back%%\?*}"; return 1 ;; esac
+    python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["result"][0])' "$back"
+  }
+  curl -s -D "$EV/channels-up-headers.txt" -o /dev/null -XPOST "$BASE/api/auth/sign-up/email" -H 'content-type: application/json' -H "origin: $BASE" \
+    -d "{\"email\":\"$email\",\"password\":\"$pw\",\"name\":\"$email\"}"
+  cookie="$(grep -i '^set-cookie: .*session_token' "$EV/channels-up-headers.txt" | head -1 | sed 's/^[^:]*: //; s/;.*//' | tr -d '\r')"
+  [ -n "$cookie" ] || fail setup "sign-up gave no session cookie (POST $BASE/api/auth/sign-up/email)"
+  wid="$(psqlq "SELECT w.id FROM workspace w JOIN \"user\" u ON u.id = w.owner_user_id WHERE u.email = '$email'")"
+  pid="$(psqlq "SELECT id FROM profile WHERE workspace_id = '$wid'")"
+  [ -n "$wid" ] && [ -n "$pid" ] || fail setup "no workspace or profile for $email"
+  log0="$(wc -l < "$EV/dev-server.log")"
+
+  r="$(connect "intent=connect&profile=$pid")" || fail channels-connect "$r (GET /connect/fake/start?intent=connect&profile=<id>)"
+  [ "$r" = connected ] || fail channels-connect "result code was $r, expected connected"
+  n="$(psqlq "SELECT count(*) FROM channel WHERE workspace_id = '$wid' AND platform = 'fake'")"
+  [ "$n" = 1 ] || fail channels-connect "expected 1 channel row, found $n (SELECT count(*) FROM channel)"
+  cid="$(psqlq "SELECT id FROM channel WHERE workspace_id = '$wid'")"
+  credid="$(psqlq "SELECT credential_id FROM channel WHERE id = '$cid'")"
+  echo "PASS channels-connect: Fake @$handle connected through start, authorize and callback; result=connected, 1 channel row"
+
+  if [ "${VERIFY_CHANNELS_BREAK:-}" = plaintext ]; then
+    psqlq "UPDATE provider_credential SET secret = convert_to('{\"accessToken\":\"fake-at-seeded\"}', 'UTF8') WHERE id = '$credid'" > /dev/null
+  fi
+  bad="$(psqlq "SELECT (octet_length(secret) < 29 OR position(convert_to('fake-at-', 'UTF8') IN secret) > 0 OR position(convert_to('fake-rt-', 'UTF8') IN secret) > 0 OR position(convert_to('accessToken', 'UTF8') IN secret) > 0 OR get_byte(secret, 0) = 123) FROM provider_credential WHERE id = '$credid'")"
+  [ "$bad" = f ] || fail channels-secret-encrypted "provider_credential.secret holds plaintext or is too short (SELECT ... FROM provider_credential WHERE id = $credid)"
+  [ "$(psqlq "SELECT secret_key_id <> '' FROM provider_credential WHERE id = '$credid'")" = t ] || fail channels-secret-encrypted "secret_key_id is empty"
+  echo "PASS channels-secret-encrypted: stored secret is an opaque blob (no token marker, not JSON) with a key id"
+
+  use() { curl -s -o "$EV/channels-use-$1.json" -w '%{http_code}' -XPOST "$BASE/__dev/fake-platform/use" -H 'content-type: application/json' -H "origin: $BASE" -H "cookie: $cookie" -d "{\"channelId\":\"$cid\"}"; }
+  [ "$(use ok)" = 200 ] || fail channels-use-token "POST /__dev/fake-platform/use did not answer 200"
+  grep -qx '{"outcome":"ok"}' "$EV/channels-use-ok.json" || fail channels-use-token "outcome was not ok"
+  ! grep -q 'fake-[ar]t-' "$EV/channels-use-ok.json" || fail channels-use-token "the use route returned a token"
+  echo "PASS channels-use-token: POST /__dev/fake-platform/use on the channel answered outcome ok"
+
+  fz() { curl -s -o /dev/null -w '%{http_code}' -XPOST "$BASE/__dev/fake-platform/faults" -H 'content-type: application/json' -d "$1"; }
+  [ "$(fz "{\"refresh\":\"reconnect\",\"expireAccess\":\"$credid\"}")" = 200 ] || fail channels-reconnect "POST /__dev/fake-platform/faults refused"
+  [ "$(use broken)" = 200 ] || fail channels-reconnect "use route did not answer 200 after the fault"
+  grep -qx '{"outcome":"ReconnectNeededError"}' "$EV/channels-use-broken.json" || fail channels-reconnect "outcome after the fault was not ReconnectNeededError"
+  [ "$(psqlq "SELECT status FROM provider_credential WHERE id = '$credid'")" = reconnect_needed ] || fail channels-reconnect "credential status is not reconnect_needed"
+  curl -fs -H "cookie: $cookie" "$BASE/channels" | grep -q 'Reconnect needed' || fail channels-reconnect "the Channels page does not show Reconnect needed"
+  r="$(connect "intent=reconnect&channel=$cid")" || fail channels-reconnect "$r (GET /connect/fake/start?intent=reconnect&channel=<id>)"
+  [ "$r" = reconnected ] || fail channels-reconnect "result code was $r, expected reconnected"
+  [ "$(psqlq "SELECT status FROM provider_credential WHERE id = '$credid'")" = active ] || fail channels-reconnect "credential is not active after the reconnect"
+  echo "PASS channels-reconnect: refresh=reconnect fault and expired access gave ReconnectNeededError and status reconnect_needed; the page said so; reconnect as the same handle gave reconnected and status active"
+
+  fnid="$(curl -fs "$BASE/src/server/channels.ts" | grep '^export const disconnectChannel' | grep -o 'createClientRpc("[^"]*")' | head -1 | sed 's/createClientRpc("//; s/")//')"
+  [ -n "$fnid" ] || fail channels-disconnect "no disconnectChannel server function id in $BASE/src/server/channels.ts"
+  if [ "${VERIFY_CHANNELS_BREAK:-}" = norevoke ]; then
+    psqlq "DELETE FROM channel WHERE id = '$cid'" > /dev/null
+    code=200
+  else
+    code="$(curl -s -o "$EV/channels-disconnect.json" -w '%{http_code}' -XPOST "$BASE/_serverFn/$fnid" -H 'x-tsr-serverFn: true' -H 'content-type: application/json' -H "origin: $BASE" -H "cookie: $cookie" \
+      -d "{\"t\":{\"t\":10,\"i\":0,\"p\":{\"k\":[\"data\",\"context\"],\"v\":[{\"t\":10,\"i\":1,\"p\":{\"k\":[\"channelId\"],\"v\":[{\"t\":1,\"s\":\"$cid\"}]},\"o\":0},{\"t\":10,\"i\":2,\"p\":{\"k\":[],\"v\":[]},\"o\":0}]},\"o\":0},\"f\":127,\"m\":[]}")"
+  fi
+  [ "$code" = 200 ] || fail channels-disconnect "POST /_serverFn/<disconnectChannel> answered $code"
+  [ "$(psqlq "SELECT count(*) FROM channel WHERE id = '$cid'")" = 0 ] || fail channels-disconnect "the channel row is still there"
+  echo "PASS channels-disconnect: the disconnectChannel server function removed the channel row"
+
+  seen=""
+  for _ in $(seq 1 40); do
+    curl -fs "$BASE/__dev/fake-platform/calls?credentialId=$credid" > "$EV/channels-calls.json"
+    python3 -c 'import json,sys;sys.exit(0 if any(c["call"]=="revoke" for c in json.load(open(sys.argv[1]))["calls"]) else 1)' "$EV/channels-calls.json" && { seen=1; break; }
+    sleep 1
+  done
+  [ -n "$seen" ] || fail channels-fake-calls "GET /__dev/fake-platform/calls?credentialId=$credid lists no revoke after 40s"
+  python3 -c 'import json,sys;print(" ".join(c["call"] for c in json.load(open(sys.argv[1]))["calls"]))' "$EV/channels-calls.json" > "$EV/channels-calls.txt"
+  echo "PASS channels-fake-calls: calls for the credential: $(cat "$EV/channels-calls.txt") (revoke present)"
+
+  tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/channels-log.txt"
+  ! grep -Eq 'fake-[ar]t-|"accessToken"|"refreshToken"|code_verifier' "$EV/channels-log.txt" || fail channels-logs "a token, verifier or secret field appears in the dev server log"
+  for ev in channel_created credential_reconnect_needed channel_disconnected; do
+    grep -q "\"msg\":\"$ev\"" "$EV/channels-log.txt" || fail channels-logs "no $ev line in the dev server log"
+  done
+  echo "PASS channels-logs: channel_created, credential_reconnect_needed and channel_disconnected logged; no token in the log"
+  echo "PASS channels" ;;
 cleanup)
   if [ -f "$STATE/pid" ]; then
     pid="$(cat "$STATE/pid")"
@@ -279,5 +370,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|deletion|deletion-request|ratelimit|health|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|deletion|deletion-request|ratelimit|health|channels|cleanup" >&2; exit 2 ;;
 esac
