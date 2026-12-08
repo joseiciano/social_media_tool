@@ -1,14 +1,13 @@
 import { env } from "cloudflare:workers";
 import { createAuth } from "@app/auth";
+import { checkEnv, webEnvSchema } from "@app/config";
 import { getDb } from "@app/db";
 
 export function authForRequest(request: Request) {
-	if (!env.BETTER_AUTH_SECRET) {
-		throw new Error("Missing secret BETTER_AUTH_SECRET");
-	}
+	const { BETTER_AUTH_SECRET } = checkEnv("web", webEnvSchema, env);
 	return createAuth({
 		pool: getDb(),
-		secret: env.BETTER_AUTH_SECRET,
+		secret: BETTER_AUTH_SECRET,
 		baseURL: new URL(request.url).origin,
 	});
 }

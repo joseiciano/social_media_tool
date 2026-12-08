@@ -1,3 +1,4 @@
+export { assertJobsEnv, type JobsEntryPoint } from "./assert-jobs-env";
 export { cancelJob } from "./cancel-job";
 export {
 	type DefinedJob,

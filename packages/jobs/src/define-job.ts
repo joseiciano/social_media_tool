@@ -4,6 +4,7 @@ import {
 	type WorkflowStep,
 } from "cloudflare:workers";
 import type { z } from "zod";
+import { assertJobsEnv } from "./assert-jobs-env";
 import { logJob } from "./job-log";
 import { registerJobSchema } from "./registry";
 import type { JobParams } from "./start-job";
@@ -44,6 +45,7 @@ export function defineJob<S extends z.ZodType>(
 
 	class JobWorkflow extends WorkflowEntrypoint<Env, JobParams> {
 		async run(event: WorkflowEvent<JobParams>, step: WorkflowStep) {
+			assertJobsEnv(this.env, "workflow");
 			const jobId = event.instanceId;
 			const { runAt } = event.payload;
 			const payload: z.infer<S> = definition.schema.parse(

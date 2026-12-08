@@ -1,4 +1,5 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
+import { assertJobsEnv } from "@app/jobs";
 import { runTimerByName, type Timer, timers } from "./timers";
 
 export class DevTimersDisabledError extends Error {
@@ -20,6 +21,7 @@ export async function runDevTimer(
 
 export class DevTimers extends WorkerEntrypoint<Env> {
 	run(name: string): Promise<{ ran: boolean }> {
+		assertJobsEnv(this.env, "rpc");
 		return runDevTimer(name, this.env);
 	}
 }
