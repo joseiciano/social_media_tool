@@ -109,7 +109,7 @@ export async function startAuthorization(input: {
 	const begin = await adapter.beginAuthorization(
 		{
 			env,
-			fetch: input.fetch ?? fetch,
+			fetch: input.fetch ?? globalThis.fetch.bind(globalThis),
 			log: () => undefined,
 			now: () => new Date(),
 		},

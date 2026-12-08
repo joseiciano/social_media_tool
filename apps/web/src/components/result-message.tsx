@@ -3,6 +3,7 @@ import {
 	providerDisplayName,
 	type ResultCode,
 } from "@app/connections/result-codes";
+import { useEffect, useState } from "react";
 
 export type ResultState = {
 	result: ResultCode | undefined;
@@ -60,7 +61,17 @@ function describe(
 
 /** The one live region for connect results. It is always in the page so screen readers hear changes. */
 export function ResultMessage(props: { state: ResultState }) {
-	const message = describe(props.state);
+	const target = describe(props.state);
+	const kind = target?.kind;
+	const text = target?.text;
+	// The region renders empty first and fills after mount, so screen readers announce the text.
+	const [message, setMessage] = useState<{
+		kind: "ok" | "error";
+		text: string;
+	} | null>(null);
+	useEffect(() => {
+		setMessage(kind && text ? { kind, text } : null);
+	}, [kind, text]);
 	return (
 		<div aria-live="polite" data-testid="connect-result">
 			{message ? (

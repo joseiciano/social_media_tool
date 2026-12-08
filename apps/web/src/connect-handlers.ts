@@ -27,9 +27,9 @@ function redirect(location: string): Response {
 	});
 }
 
-function signInRedirect(url: URL): Response {
-	const target = `${url.pathname}${url.search}`;
-	return redirect(`/sign-in?redirect=${encodeURIComponent(target)}`);
+/** The vendor `code` and `state` never go into the sign-in address: only a path without a query. */
+function signInRedirect(path: string): Response {
+	return redirect(`/sign-in?redirect=${encodeURIComponent(path)}`);
 }
 
 /** `GET /connect/<provider>/start`: a session, then the vendor sign-in, or `/channels` with a result code. */
@@ -44,7 +44,8 @@ export async function handleConnectStart(input: {
 	try {
 		session = await input.requireSession();
 	} catch (error) {
-		if (error instanceof UnauthenticatedError) return signInRedirect(url);
+		if (error instanceof UnauthenticatedError)
+			return signInRedirect(`${url.pathname}${url.search}`);
 		throw error;
 	}
 	const result: StartResult = await startAuthorization({
@@ -70,7 +71,8 @@ export async function handleConnectCallback(input: {
 	try {
 		session = await input.requireSession();
 	} catch (error) {
-		if (error instanceof UnauthenticatedError) return signInRedirect(url);
+		if (error instanceof UnauthenticatedError)
+			return signInRedirect("/channels");
 		throw error;
 	}
 	const result: CallbackResult = await completeCallback({

@@ -28,6 +28,7 @@ export async function completeCallback(input: {
 	provider: string;
 	params: URLSearchParams;
 	requestId: string;
+	fetch?: typeof fetch;
 }): Promise<CallbackResult> {
 	const { env, session, requestId } = input;
 	const known = ProviderIdSchema.safeParse(input.provider);
@@ -102,7 +103,7 @@ export async function completeCallback(input: {
 
 	const ctx = {
 		env,
-		fetch,
+		fetch: input.fetch ?? globalThis.fetch.bind(globalThis),
 		log: () => undefined,
 		now: () => new Date(),
 	};
