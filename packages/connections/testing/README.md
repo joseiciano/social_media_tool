@@ -49,3 +49,7 @@ The Fake adapter has no network, so it scripts a failure through its fault switc
 ## Checking the kit itself
 
 `adapterKitCases(adapter, options)` returns the cases as `{ name, run }` without registering them. Run each `run()` and expect a rejection to prove the kit fails on a broken adapter. `src/providers/fake/kit.test.ts` does this with an adapter that lets a raw `TypeError` escape from `publish`.
+
+## Limits of the Fake platform
+
+The Fake's single-use check for refresh tokens and its fault switch are not atomic across isolates: two Workers that read KV at the same moment can both accept one refresh token, and a fault set in one call can be read by a call in another. A fault is global for its call type (`refresh`, `publish`, `revoke`, `metrics`), not per credential. A refresh token joins the in-process used set only after its KV write succeeds, so a KV error does not burn the token. These limits are accepted because the Fake is for development and tests only.

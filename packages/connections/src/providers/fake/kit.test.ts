@@ -7,16 +7,18 @@ import {
 	type VendorScenario,
 } from "../../../testing";
 import type { ProviderAdapter } from "../../contract/adapter";
-import { PermanentError } from "../../errors";
+import type { Cred } from "../../contract/types";
+import { PermanentError, UnknownOutcomeError } from "../../errors";
 import { fakeAdapter } from "./adapter";
-import type { FakeFaultResult } from "./faults";
+import { type FakeFaultResult, setFakeFaults } from "./faults";
 import {
+	devEnv,
 	fakeChannel,
 	fakeCred,
 	fakeCtx,
 	fakePublishInput,
-	setFault,
 } from "./test-support";
+import type { FakeSecret } from "./tokens";
 
 const FAULT_OF: Record<string, "refresh" | "publish" | "revoke" | "metrics"> = {
 	refresh: "refresh",
@@ -42,14 +44,42 @@ function resultOf(
 	}
 }
 
+function memoryKv(): KVNamespace {
+	const store = new Map<string, string>();
+	return {
+		get: async (key: string) => store.get(key) ?? null,
+		put: async (key: string, value: string) => {
+			store.set(key, value);
+		},
+		delete: async (key: string) => {
+			store.delete(key);
+		},
+		list: async ({ prefix = "" }: { prefix?: string } = {}) => ({
+			keys: [...store.keys()]
+				.filter((name) => name.startsWith(prefix))
+				.map((name) => ({ name })),
+			list_complete: true,
+		}),
+	} as unknown as KVNamespace;
+}
+
+const kitEnv: Env = { ...devEnv, HEARTBEAT_KV: memoryKv() };
+
+function rotateRefreshToken(secret: { refreshToken: string }) {
+	secret.refreshToken = `fake-rt-${crypto.randomUUID()}`;
+}
+
 /** The Fake vendor is in-process, so a failure is scripted through its fault switch. */
 const options: AdapterKitOptions<typeof fakeAdapter.secretSchema> = {
 	vendor: async (scenario) => {
+		rotateRefreshToken(options.cred.secret);
 		if (scenario.kind !== "ok") {
 			const call = FAULT_OF[scenario.operation];
-			if (call) await setFault(call, resultOf(scenario));
+			if (call) {
+				await setFakeFaults(kitEnv, { [call]: resultOf(scenario) });
+			}
 		}
-		return fakeCtx();
+		return fakeCtx({ env: kitEnv });
 	},
 	cred: fakeCred(),
 	channel: fakeChannel,
@@ -132,6 +162,82 @@ describe("adapter kit catches a broken adapter", () => {
 		} as unknown as ProviderAdapter<typeof fakeAdapter.secretSchema>;
 		expect(await failedNames(badRules)).toContain(
 			"videoRules is consistent for every platform",
+		);
+	});
+
+	type Broken = ProviderAdapter<typeof fakeAdapter.secretSchema>;
+
+	it("fails when publish returns an empty externalPostId", async () => {
+		const adapter = {
+			...fakeAdapter,
+			publish: async () => ({ externalPostId: "", url: null }),
+		} as unknown as Broken;
+		expect(await failedNames(adapter)).toContain(
+			"publish returns an externalPostId",
+		);
+	});
+
+	it("fails when refresh returns a secret the schema rejects", async () => {
+		const adapter = {
+			...fakeAdapter,
+			refresh: async () => ({
+				secret: {},
+				accessExpiresAt: null,
+				refreshExpiresAt: null,
+			}),
+		} as unknown as Broken;
+		expect(await failedNames(adapter)).toContain(
+			"refresh returns a secret that parses with secretSchema",
+		);
+	});
+
+	it("fails when revoke rejects on a good vendor answer", async () => {
+		const adapter = {
+			...fakeAdapter,
+			revoke: async () => {
+				throw new PermanentError({ message: "m", userMessage: "u" });
+			},
+		} as unknown as Broken;
+		expect(await failedNames(adapter)).toContain("revoke resolves");
+	});
+
+	it("fails when an error message contains a secret value", async () => {
+		const adapter = {
+			...fakeAdapter,
+			publish: async (
+				_ctx: unknown,
+				_input: unknown,
+				cred: Cred<FakeSecret>,
+			) => {
+				throw new UnknownOutcomeError({
+					message: `publish failed for ${cred.secret.accessToken}`,
+				});
+			},
+		} as unknown as Broken;
+		expect(await failedNames(adapter)).toContain(
+			"maps network on publish (create)",
+		);
+	});
+
+	it("fails when beginAuthorization returns no valid url", async () => {
+		const adapter = {
+			...fakeAdapter,
+			beginAuthorization: async () => ({ url: "not a url" }),
+		} as unknown as Broken;
+		expect(await failedNames(adapter)).toContain(
+			"beginAuthorization returns a url and pending",
+		);
+	});
+
+	it("fails when access_denied throws an untyped error", async () => {
+		const adapter = {
+			...fakeAdapter,
+			completeAuthorization: async () => {
+				throw new Error("denied");
+			},
+		} as unknown as Broken;
+		expect(await failedNames(adapter)).toContain(
+			"completeAuthorization throws a typed error on access_denied",
 		);
 	});
 

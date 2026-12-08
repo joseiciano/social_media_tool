@@ -8,6 +8,7 @@ import type {
 	PublishInput,
 } from "../src/contract/types";
 import {
+	isTypedError,
 	PermanentError,
 	ReconnectNeededError,
 	RetryableError,
@@ -127,6 +128,28 @@ const ExpectedError = {
 	client_error: () => [PermanentError],
 } as const;
 
+function secretStrings(value: unknown): string[] {
+	if (typeof value === "string") return value.length > 0 ? [value] : [];
+	if (Array.isArray(value)) return value.flatMap(secretStrings);
+	if (typeof value === "object" && value !== null) {
+		return Object.values(value).flatMap(secretStrings);
+	}
+	return [];
+}
+
+function expectNoSecret(error: unknown, secret: unknown): void {
+	if (!(error instanceof Error)) return;
+	const texts = [error.message];
+	if (error instanceof PermanentError) texts.push(error.userMessage);
+	const leaked = secretStrings(secret).some((value) =>
+		texts.some((text) => text.includes(value)),
+	);
+	expect(
+		leaked,
+		`${error.name} message contains a credential secret value`,
+	).toBe(false);
+}
+
 function expectMapped(
 	error: unknown,
 	failure: VendorFailure,
@@ -189,11 +212,77 @@ export function adapterKitCases<S extends z.ZodType>(
 						creates: operation.creates,
 					});
 					const error = await failureOf(() => operation.run(ctx));
+					expectNoSecret(error, cred.secret);
 					expectMapped(error, failure, operation.creates);
 				},
 			});
 		}
 	}
+
+	cases.push({
+		name: "publish returns an externalPostId",
+		run: async () => {
+			const ctx = await options.vendor({ kind: "ok" });
+			const result = await adapter.publish(ctx, options.publishInput, cred);
+			expect(typeof result.externalPostId).toBe("string");
+			expect(result.externalPostId.length).toBeGreaterThan(0);
+		},
+	});
+
+	const { refresh, revoke } = adapter;
+	if (adapter.capabilities.refresh && refresh) {
+		cases.push({
+			name: "refresh returns a secret that parses with secretSchema",
+			run: async () => {
+				const ctx = await options.vendor({ kind: "ok" });
+				const refreshed = await refresh.call(adapter, ctx, cred);
+				expect(adapter.secretSchema.safeParse(refreshed.secret).success).toBe(
+					true,
+				);
+			},
+		});
+	}
+	if (adapter.capabilities.revoke && revoke) {
+		cases.push({
+			name: "revoke resolves",
+			run: async () => {
+				const ctx = await options.vendor({ kind: "ok" });
+				await expect(revoke.call(adapter, ctx, cred)).resolves.not.toThrow();
+			},
+		});
+	}
+
+	cases.push({
+		name: "beginAuthorization returns a url and pending",
+		run: async () => {
+			const ctx = await options.vendor({ kind: "ok" });
+			const result = await adapter.beginAuthorization(ctx, {
+				redirectUri: `https://app.example/connect/${adapter.id}/callback`,
+				state: "state-1",
+			});
+			expect(() => new URL(result.url)).not.toThrow();
+			expect(result).toHaveProperty("pending");
+		},
+	});
+
+	cases.push({
+		name: "completeAuthorization throws a typed error on access_denied",
+		run: async () => {
+			const ctx = await options.vendor({ kind: "ok" });
+			const error = await failureOf(() =>
+				adapter.completeAuthorization(ctx, {
+					redirectUri: `https://app.example/connect/${adapter.id}/callback`,
+					params: new URLSearchParams({ error: "access_denied" }),
+					pending: null,
+				}),
+			);
+			expect(
+				isTypedError(error),
+				"access_denied must throw a typed error",
+			).toBe(true);
+			expectNoSecret(error, cred.secret);
+		},
+	});
 
 	cases.push({
 		name: "round trips secretSchema through JSON",

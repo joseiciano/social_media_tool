@@ -9,6 +9,8 @@ import {
 
 const UNIQUE_VIOLATION = "23505";
 const CHECK_VIOLATION = "23514";
+const INVALID_TEXT_REPRESENTATION = "22P02";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type ChannelRow = {
 	id: string;
@@ -123,6 +125,11 @@ export async function createChannel(
 		const code = errorCode(error);
 		if (code === UNIQUE_VIOLATION) throw new DuplicateChannelError();
 		if (code === CHECK_VIOLATION) throw new InvalidChannelCredentialError();
+		if (code === INVALID_TEXT_REPRESENTATION) {
+			throw UUID.test(input.profileId)
+				? new InvalidChannelCredentialError()
+				: new ChannelProfileNotFoundError();
+		}
 		throw error;
 	}
 	console.log(
