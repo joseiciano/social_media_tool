@@ -369,12 +369,49 @@ channels)
   python3 -c 'import json,sys;print(" ".join(c["call"] for c in json.load(open(sys.argv[1]))["calls"]))' "$EV/channels-calls.json" > "$EV/channels-calls.txt"
   echo "PASS channels-fake-calls: calls for the credential: $(cat "$EV/channels-calls.txt") (revoke present)"
 
+  # Buffer: the dev-only Fake Buffer adapter, with two organizations, then one Buffer channel
+  bh="buf$RANDOM"
+  cfn="$(curl -fs "$BASE/src/server/channels.ts" | grep '^export const chooseAccounts' | grep -o 'createClientRpc("[^"]*")' | head -1 | sed 's/createClientRpc("//; s/")//' || true)"
+  [ -n "$cfn" ] || fail channels-buffer "no chooseAccounts server function id in $BASE/src/server/channels.ts"
+  choose() {
+    curl -s -o "$EV/channels-buffer-choose-$1.json" -w '%{http_code}' -XPOST "$BASE/_serverFn/$cfn" -H 'x-tsr-serverFn: true' -H 'content-type: application/json' -H "origin: $BASE" -H "cookie: $cookie" \
+      -d "{\"t\":{\"t\":10,\"i\":0,\"p\":{\"k\":[\"data\",\"context\"],\"v\":[{\"t\":10,\"i\":1,\"p\":{\"k\":[\"choiceId\",\"vendorChannelIds\"],\"v\":[{\"t\":1,\"s\":\"$2\"},{\"t\":9,\"i\":3,\"a\":[{\"t\":1,\"s\":\"$3\"}],\"o\":0}]},\"o\":0},{\"t\":10,\"i\":2,\"p\":{\"k\":[],\"v\":[]},\"o\":0}]},\"o\":0},\"f\":127,\"m\":[]}"
+  }
+  bstart="$BASE/connect/buffer/start?intent=connect_buffer&profile=$pid&platform=fake"
+  loc="$(curl -s -o /dev/null -w '%{redirect_url}' -H "cookie: $cookie" "$bstart")"
+  case "$loc" in "$BASE/__dev/fake-oauth/authorize?"*) ;; *) fail channels-buffer "buffer start gave: ${loc%%\?*} (GET /connect/buffer/start?intent=connect_buffer)" ;; esac
+  ru="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["redirect_uri"][0])' "$loc")"
+  st="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["state"][0])' "$loc")"
+  cb="$(curl -s -o /dev/null -w '%{redirect_url}' -XPOST "$loc" --data-urlencode "redirect_uri=$ru" --data-urlencode "state=$st" --data-urlencode "handle=$bh" --data-urlencode accounts=2 --data-urlencode decision=allow)"
+  case "$cb" in "$BASE/connect/buffer/callback?"*) ;; *) fail channels-buffer "buffer authorize gave: ${cb%%\?*}" ;; esac
+  back="$(curl -s -o /dev/null -w '%{redirect_url}' -H "cookie: $cookie" "$cb")"
+  case "$back" in "$BASE/channels?choice="*) ;; *) fail channels-buffer "buffer callback gave: ${back%%\?*}, expected /channels?choice=<id> for the organization step" ;; esac
+  orgchoice="${back##*choice=}"
+  [ "$(psqlq "SELECT count(*) FROM channel WHERE workspace_id = '$wid'")" = 0 ] || fail channels-buffer "a channel exists before the organization and channel were picked"
+  bcred="$(psqlq "SELECT id FROM provider_credential WHERE workspace_id = '$wid' AND provider = 'buffer'")"
+  [ -n "$bcred" ] || fail channels-buffer "no Buffer credential row after the callback"
+  bad="$(psqlq "SELECT (octet_length(secret) < 29 OR position(convert_to('fake-at-', 'UTF8') IN secret) > 0 OR position(convert_to('organizationId', 'UTF8') IN secret) > 0 OR get_byte(secret, 0) = 123) FROM provider_credential WHERE id = '$bcred'")"
+  [ "$bad" = f ] || fail channels-buffer "the Buffer credential secret holds plaintext"
+  [ "$(choose foreign "00000000-0000-4000-8000-000000000000" "$bh-org-2")" = 404 ] || fail channels-buffer "chooseAccounts with an unknown choice id did not answer 404"
+  [ "$(choose channel "$orgchoice" "fake-buffer-channel-$bh")" = 400 ] || fail channels-buffer "chooseAccounts accepted a channel before an organization was chosen (expected 400)"
+  [ "$(choose org "$orgchoice" "$bh-org-2")" = 200 ] || fail channels-buffer "chooseAccounts for the organization did not answer 200"
+  chid="$(psqlq "SELECT id FROM account_choice WHERE workspace_id = '$wid' ORDER BY created_at DESC LIMIT 1")"
+  [ "$(psqlq "SELECT candidates->0->>'externalAccountId' FROM account_choice WHERE id = '$chid'")" = "$bh-o2-1" ] || fail channels-buffer "the new choice does not list the channels of organization 2 (expected $bh-o2-1 first)"
+  [ "$(choose channels "$chid" "fake-buffer-channel-$bh-o2-1")" = 200 ] || fail channels-buffer "chooseAccounts for the Buffer channel did not answer 200"
+  [ "$(psqlq "SELECT publish_via || ',' || external_account_id || ',' || vendor_channel_id FROM channel WHERE workspace_id = '$wid'")" = "buffer,$bh-o2-1,fake-buffer-channel-$bh-o2-1" ] || fail channels-buffer "channel row is not publish_via buffer with the serviceId and Buffer channel id"
+  [ "$(psqlq "SELECT plan_limits->>'channels' FROM provider_credential WHERE id = '$bcred' AND plan_limits_at IS NOT NULL")" = 3 ] || fail channels-buffer "plan_limits (3) and plan_limits_at are not cached on the credential row"
+  curl -fs -o "$EV/channels-buffer-page.html" -H "cookie: $cookie" "$BASE/channels" || fail channels-buffer "GET /channels failed"
+  sed 's/<!-- -->//g' "$EV/channels-buffer-page.html" | grep -q 'Buffer:.*1 of 3.*channels used' || fail channels-buffer "the Channels page header does not say Buffer: 1 of 3 channels used"
+  loc="$(curl -s -o /dev/null -w '%{redirect_url}' -H "cookie: $cookie" "$bstart")"
+  case "$loc" in "$BASE/channels?choice="*) ;; *) fail channels-buffer "with an active Buffer credential the start still gave: ${loc%%\?*}, expected /channels?choice=<id> (no sign-in)" ;; esac
+  echo "PASS channels-buffer: Fake Buffer sign-in with 2 organizations gave the organization step, a channel before the organization was refused (400), organization 2 saved, the Buffer channel has publish_via buffer with the serviceId, plan limit cached (3), header says Buffer: 1 of 3, a second Through Buffer skipped the sign-in"
+
   tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/channels-log.txt"
   ! grep -Eq 'fake-[ar]t-|"accessToken"|"refreshToken"|code_verifier' "$EV/channels-log.txt" || fail channels-logs "a token, verifier or secret field appears in the dev server log"
-  for ev in channel_created credential_reconnect_needed channel_changed channel_disconnected; do
+  for ev in channel_created credential_reconnect_needed channel_changed channel_disconnected organization_selected; do
     grep -q "\"msg\":\"$ev\"" "$EV/channels-log.txt" || fail channels-logs "no $ev line in the dev server log"
   done
-  echo "PASS channels-logs: channel_created, credential_reconnect_needed, channel_changed and channel_disconnected logged; no token in the log"
+  echo "PASS channels-logs: channel_created, credential_reconnect_needed, channel_changed, channel_disconnected and organization_selected logged; no token in the log"
   echo "PASS channels" ;;
 cleanup)
   if [ -f "$STATE/pid" ]; then
