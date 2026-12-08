@@ -16,8 +16,8 @@
 - `channels-connect`: HTTP drive: `GET /connect/fake/start?intent=connect&profile=<id>` answers 302 to `/__dev/fake-oauth/authorize`; `POST` of that form (handle, accounts, decision=allow) answers 303 to `/connect/fake/callback`; the callback answers 302 to `/channels?result=connected`; one `channel` row exists.
 - `channels-secret-encrypted`: `provider_credential.secret` has no `fake-at-`, `fake-rt-` or `accessToken` text, does not start with `{`, and `secret_key_id` is set.
 - `channels-use-token`: `POST /__dev/fake-platform/use` with `{"channelId": "<id>"}` answers `{"outcome":"ok"}`.
-- `channels-reconnect` (HTTP): `POST /__dev/fake-platform/faults` with `{"refresh":"reconnect","expireAccess":"<credential id>"}`, then the use route answers `ReconnectNeededError`, status is `reconnect_needed` and `/channels` shows "Reconnect needed"; `GET /connect/fake/start?intent=reconnect&channel=<id>` and the same sign-in end at `result=reconnected` with status `active`.
-- `channels-disconnect` (HTTP): the `disconnectChannel` server function (id read from `/src/server/channels.ts`, body `{channelId}`) answers 200 and the channel row is gone.
+- `channels-reconnect-http`: `POST /__dev/fake-platform/faults` with `{"refresh":"reconnect","expireAccess":"<credential id>"}`, then the use route answers `ReconnectNeededError`, status is `reconnect_needed` and `/channels` shows "Reconnect needed"; `GET /connect/fake/start?intent=reconnect&channel=<id>` and the same sign-in end at `result=reconnected` with status `active`.
+- `channels-disconnect-http`: the `disconnectChannel` server function (id read from `/src/server/channels.ts`, body `{channelId}`) answers 200 and the channel row is gone.
 - `channels-fake-calls`: `GET /__dev/fake-platform/calls?credentialId=<id>` lists a `revoke` within 40 seconds.
 - `channels-logs` (CON-019): the dev server log has `channel_created`, `credential_reconnect_needed` and `channel_disconnected`, and no token, `accessToken`, `refreshToken` or `code_verifier`.
 

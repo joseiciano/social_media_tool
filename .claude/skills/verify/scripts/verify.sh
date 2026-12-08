@@ -270,8 +270,12 @@ channels)
   pw="correct horse battery"
   email="verify-$(date +%s)-$RANDOM@example.test"
   handle="ada$RANDOM"
-  psqlq() { (cd "$ROOT" && docker compose exec -T postgres psql -U postgres app -At -F, -c "$1"); }
-  fail() { echo "FAIL channels step $1: $2" >&2; exit 1; }
+  psqlq() { (cd "$ROOT" && docker compose exec -T postgres psql -U postgres app -At -F, -c "$1") || fail setup "psql failed (is COMPOSE_PROJECT_NAME set and Postgres running?)"; }
+  fail() {
+    echo "FAIL channels step $1: $2" >&2
+    curl -s -o /dev/null -XPOST "$BASE/__dev/fake-platform/faults" -H 'content-type: application/json' -d '{"refresh":"ok"}' || true
+    exit 1
+  }
   # signs in at the Fake vendor and returns the result code the callback redirects to; never prints the code or state
   connect() {
     local q="$1" loc ru st cb back
@@ -287,7 +291,7 @@ channels)
   }
   curl -s -D "$EV/channels-up-headers.txt" -o /dev/null -XPOST "$BASE/api/auth/sign-up/email" -H 'content-type: application/json' -H "origin: $BASE" \
     -d "{\"email\":\"$email\",\"password\":\"$pw\",\"name\":\"$email\"}"
-  cookie="$(grep -i '^set-cookie: .*session_token' "$EV/channels-up-headers.txt" | head -1 | sed 's/^[^:]*: //; s/;.*//' | tr -d '\r')"
+  cookie="$(grep -i '^set-cookie: .*session_token' "$EV/channels-up-headers.txt" | head -1 | sed 's/^[^:]*: //; s/;.*//' | tr -d '\r' || true)"
   [ -n "$cookie" ] || fail setup "sign-up gave no session cookie (POST $BASE/api/auth/sign-up/email)"
   wid="$(psqlq "SELECT w.id FROM workspace w JOIN \"user\" u ON u.id = w.owner_user_id WHERE u.email = '$email'")"
   pid="$(psqlq "SELECT id FROM profile WHERE workspace_id = '$wid'")"
@@ -321,13 +325,13 @@ channels)
   [ "$(use broken)" = 200 ] || fail channels-reconnect "use route did not answer 200 after the fault"
   grep -qx '{"outcome":"ReconnectNeededError"}' "$EV/channels-use-broken.json" || fail channels-reconnect "outcome after the fault was not ReconnectNeededError"
   [ "$(psqlq "SELECT status FROM provider_credential WHERE id = '$credid'")" = reconnect_needed ] || fail channels-reconnect "credential status is not reconnect_needed"
-  curl -fs -H "cookie: $cookie" "$BASE/channels" | grep -q 'Reconnect needed' || fail channels-reconnect "the Channels page does not show Reconnect needed"
+  curl -fs -o "$EV/channels-page.html" -H "cookie: $cookie" "$BASE/channels" && grep -q 'Reconnect needed' "$EV/channels-page.html" || fail channels-reconnect "the Channels page does not show Reconnect needed"
   r="$(connect "intent=reconnect&channel=$cid")" || fail channels-reconnect "$r (GET /connect/fake/start?intent=reconnect&channel=<id>)"
   [ "$r" = reconnected ] || fail channels-reconnect "result code was $r, expected reconnected"
   [ "$(psqlq "SELECT status FROM provider_credential WHERE id = '$credid'")" = active ] || fail channels-reconnect "credential is not active after the reconnect"
   echo "PASS channels-reconnect: refresh=reconnect fault and expired access gave ReconnectNeededError and status reconnect_needed; the page said so; reconnect as the same handle gave reconnected and status active"
 
-  fnid="$(curl -fs "$BASE/src/server/channels.ts" | grep '^export const disconnectChannel' | grep -o 'createClientRpc("[^"]*")' | head -1 | sed 's/createClientRpc("//; s/")//')"
+  fnid="$(curl -fs "$BASE/src/server/channels.ts" | grep '^export const disconnectChannel' | grep -o 'createClientRpc("[^"]*")' | head -1 | sed 's/createClientRpc("//; s/")//' || true)"
   [ -n "$fnid" ] || fail channels-disconnect "no disconnectChannel server function id in $BASE/src/server/channels.ts"
   if [ "${VERIFY_CHANNELS_BREAK:-}" = norevoke ]; then
     psqlq "DELETE FROM channel WHERE id = '$cid'" > /dev/null
