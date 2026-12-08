@@ -73,3 +73,7 @@ await rescheduleJob({
 	undoRow: () => setReminderVersion(reminder.id, 1, runAt),
 });
 ```
+
+## Sleep between steps
+
+`ctx.sleep(name, duration)` calls the Workflow's `step.sleep`. The instance waits without holding a Worker. A number is milliseconds; a string reads like `"30 seconds"`. Call it between steps, never inside a step callback, and keep the name the same on every replay.

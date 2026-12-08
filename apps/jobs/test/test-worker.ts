@@ -1,3 +1,10 @@
+import {
+	PermanentError,
+	ReconnectNeededError,
+	RetryableError,
+	UnknownOutcomeError,
+	vendorStep,
+} from "@app/connections";
 import { getDb, withStepDb } from "@app/db";
 import { defineJob } from "@app/jobs";
 import { z } from "zod";
@@ -9,17 +16,26 @@ export type TestJobCall = { jobId: string; mode: "ok" | "fail" };
 
 export const testJobCalls: TestJobCall[] = [];
 
+/** Order of the nap and the work step of one test-job instance. */
+export const testJobOrder: { jobId: string; event: "nap" | "work" }[] = [];
+
 export const testJob = defineJob({
 	type: "test-job",
 	schema: z.object({
 		workspaceId: z.uuid(),
 		mode: z.enum(["ok", "fail"]).default("ok"),
 		current: z.boolean().default(true),
+		napMs: z.number().int().optional(),
 	}),
 	workspaceIdOf: (payload) => payload.workspaceId,
 	isCurrent: async (payload) => payload.current,
 	run: async (payload, ctx) => {
+		if (payload.napMs !== undefined) {
+			await ctx.sleep("nap", payload.napMs);
+			testJobOrder.push({ jobId: ctx.jobId, event: "nap" });
+		}
 		await ctx.step("work", async () => {
+			testJobOrder.push({ jobId: ctx.jobId, event: "work" });
 			testJobCalls.push({ jobId: ctx.jobId, mode: payload.mode });
 			if (payload.mode === "fail") throw new Error("work failed on purpose");
 			return { done: true };
@@ -119,3 +135,73 @@ export const looseJob = defineJob({
 });
 
 export const LooseJobWorkflow = looseJob.Workflow;
+
+export type VendorJobEvent =
+	| { jobId: string; event: "attempt" }
+	| { jobId: string; event: "step"; name: string }
+	| { jobId: string; event: "sleep"; name: string; duration: unknown }
+	| { jobId: string; event: "result"; value: unknown };
+
+export const vendorJobEvents: VendorJobEvent[] = [];
+
+const vendorJobAttempts = new Map<string, number>();
+
+const VendorAttempt = z.object({
+	kind: z.enum(["ok", "retry", "unknown", "permanent", "reconnect"]),
+	seconds: z.number().optional(),
+});
+
+/** Runs `vendorStep` with a scripted vendor: attempt n does `script[n]`, the last entry repeats. */
+export const vendorJob = defineJob({
+	type: "vendor-job",
+	schema: z.object({
+		workspaceId: z.uuid(),
+		script: z.array(VendorAttempt).min(1),
+	}),
+	workspaceIdOf: (payload) => payload.workspaceId,
+	isCurrent: async () => true,
+	run: async (payload, ctx) => {
+		const jobId = ctx.jobId;
+		const recording = {
+			log: ctx.log,
+			step: <T extends Rpc.Serializable<T>>(
+				name: string,
+				callback: () => Promise<T>,
+			) => {
+				vendorJobEvents.push({ jobId, event: "step", name });
+				return ctx.step(name, callback);
+			},
+			sleep: async (name: string, duration: WorkflowSleepDuration) => {
+				vendorJobEvents.push({ jobId, event: "sleep", name, duration });
+				await ctx.sleep(name, duration);
+			},
+		};
+		const value = await vendorStep(recording, "fetch", async () => {
+			const n = vendorJobAttempts.get(jobId) ?? 0;
+			vendorJobAttempts.set(jobId, n + 1);
+			vendorJobEvents.push({ jobId, event: "attempt" });
+			const step = payload.script[Math.min(n, payload.script.length - 1)];
+			switch (step?.kind) {
+				case "retry":
+					throw new RetryableError({
+						message: "vendor busy",
+						retryAfterSeconds: step.seconds,
+					});
+				case "unknown":
+					throw new UnknownOutcomeError({ message: "maybe published" });
+				case "permanent":
+					throw new PermanentError({
+						message: "rejected",
+						userMessage: "The platform rejected it.",
+					});
+				case "reconnect":
+					throw new ReconnectNeededError({ message: "token rejected" });
+				default:
+					return { done: true };
+			}
+		});
+		vendorJobEvents.push({ jobId, event: "result", value });
+	},
+});
+
+export const VendorJobWorkflow = vendorJob.Workflow;

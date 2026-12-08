@@ -20,6 +20,11 @@ export type JobContext = {
 		callback: () => Promise<T>,
 		overrides?: JobStepOptions,
 	) => Promise<T>;
+	/**
+	 * `step.sleep`: waits without holding a Worker. Call it between steps, never inside a step callback.
+	 * The name must be the same on every replay. A number is milliseconds; a string is like "30 seconds".
+	 */
+	sleep: (name: string, duration: WorkflowSleepDuration) => Promise<void>;
 	log: (msg: string, fields?: Record<string, unknown>) => void;
 };
 
@@ -86,6 +91,7 @@ export function defineJob<S extends z.ZodType>(
 				jobId,
 				step: (name, callback, overrides) =>
 					jobStep(step, name, callback, overrides),
+				sleep: (name, duration) => step.sleep(name, duration),
 				log: (msg, fields) =>
 					logJob("info", msg, jobId, { type: definition.type, ...fields }),
 			};

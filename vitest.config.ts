@@ -22,6 +22,10 @@ export default defineConfig({
 						name: "loose-job",
 						className: "LooseJobWorkflow",
 					},
+					VENDOR_JOB_WORKFLOW: {
+						name: "vendor-job",
+						className: "VendorJobWorkflow",
+					},
 					TRANSFORM_JOB_WORKFLOW: {
 						name: "transform-job",
 						className: "TransformJobWorkflow",
