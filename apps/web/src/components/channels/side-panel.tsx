@@ -1,0 +1,93 @@
+import {
+	type KeyboardEvent,
+	type ReactNode,
+	useEffect,
+	useId,
+	useRef,
+} from "react";
+import { Icon } from "../icon";
+
+const FOCUSABLE =
+	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Keeps Tab and Shift+Tab inside the panel. */
+function trapTab(event: KeyboardEvent<HTMLDialogElement>) {
+	if (event.key !== "Tab") return;
+	const items = Array.from(
+		event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE),
+	).filter((item) => !item.hidden && item.getClientRects().length > 0);
+	const first = items[0];
+	const last = items[items.length - 1];
+	if (!first || !last) return;
+	const active = document.activeElement;
+	if (event.shiftKey && (active === first || active === event.currentTarget)) {
+		event.preventDefault();
+		last.focus();
+	} else if (!event.shiftKey && active === last) {
+		event.preventDefault();
+		first.focus();
+	}
+}
+
+/**
+ * A modal panel: a right-hand side panel from 768px, a dialog on a phone. It traps focus, closes on
+ * Escape or the Close button and gives focus back to the element that opened it.
+ * Tickets 07, 09 and 11 reuse it.
+ */
+export function SidePanel(props: {
+	open: boolean;
+	title: string;
+	onClose: () => void;
+	children: ReactNode;
+}) {
+	const { open, onClose } = props;
+	const dialogRef = useRef<HTMLDialogElement | null>(null);
+	const openerRef = useRef<HTMLElement | null>(null);
+	const titleId = useId();
+
+	useEffect(() => {
+		const dialog = dialogRef.current;
+		if (!dialog) return;
+		if (open && !dialog.open) {
+			openerRef.current =
+				document.activeElement instanceof HTMLElement
+					? document.activeElement
+					: null;
+			dialog.showModal();
+		}
+		if (!open && dialog.open) {
+			dialog.close();
+			const opener = openerRef.current;
+			openerRef.current = null;
+			if (opener?.isConnected) opener.focus();
+		}
+	}, [open]);
+
+	return (
+		<dialog
+			ref={dialogRef}
+			aria-labelledby={titleId}
+			onCancel={(event) => {
+				event.preventDefault();
+				onClose();
+			}}
+			onKeyDown={trapTab}
+			className="fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 md:inset-y-0 md:right-0 md:left-auto md:mr-0 md:h-dvh md:max-h-none md:w-[28rem] md:max-w-none md:rounded-none md:border-y-0 md:border-r-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+		>
+			<div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-700">
+				<h2 id={titleId} className="text-base font-semibold">
+					{props.title}
+				</h2>
+				<button
+					type="button"
+					onClick={onClose}
+					className="rounded-md p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800"
+				>
+					<Icon name="close" />
+					<span className="sr-only">Close</span>
+				</button>
+			</div>
+			{open ? <div className="px-5 py-4">{props.children}</div> : null}
+		</dialog>
+	);
+}

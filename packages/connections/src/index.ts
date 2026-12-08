@@ -83,10 +83,12 @@ export {
 	UnknownProviderError,
 } from "./registry";
 export {
+	type ChannelHealth,
 	type ConnectedAccount,
 	createChannel,
 	findConnectedAccounts,
 	getChannel,
+	listChannelHealth,
 	listChannels,
 	type NewChannel,
 } from "./stores/channel-store";

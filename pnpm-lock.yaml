@@ -72,6 +72,9 @@ importers:
       '@app/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@app/channel-stats':
+        specifier: workspace:*
+        version: link:../../packages/channel-stats
       '@app/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -112,6 +115,9 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@app/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@axe-core/playwright':
         specifier: 4.14.1
         version: 4.14.1(playwright-core@1.65.2)
@@ -176,6 +182,8 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/channel-stats: {}
 
   packages/config:
     dependencies:

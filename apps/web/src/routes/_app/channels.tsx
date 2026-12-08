@@ -1,10 +1,19 @@
 import { ProviderIdSchema, ResultCode } from "@app/connections/result-codes";
 import { createFileRoute } from "@tanstack/react-router";
+import { useRef, useState } from "react";
 import { z } from "zod";
-import { ChannelCard } from "../../components/channel-card";
-import { ConnectButton } from "../../components/connect-button";
+import { ChannelsHeader } from "../../components/channels/channels-header";
+import { ConnectPanel } from "../../components/channels/connect-panel";
+import { NewProfileForm } from "../../components/channels/new-profile-form";
+import { ProfileGroup } from "../../components/channels/profile-group";
+import { SidePanel } from "../../components/channels/side-panel";
 import { EmptyState } from "../../components/empty-state";
-import { ResultMessage } from "../../components/result-message";
+import { Icon } from "../../components/icon";
+import {
+	describeResult,
+	LiveMessage,
+	type PageMessage,
+} from "../../components/result-message";
 import { listChannelsPage } from "../../server/channels";
 
 const ChannelsSearch = z.object({
@@ -21,35 +30,70 @@ export const Route = createFileRoute("/_app/channels")({
 });
 
 function ChannelsPage() {
-	const { channels, providers } = Route.useLoaderData();
+	const { channels, providers, buffer } = Route.useLoaderData();
 	const { profiles } = Route.useRouteContext();
 	const search = Route.useSearch();
 	const selected = profiles.find((profile) => profile.id === search.profile);
-	const target = selected ?? profiles[0];
 	const profileName = profiles.find(
 		(profile) => profile.id === search.in,
 	)?.name;
-	const groups = profiles
-		.map((profile) => ({
-			profile,
-			channels: channels.filter((channel) => channel.profileId === profile.id),
-		}))
-		.filter((group) => group.channels.length > 0);
+	const [panel, setPanel] = useState<{ profileId: string | undefined } | null>(
+		null,
+	);
+	const [newProfileOpen, setNewProfileOpen] = useState(false);
+	const [local, setLocal] = useState<PageMessage | null>(null);
+	const newProfileButton = useRef<HTMLButtonElement | null>(null);
+	const message =
+		local ??
+		describeResult({
+			result: search.result,
+			provider: search.provider,
+			profileName,
+		});
+	const groups = (selected ? [selected] : profiles).map((profile) => ({
+		profile,
+		channels: channels.filter((channel) => channel.profileId === profile.id),
+	}));
+	// With only the first profile and nothing connected, the page shows the empty state; a second profile shows groups.
+	const noChannels = !selected && channels.length === 0 && profiles.length <= 1;
+	const defaultProfileId = selected?.id ?? profiles[0]?.id;
+	const attention = channels.filter((channel) => channel.status !== "active");
 
 	return (
 		<>
-			<div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-				<h1 className="text-2xl font-semibold">Channels</h1>
-				<ConnectButton providers={providers} profileId={target?.id} />
-			</div>
-			<ResultMessage
-				state={{
-					result: search.result,
-					provider: search.provider,
-					profileName,
-				}}
+			<ChannelsHeader
+				buffer={buffer}
+				newProfileOpen={newProfileOpen}
+				newProfileRef={newProfileButton}
+				onNewProfile={() => setNewProfileOpen((value) => !value)}
+				onConnect={() => setPanel({ profileId: defaultProfileId })}
 			/>
-			{groups.length === 0 ? (
+			{newProfileOpen ? (
+				<NewProfileForm
+					onClose={() => {
+						setNewProfileOpen(false);
+						newProfileButton.current?.focus();
+					}}
+					onMessage={setLocal}
+				/>
+			) : null}
+			<LiveMessage message={message} />
+			{attention.length > 0 ? (
+				<div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500 dark:bg-amber-950 dark:text-amber-100">
+					<Icon name="warn" className="h-4 w-4 shrink-0" />
+					<strong>
+						{attention.length === 1
+							? "1 account needs attention."
+							: `${attention.length} accounts need attention.`}
+					</strong>
+					{attention.map((channel) => (
+						<span key={channel.id}>
+							{channel.handle}: {channel.statusReason ?? "sign-in expired"}.
+						</span>
+					))}
+				</div>
+			) : null}
+			{noChannels ? (
 				<EmptyState
 					icon="channels"
 					title="No channels yet"
@@ -57,25 +101,26 @@ function ChannelsPage() {
 				/>
 			) : (
 				groups.map((group) => (
-					<section
+					<ProfileGroup
 						key={group.profile.id}
-						aria-labelledby={`profile-${group.profile.id}`}
-						className="mb-8"
-					>
-						<h2
-							id={`profile-${group.profile.id}`}
-							className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-300"
-						>
-							{group.profile.name}
-						</h2>
-						<ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-							{group.channels.map((channel) => (
-								<ChannelCard key={channel.id} channel={channel} />
-							))}
-						</ul>
-					</section>
+						profile={group.profile}
+						channels={group.channels}
+						onConnect={() => setPanel({ profileId: group.profile.id })}
+					/>
 				))
 			)}
+			<SidePanel
+				open={panel !== null}
+				title="Connect an account"
+				onClose={() => setPanel(null)}
+			>
+				<ConnectPanel
+					profiles={profiles}
+					providers={providers}
+					buffer={buffer}
+					defaultProfileId={panel?.profileId}
+				/>
+			</SidePanel>
 		</>
 	);
 }
