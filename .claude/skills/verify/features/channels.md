@@ -13,13 +13,15 @@
 - `channels-side-panel`: selecting a card opens the side panel (a dialog at 390px) with Status, Queued posts and Last sync boxes and `?selected=<channel id>` in the address; reload keeps it; Escape or Close shuts it and focus returns to the card.
 - `channels-disconnect`: "Disconnect this account" shows "Disconnect Fake @<handle>?" with "Posts already published stay on Fake." (no post count until the scheduler registers); Cancel returns to the link; "Disconnect" removes the card, says "Disconnected Fake @<handle>.", drops the sidebar count, and `GET /__dev/fake-platform/calls?credentialId=<id>` lists one `revoke` shortly after.
 
+- `channels-move`: in the side panel, "Move to another profile" opens a radio list of profiles; choosing one shows "Profile: <from> → <to>" in the review box "Review changes before you save" and an indigo border on the card; "Save" moves the card into the other group, says "Moved Fake @<handle> to <profile>." and changes the sidebar counts; "Discard" or Escape leaves the card where it was.
 - `channels-connect`: HTTP drive: `GET /connect/fake/start?intent=connect&profile=<id>` answers 302 to `/__dev/fake-oauth/authorize`; `POST` of that form (handle, accounts, decision=allow) answers 303 to `/connect/fake/callback`; the callback answers 302 to `/channels?result=connected`; one `channel` row exists.
 - `channels-secret-encrypted`: `provider_credential.secret` has no `fake-at-`, `fake-rt-` or `accessToken` text, does not start with `{`, and `secret_key_id` is set.
 - `channels-use-token`: `POST /__dev/fake-platform/use` with `{"channelId": "<id>"}` answers `{"outcome":"ok"}`.
 - `channels-reconnect-http`: `POST /__dev/fake-platform/faults` with `{"refresh":"reconnect","expireAccess":"<credential id>"}`, then the use route answers `ReconnectNeededError`, status is `reconnect_needed` and `/channels` shows "Reconnect needed"; `GET /connect/fake/start?intent=reconnect&channel=<id>` and the same sign-in end at `result=reconnected` with status `active`.
+- `channels-move-http`: the `updateChannel` server function (id read from `/src/server/channels.ts`, body `{channelId, profileId}`) answers 404 for an unknown profile id and leaves `channel.profile_id` as it was; for a profile of the workspace it answers 200 and `profile_id` changes.
 - `channels-disconnect-http`: the `disconnectChannel` server function (id read from `/src/server/channels.ts`, body `{channelId}`) answers 200 and the channel row is gone.
 - `channels-fake-calls`: `GET /__dev/fake-platform/calls?credentialId=<id>` lists a `revoke` within 40 seconds.
-- `channels-logs` (CON-019): the dev server log has `channel_created`, `credential_reconnect_needed` and `channel_disconnected`, and no token, `accessToken`, `refreshToken` or `code_verifier`.
+- `channels-logs` (CON-019): the dev server log has `channel_created`, `credential_reconnect_needed`, `channel_changed` and `channel_disconnected`, and no token, `accessToken`, `refreshToken` or `code_verifier`.
 
 ## How to get to it (user POV)
 
@@ -32,7 +34,7 @@ Preconditions: launched and doctor ok; `COMPOSE_PROJECT_NAME` set to the compose
 - Scripted drive: `verify.sh channels` signs up a throwaway user, runs the HTTP steps above, prints one `PASS <sub-feature>` line each and `PASS channels`, or `FAIL channels step <sub-feature>: <what>` with exit 1. It never prints a token, code or response body of the callback or use route.
 - Failure checks: `VERIFY_CHANNELS_BREAK=plaintext` overwrites the stored secret with plaintext (fails `channels-secret-encrypted`); `VERIFY_CHANNELS_BREAK=norevoke` deletes the channel row in SQL instead of disconnecting, so no revoke is sent (fails `channels-fake-calls`).
 
-- Browser flow: `pnpm test:e2e` (`apps/web/e2e/channels-layout.spec.ts`, `channels-connect.spec.ts`, `channels-reconnect.spec.ts`, `channels-disconnect.spec.ts`) at 390px and 1280px, with axe in both themes. Compare with `apps/web/shell_prototype.html?variant=A`.
+- Browser flow: `pnpm test:e2e` (`apps/web/e2e/channels-layout.spec.ts`, `channels-connect.spec.ts`, `channels-reconnect.spec.ts`, `channels-move.spec.ts`, `channels-disconnect.spec.ts`) at 390px and 1280px, with axe in both themes. Compare with `apps/web/shell_prototype.html?variant=A`.
 
 ## Gotchas
 

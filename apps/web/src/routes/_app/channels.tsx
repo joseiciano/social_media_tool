@@ -4,7 +4,7 @@ import {
 	ResultCode,
 } from "@app/connections/result-codes";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { AccountPicker } from "../../components/channels/account-picker";
 import { AttentionBanner } from "../../components/channels/attention-banner";
@@ -17,6 +17,10 @@ import { ConnectPanel } from "../../components/channels/connect-panel";
 import { NewProfileForm } from "../../components/channels/new-profile-form";
 import { ProfileGroup } from "../../components/channels/profile-group";
 import { SidePanel } from "../../components/channels/side-panel";
+import {
+	hasStagedChanges,
+	type StagedChanges,
+} from "../../components/channels/staged-changes";
 import { EmptyState } from "../../components/empty-state";
 import {
 	describeResult,
@@ -73,6 +77,10 @@ function ChannelsPage() {
 		null,
 	);
 	const [newProfileOpen, setNewProfileOpen] = useState(false);
+	const [staged, setStaged] = useState<{
+		channelId: string;
+		changes: StagedChanges;
+	} | null>(null);
 	const [local, setLocal] = useState<PageMessage | null>(null);
 	const newProfileButton = useRef<HTMLButtonElement | null>(null);
 	const heading = useRef<HTMLHeadingElement | null>(null);
@@ -96,11 +104,23 @@ function ChannelsPage() {
 	const selectedChannel = channels.find(
 		(channel) => channel.id === search.selected,
 	);
-	const closeChannel = () =>
+	const closeChannel = () => {
+		setStaged(null);
 		void navigate({
 			search: (previous) => ({ ...previous, selected: undefined }),
 			replace: true,
 		});
+	};
+	useEffect(() => {
+		if (staged && staged.channelId !== search.selected) setStaged(null);
+	}, [staged, search.selected]);
+	const stagedProfileKnown =
+		staged?.changes.profileId !== undefined &&
+		profiles.some((profile) => profile.id === staged.changes.profileId);
+	const stagedChannelId =
+		staged && staged.channelId === search.selected && stagedProfileKnown
+			? staged.channelId
+			: undefined;
 	const groups = (selected ? [selected] : profiles).map((profile) => ({
 		profile,
 		channels: channels.filter((channel) => channel.profileId === profile.id),
@@ -143,6 +163,7 @@ function ChannelsPage() {
 						key={group.profile.id}
 						profile={group.profile}
 						channels={group.channels}
+						stagedChannelId={stagedChannelId}
 						onConnect={() => setPanel({ profileId: group.profile.id })}
 						onSelect={(channel) =>
 							void navigate({
@@ -159,8 +180,30 @@ function ChannelsPage() {
 			>
 				{selectedChannel ? (
 					<ChannelPanel
+						key={selectedChannel.id}
 						channel={selectedChannel}
 						showQueuedPosts={showQueuedPosts}
+						profiles={profiles}
+						channelCount={(profileId) =>
+							channels.filter((c) => c.profileId === profileId).length
+						}
+						staged={
+							staged?.channelId === selectedChannel.id ? staged.changes : {}
+						}
+						onStage={(changes) =>
+							setStaged({ channelId: selectedChannel.id, changes })
+						}
+						onSaved={async (saved, applied) => {
+							const target = profiles.find((p) => p.id === applied.profileId);
+							setLocal({
+								kind: "ok",
+								text: target
+									? `Moved ${providerDisplayName(saved.platform)} ${saved.handle} to ${target.name}.`
+									: "Changes saved.",
+							});
+							setStaged(null);
+							await router.invalidate();
+						}}
 						onDisconnected={async (gone) => {
 							setLocal({
 								kind: "ok",

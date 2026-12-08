@@ -6,6 +6,8 @@ import {
 	DisconnectChannelInput,
 	disconnectChannel as disconnectChannelFor,
 	InvalidChoiceSelectionError,
+	UpdateChannelInput,
+	updateChannel as updateChannelFor,
 } from "@app/connections";
 import { createServerFn } from "@tanstack/react-start";
 import { deleteCookie, getCookie } from "@tanstack/react-start/server";
@@ -105,6 +107,32 @@ export const disconnectChannel = createServerFn({ method: "POST" })
 				requestId: crypto.randomUUID(),
 			});
 			return { disconnected: true as const };
+		} catch (error) {
+			const response = choiceErrorResponse(error);
+			if (response) throw response;
+			throw error;
+		}
+	});
+
+/**
+ * Apply staged changes to one channel of the session workspace. Takes no workspace id: the session
+ * decides, and a channel or profile of another workspace is a 404.
+ */
+export const updateChannel = createServerFn({ method: "POST" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => {
+		const parsed = UpdateChannelInput.safeParse(data);
+		if (parsed.success) return parsed.data;
+		throw choiceErrorResponse(new ChannelNotFoundError());
+	})
+	.handler(async ({ context, data }) => {
+		try {
+			return await updateChannelFor({
+				workspaceId: context.session.workspaceId,
+				channelId: data.channelId,
+				profileId: data.profileId,
+				requestId: crypto.randomUUID(),
+			});
 		} catch (error) {
 			const response = choiceErrorResponse(error);
 			if (response) throw response;
