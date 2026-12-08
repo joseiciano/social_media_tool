@@ -112,19 +112,69 @@ export async function completeSwitchToApi(input: {
 		});
 	}
 
-	let credentialId: string;
+	let credentialId = "";
+	let applied: { changed: string[]; freedCredentialId: string | null };
 	try {
-		credentialId = (
-			await upsertCredential({
-				keyRing: input.keyRing,
-				workspaceId: session.workspaceId,
-				provider: adapter.id,
-				credential,
-			})
-		).id;
-	} catch {
-		return failed("failed", "credential_not_stored");
+		// A release job started by an earlier change can delete the stored credential between the
+		// upsert and the transaction (nothing uses it yet): store it again once.
+		applied = await retryOnce(async () => {
+			credentialId = (
+				await upsertCredential({
+					keyRing: input.keyRing,
+					workspaceId: session.workspaceId,
+					provider: adapter.id,
+					credential,
+				})
+			).id;
+			return withTransaction(async (tx) => {
+				const found = await tx.query<{
+					profile_id: string;
+					credential_id: string;
+					publish_via: string;
+				}>(
+					`SELECT profile_id, credential_id, publish_via FROM channel
+				WHERE id = $1 AND workspace_id = $2 FOR UPDATE`,
+					[channel.id, session.workspaceId],
+				);
+				const row = found.rows[0];
+				if (!row) throw new ChannelNotFoundError();
+				if (row.publish_via !== "buffer") throw new ChannelNotFoundError();
+				const changed = ["publish_via"];
+				if (staged.data.profileId !== undefined) {
+					const moved = await moveToProfile(tx, {
+						workspaceId: session.workspaceId,
+						channelId: channel.id,
+						profileId: staged.data.profileId,
+						currentProfileId: row.profile_id,
+					});
+					if (moved) changed.push("profile_id");
+				}
+				await tx.query(
+					`UPDATE channel SET publish_via = 'api', credential_id = $1, vendor_channel_id = $2,
+					updated_at = now()
+				WHERE id = $3 AND workspace_id = $4`,
+					[credentialId, own.vendorChannelId, channel.id, session.workspaceId],
+				);
+				const unused = await credentialUnused(tx, {
+					workspaceId: session.workspaceId,
+					credentialId: row.credential_id,
+				});
+				return {
+					changed,
+					freedCredentialId: unused ? row.credential_id : null,
+				};
+			});
+		});
+	} catch (error) {
+		if (
+			error instanceof ChannelNotFoundError ||
+			error instanceof ChannelProfileNotFoundError
+		) {
+			return failed("invalid_request", "channel_changed");
+		}
+		return failed("failed", "switch_not_applied");
 	}
+
 	const base = {
 		provider: adapter.id,
 		workspaceId: session.workspaceId,
@@ -142,57 +192,6 @@ export async function completeSwitchToApi(input: {
 		provider: adapter.id,
 		requestId,
 	});
-
-	let applied: { changed: string[]; freedCredentialId: string | null };
-	try {
-		applied = await withTransaction(async (tx) => {
-			const found = await tx.query<{
-				profile_id: string;
-				credential_id: string;
-				publish_via: string;
-			}>(
-				`SELECT profile_id, credential_id, publish_via FROM channel
-				WHERE id = $1 AND workspace_id = $2 FOR UPDATE`,
-				[channel.id, session.workspaceId],
-			);
-			const row = found.rows[0];
-			if (!row) throw new ChannelNotFoundError();
-			if (row.publish_via !== "buffer") throw new ChannelNotFoundError();
-			const changed = ["publish_via"];
-			if (staged.data.profileId !== undefined) {
-				const moved = await moveToProfile(tx, {
-					workspaceId: session.workspaceId,
-					channelId: channel.id,
-					profileId: staged.data.profileId,
-					currentProfileId: row.profile_id,
-				});
-				if (moved) changed.push("profile_id");
-			}
-			await tx.query(
-				`UPDATE channel SET publish_via = 'api', credential_id = $1, vendor_channel_id = $2,
-					updated_at = now()
-				WHERE id = $3 AND workspace_id = $4`,
-				[credentialId, own.vendorChannelId, channel.id, session.workspaceId],
-			);
-			const unused = await credentialUnused(tx, {
-				workspaceId: session.workspaceId,
-				credentialId: row.credential_id,
-			});
-			return {
-				changed,
-				freedCredentialId: unused ? row.credential_id : null,
-			};
-		});
-	} catch (error) {
-		if (
-			error instanceof ChannelNotFoundError ||
-			error instanceof ChannelProfileNotFoundError
-		) {
-			return failed("invalid_request", "channel_changed");
-		}
-		return failed("failed", "switch_not_applied");
-	}
-
 	logConnectEvent("channel_changed", {
 		...base,
 		credentialId,
@@ -216,4 +215,18 @@ export async function completeSwitchToApi(input: {
 			channelId: channel.id,
 		},
 	};
+}
+
+async function retryOnce<T>(run: () => Promise<T>): Promise<T> {
+	try {
+		return await run();
+	} catch (error) {
+		if (
+			error instanceof ChannelNotFoundError ||
+			error instanceof ChannelProfileNotFoundError
+		) {
+			throw error;
+		}
+		return run();
+	}
 }
