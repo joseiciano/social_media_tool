@@ -24,4 +24,13 @@ export function validateSignIn(
 	return { ok: false, errors };
 }
 
-export const SignInSearch = z.object({ redirect: z.string().optional() });
+/** `notice` carries a fixed key, never text: an unknown value is dropped. */
+export const SIGN_IN_NOTICES = {
+	"account-deleted":
+		"Account deletion started. Your data is deleted in the background. You cannot sign in to this account again.",
+} as const;
+
+export const SignInSearch = z.object({
+	redirect: z.string().optional(),
+	notice: z.enum(["account-deleted"]).optional().catch(undefined),
+});

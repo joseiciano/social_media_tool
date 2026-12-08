@@ -7,9 +7,11 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../auth-client";
 import { AuthCard } from "../components/auth-card";
+import { Notice } from "../components/notice";
 import { SignInForm } from "../components/sign-in-form";
 import { getResetEnabled } from "../reset-enabled";
 import {
+	SIGN_IN_NOTICES,
 	type SignInFieldErrors,
 	SignInSearch,
 	validateSignIn,
@@ -73,6 +75,9 @@ function SignInPage() {
 				</>
 			}
 		>
+			{search.notice ? (
+				<Notice kind="ok">{SIGN_IN_NOTICES[search.notice]}</Notice>
+			) : null}
 			<SignInForm
 				email={email}
 				password={password}

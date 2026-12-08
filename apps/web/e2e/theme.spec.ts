@@ -62,7 +62,7 @@ test("Settings: Appearance and Account show the email, Reset password and Sign o
 	await expect(
 		page.getByRole("heading", { level: 2, name: "Appearance" }),
 	).toBeVisible();
-	const account = page.getByRole("region", { name: "Account" });
+	const account = page.getByRole("region", { name: "Account", exact: true });
 	await expect(account).toContainText(email);
 	await expect(account.getByRole("button", { name: "Sign out" })).toBeVisible();
 
@@ -76,7 +76,7 @@ test("Settings: Sign out returns to sign-in", async ({ page }) => {
 	await signUp(page);
 	await openSettings(page);
 	await page
-		.getByRole("region", { name: "Account" })
+		.getByRole("region", { name: "Account", exact: true })
 		.getByRole("button", { name: "Sign out" })
 		.click();
 	await expect(page).toHaveURL(/\/sign-in$/);
@@ -91,7 +91,7 @@ test("Settings: a failed sign-out shows its own message and keeps the page", asy
 		route.fulfill({ status: 500, json: { message: "boom" } }),
 	);
 	await page
-		.getByRole("region", { name: "Account" })
+		.getByRole("region", { name: "Account", exact: true })
 		.getByRole("button", { name: "Sign out" })
 		.click();
 	await expect(page.getByRole("alert")).toHaveText(

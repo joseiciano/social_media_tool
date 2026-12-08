@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateSignIn } from "./sign-in-input";
+import { SignInSearch, validateSignIn } from "./sign-in-input";
 
 describe("validateSignIn", () => {
 	it("accepts an email and any non-empty password", () => {
@@ -17,5 +17,17 @@ describe("validateSignIn", () => {
 				password: "Enter your password.",
 			},
 		});
+	});
+});
+
+describe("SignInSearch notice", () => {
+	it("keeps the fixed account-deleted key", () => {
+		expect(SignInSearch.parse({ notice: "account-deleted" }).notice).toBe(
+			"account-deleted",
+		);
+	});
+
+	it("drops any other value instead of showing it", () => {
+		expect(SignInSearch.parse({ notice: "<b>hi</b>" }).notice).toBeUndefined();
 	});
 });

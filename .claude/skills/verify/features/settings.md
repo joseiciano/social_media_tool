@@ -1,10 +1,10 @@
 # Settings and dark mode
 
-`/settings` (from the account menu) has two sections: Appearance (a "Dark mode" switch, `role="switch"`) and Account (the email, "Reset password" only when reset is on, "Sign out"). The Delete account section comes in a later ticket. An inline script in the document head sets the `dark` class on `<html>` before first paint: a value stored under `localStorage` key `theme` wins, otherwise `prefers-color-scheme`. The sign-in, sign-up, forgot-password and reset-password pages show a small switch at the top right.
+`/settings` (from the account menu) has Appearance (a "Dark mode" switch, `role="switch"`) and Account (the email, "Reset password" only when reset is on, "Sign out") sections. The third section, Delete account, is in `features/delete-account.md`. An inline script in the document head sets the `dark` class on `<html>` before first paint: a value stored under `localStorage` key `theme` wins, otherwise `prefers-color-scheme`. The sign-in, sign-up, forgot-password and reset-password pages show a small switch at the top right.
 
 ## Sub-features
 
-- `settings-page`: Appearance and Account sections, exact button names.
+- `settings-page`: Appearance, Account and Delete account sections, exact button names.
 - `theme-persist`: switch on, reload, still dark; no flash.
 - `theme-signed-out`: the top right switch on the four signed-out pages.
 - `settings-reset`: "Reset password" sends the link to the signed-in email and shows "We sent a reset link to ...".
