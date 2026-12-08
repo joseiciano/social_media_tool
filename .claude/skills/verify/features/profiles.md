@@ -1,6 +1,6 @@
 # Profiles list and profile filter
 
-The sidebar lists "All profiles" and each profile of the workspace with its color dot and account count (0 until connections-core). Selecting one sets `?profile=<id>`; "All profiles" removes the parameter. Navigation links, the Settings link and the sign-in `redirect` keep the parameter. An unknown, foreign or malformed id in the address redirects to the same page without it. There is no "New profile" button yet; `createProfile` is a server function only.
+The sidebar lists "All profiles" and each profile of the workspace with its color dot and account count (0 until connections-core). Selecting one sets `?profile=<id>`; "All profiles" removes the parameter. Navigation links, the Settings link and the sign-in `redirect` keep the parameter. An unknown, foreign or malformed id in the address redirects to the same page without it. The Channels page header has a "New profile" button (`features/channels.md`).
 
 ## Sub-features
 

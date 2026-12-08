@@ -1,0 +1,146 @@
+import { env } from "cloudflare:workers";
+import { clearChannelStats, registerChannelStats } from "@app/channel-stats";
+import {
+	createChannel,
+	createKeyRing,
+	upsertCredential,
+} from "@app/connections";
+import { getDb } from "@app/db";
+import { createTestUsers } from "@app/testing";
+import { createProfile } from "@app/workspace";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { buildChannelsPage } from "./channels-page";
+
+const users = createTestUsers({
+	DATABASE_URL: env.DATABASE_URL,
+	DB_WS_PROXY: env.DB_WS_PROXY,
+});
+const on = { ...env, DEV_ROUTES: "1" };
+
+afterAll(() => users.cleanup());
+afterEach(clearChannelStats);
+
+async function setup() {
+	const keyRing = await createKeyRing({ current: env.TOKEN_ENCRYPTION_KEY });
+	const { alice, bob } = await users.pair();
+	return users.inRequest(async () => {
+		const first = await getDb().query<{ id: string }>(
+			"SELECT id FROM profile WHERE workspace_id = $1",
+			[alice.workspaceId],
+		);
+		const cooking = await createProfile(alice.workspaceId, { name: "Cooking" });
+		const profileOf = async (profileId: string, account: string) => {
+			const credential = await upsertCredential({
+				keyRing,
+				workspaceId: alice.workspaceId,
+				provider: "fake",
+				credential: {
+					externalAccountId: account,
+					secret: { accessToken: "a", refreshToken: "r" },
+					accessExpiresAt: new Date("2030-01-01T00:00:00Z"),
+					refreshExpiresAt: null,
+					scopes: [],
+				},
+			});
+			return createChannel(alice.workspaceId, {
+				profileId,
+				platform: "fake",
+				externalAccountId: account,
+				handle: `@${account}`,
+				displayName: account,
+				publishVia: "api",
+				credentialId: credential.id,
+				vendorChannelId: account,
+			});
+		};
+		const mine = first.rows[0]?.id ?? "";
+		const a = await profileOf(mine, "ada");
+		const b = await profileOf(cooking.id, "bo");
+		return { alice, bob, mine, cooking, a, b };
+	});
+}
+
+describe("buildChannelsPage", () => {
+	it("returns all channels with default stats, expiry and providers, and no Buffer usage yet", async () => {
+		const { alice } = await setup();
+		const page = await users.inRequest(() =>
+			buildChannelsPage({
+				env: on,
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+			}),
+		);
+		expect(page.channels.map((channel) => channel.handle)).toEqual([
+			"@ada",
+			"@bo",
+		]);
+		expect(page.channels[0]).toMatchObject({
+			queuedPosts: 0,
+			lastSync: "Not synced yet",
+			accessExpiresAt: "2030-01-01T00:00:00.000Z",
+			publishVia: "api",
+		});
+		expect(page.buffer).toBeNull();
+		expect(page.showQueuedPosts).toBe(false);
+		expect(page.providers).toEqual([
+			expect.objectContaining({ id: "fake", configured: true }),
+		]);
+	});
+
+	it("keeps one profile's channels for its id and shows all for a foreign or unknown id", async () => {
+		const { alice, bob, cooking } = await setup();
+		const run = (profile: string) =>
+			users.inRequest(() =>
+				buildChannelsPage({ env: on, workspaceId: alice.workspaceId, profile }),
+			);
+		expect((await run(cooking.id)).channels.map((c) => c.handle)).toEqual([
+			"@bo",
+		]);
+		const bobProfile = await users.inRequest(async () => {
+			const r = await getDb().query<{ id: string }>(
+				"SELECT id FROM profile WHERE workspace_id = $1",
+				[bob.workspaceId],
+			);
+			return r.rows[0]?.id ?? "";
+		});
+		expect((await run(bobProfile)).channels).toHaveLength(2);
+		expect((await run("all")).channels).toHaveLength(2);
+	});
+
+	it("takes the numbers from the registry", async () => {
+		const { alice, a } = await setup();
+		registerChannelStats({
+			name: "test",
+			queuedPosts: async () => new Map([[a.id, 3]]),
+			lastSync: async () => new Map([[a.id, "Synced 1 hour ago"]]),
+		});
+		const page = await users.inRequest(() =>
+			buildChannelsPage({
+				env: on,
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+			}),
+		);
+		expect(page.channels[0]).toMatchObject({
+			queuedPosts: 3,
+			lastSync: "Synced 1 hour ago",
+		});
+		expect(page.channels[1]).toMatchObject({
+			queuedPosts: 0,
+			lastSync: "Not synced yet",
+		});
+		expect(page.showQueuedPosts).toBe(true);
+	});
+
+	it("lists no Fake provider when DEV_ROUTES is off", async () => {
+		const { alice } = await setup();
+		const page = await users.inRequest(() =>
+			buildChannelsPage({
+				env: { ...env, DEV_ROUTES: undefined } as unknown as typeof on,
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+			}),
+		);
+		expect(page.providers).toEqual([]);
+	});
+});

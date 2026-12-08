@@ -20,7 +20,9 @@ async function connect(
 	decision: "Allow" | "Deny",
 	handle?: string,
 ) {
-	await page.getByRole("link", { name: "Connect account" }).click();
+	await page.getByRole("button", { name: "Connect account" }).click();
+	const panel = page.getByRole("dialog", { name: "Connect an account" });
+	await panel.getByRole("button", { name: "Connect Fake" }).click();
 	await expect(page).toHaveURL(/\/__dev\/fake-oauth\/authorize/);
 	if (handle) await page.getByLabel("Handle").fill(handle);
 	await page.getByRole("button", { name: decision }).click();
@@ -35,7 +37,7 @@ test("Connect account, Allow: a Connected API card in My content and the sidebar
 		"Account connected.",
 	);
 	const group = page.getByRole("region", { name: "My content" });
-	const card = group.getByRole("listitem");
+	const card = group.getByRole("listitem").filter({ hasText: "@ada" });
 	await expect(card).toHaveCount(1);
 	await expect(card).toContainText("Fake");
 	await expect(card).toContainText("@ada");

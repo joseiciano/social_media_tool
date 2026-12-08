@@ -12,9 +12,9 @@ export type ResultState = {
 	profileName: string | undefined;
 };
 
-function describe(
-	state: ResultState,
-): { kind: "ok" | "error"; text: string } | null {
+export type PageMessage = { kind: "ok" | "error"; text: string };
+
+export function describeResult(state: ResultState): PageMessage | null {
 	const name = state.provider
 		? providerDisplayName(state.provider)
 		: "The platform";
@@ -59,16 +59,12 @@ function describe(
 	}
 }
 
-/** The one live region for connect results. It is always in the page so screen readers hear changes. */
-export function ResultMessage(props: { state: ResultState }) {
-	const target = describe(props.state);
-	const kind = target?.kind;
-	const text = target?.text;
+/** The one live region for the Channels page messages. It is always in the page so screen readers hear changes. */
+export function LiveMessage(props: { message: PageMessage | null }) {
+	const kind = props.message?.kind;
+	const text = props.message?.text;
 	// The region renders empty first and fills after mount, so screen readers announce the text.
-	const [message, setMessage] = useState<{
-		kind: "ok" | "error";
-		text: string;
-	} | null>(null);
+	const [message, setMessage] = useState<PageMessage | null>(null);
 	useEffect(() => {
 		setMessage(kind && text ? { kind, text } : null);
 	}, [kind, text]);

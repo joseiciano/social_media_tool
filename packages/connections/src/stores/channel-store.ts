@@ -79,6 +79,39 @@ export async function listChannels(
 	return result.rows.map(toChannelRef);
 }
 
+export type ChannelHealth = {
+	channelId: string;
+	statusReason: string | null;
+	accessExpiresAt: Date | null;
+	refreshExpiresAt: Date | null;
+};
+
+/** The credential expiry and status reason of the workspace's channels, optionally of one profile. */
+export async function listChannelHealth(
+	workspaceId: string,
+	options: { profileId?: string } = {},
+): Promise<ChannelHealth[]> {
+	const result = await getDb().query<{
+		id: string;
+		status_reason: string | null;
+		access_expires_at: Date | null;
+		refresh_expires_at: Date | null;
+	}>(
+		`SELECT c.id, pc.status_reason, pc.access_expires_at, pc.refresh_expires_at
+		FROM channel c
+		JOIN provider_credential pc ON pc.id = c.credential_id AND pc.workspace_id = c.workspace_id
+		WHERE c.workspace_id = $1 AND ($2::uuid IS NULL OR c.profile_id = $2)
+		ORDER BY c.created_at, c.id`,
+		[workspaceId, options.profileId ?? null],
+	);
+	return result.rows.map((row) => ({
+		channelId: row.id,
+		statusReason: row.status_reason,
+		accessExpiresAt: row.access_expires_at,
+		refreshExpiresAt: row.refresh_expires_at,
+	}));
+}
+
 export type NewChannel = {
 	profileId: string;
 	platform: PlatformId;

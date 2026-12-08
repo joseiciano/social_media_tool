@@ -24,3 +24,4 @@ Maintained source for verifying user-facing behavior. Drive through `../scripts/
 - Delete account (Settings): the red Delete account section, the confirmation dialog with the summary lines, the exact-email and password gate, the wrong password error, the landing on sign-in with the notice. `features/delete-account.md`
 - Rate limits: the 6th sign-in per email and the 11th per IP in 60 seconds return 429 "Too many attempts. Try again in a minute."; sign-up and reset routes are limited by IP. `features/rate-limits.md`
 - Health and timers: `/health` reads the KV heartbeat (503 jobs down, 200 fresh), `?deep=1` adds `SELECT 1`, `pnpm timer heartbeat` fires the timer locally. `features/health.md`
+- Channels page: header, cards grouped by profile with dashed connect cards, New profile form, connect panel (profile, platform, handle hint, direct or Buffer), keyboard and focus rules. `features/channels.md`
