@@ -7,7 +7,7 @@ const on = { ...env, DEV_ROUTES: "1" };
 const signedOut = () => Promise.reject(new UnauthenticatedError());
 
 describe("connect routes", () => {
-	it("send a signed-out visitor to sign-in, keeping the address", async () => {
+	it("send a signed-out callback to sign-in without the code and state", async () => {
 		const request = new Request(
 			"http://localhost:5173/connect/fake/callback?code=c&state=s",
 		);
@@ -19,7 +19,7 @@ describe("connect routes", () => {
 		});
 		expect(response.status).toBe(302);
 		expect(response.headers.get("location")).toBe(
-			`/sign-in?redirect=${encodeURIComponent("/connect/fake/callback?code=c&state=s")}`,
+			`/sign-in?redirect=${encodeURIComponent("/channels")}`,
 		);
 	});
 
