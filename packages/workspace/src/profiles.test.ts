@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { getDb } from "@app/db";
 import { createTestUsers } from "@app/testing";
 import { afterAll, describe, expect, it } from "vitest";
 import { assertProfileInWorkspace } from "./profile-ownership";
@@ -100,6 +101,45 @@ describe("profiles", () => {
 		);
 		const colors = created.map((p) => p.color).sort();
 		expect(colors).toEqual(["amber", "rose", "sky", "violet"]);
+	});
+
+	it("counts the channel rows of each profile", async () => {
+		const { alice, bob } = await users.pair();
+		await users.inRequest(async () => {
+			const second = await createProfile(alice.workspaceId, { name: "Second" });
+			const [first] = await listProfiles(alice.workspaceId);
+			expect(first?.accountCount).toBe(0);
+			const addChannel = async (profileId: string, accountId: string) => {
+				const credentialId = crypto.randomUUID();
+				await getDb().query(
+					`INSERT INTO provider_credential (id, workspace_id, provider, external_account_id, secret, secret_key_id)
+					VALUES ($1, $2, 'x', $3, '\\x00', 'k')`,
+					[credentialId, alice.workspaceId, accountId],
+				);
+				await getDb().query(
+					`INSERT INTO channel (id, workspace_id, profile_id, platform, external_account_id, handle, display_name, publish_via, credential_id, vendor_channel_id)
+					VALUES ($1, $2, $3, 'x', $4, 'h', 'd', 'api', $5, $4)`,
+					[
+						crypto.randomUUID(),
+						alice.workspaceId,
+						profileId,
+						accountId,
+						credentialId,
+					],
+				);
+			};
+			if (!first) throw new Error("no first profile");
+			await addChannel(first.id, "a1");
+			await addChannel(first.id, "a2");
+			await addChannel(second.id, "a3");
+			const counts = (await listProfiles(alice.workspaceId)).map(
+				(p) => p.accountCount,
+			);
+			expect(counts).toEqual([2, 1]);
+			expect(
+				(await listProfiles(bob.workspaceId)).map((p) => p.accountCount),
+			).toEqual([0]);
+		});
 	});
 
 	it("never lists another workspace's profiles", async () => {

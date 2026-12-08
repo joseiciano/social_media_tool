@@ -185,9 +185,16 @@ importers:
 
   packages/connections:
     dependencies:
+      '@app/db':
+        specifier: workspace:*
+        version: link:../db
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    devDependencies:
+      '@app/testing':
+        specifier: workspace:*
+        version: link:../testing
 
   packages/db:
     dependencies:

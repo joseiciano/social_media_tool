@@ -39,3 +39,21 @@ export {
 	type TypedError,
 	UnknownOutcomeError,
 } from "./errors";
+export {
+	createChannel,
+	getChannel,
+	listChannels,
+	type NewChannel,
+} from "./stores/channel-store";
+export {
+	getCredential,
+	type StoredCredential,
+	upsertCredential,
+} from "./stores/credential-store";
+export {
+	ChannelNotFoundError,
+	ChannelProfileNotFoundError,
+	CredentialNotFoundError,
+	DuplicateChannelError,
+	InvalidChannelCredentialError,
+} from "./stores/errors";
