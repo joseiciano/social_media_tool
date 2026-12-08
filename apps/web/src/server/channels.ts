@@ -3,8 +3,13 @@ import {
 	ChannelNotFoundError,
 	ChooseAccountsInput,
 	chooseAccounts as chooseAccountsFor,
+	chooseOrganization,
 	DisconnectChannelInput,
 	disconnectChannel as disconnectChannelFor,
+	findConnectedAccounts,
+	GetBufferChannelsInput,
+	getBufferChannels as getBufferChannelsFor,
+	getChoice,
 	InvalidChoiceSelectionError,
 	UpdateChannelInput,
 	updateChannel as updateChannelFor,
@@ -14,6 +19,7 @@ import { deleteCookie, getCookie } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { buildChannelsPage } from "../channels-page";
 import { choiceErrorResponse } from "../choice-errors";
+import { keyRingFor } from "../connect-handlers";
 import { ALL_PROFILES } from "../lib/search-schema";
 import { sessionMiddleware } from "../session-fn";
 import { WRONG_ACCOUNT_COOKIE } from "../wrong-account-cookie";
@@ -62,7 +68,9 @@ function takeSignedInAs(): string | null {
 
 /**
  * Add the chosen accounts of a sign-in to the profile stored in the choice. Takes no workspace id
- * and no profile id: the session, the choice and its stored candidates decide.
+ * and no profile id: the session, the choice and its stored candidates decide. When the choice
+ * lists Buffer organizations, the one id is the organization: the answer is `next`, the new choice
+ * with that organization's channels (or null with a result `code` when none can be shown).
  */
 export const chooseAccounts = createServerFn({ method: "POST" })
 	.middleware([sessionMiddleware])
@@ -72,20 +80,100 @@ export const chooseAccounts = createServerFn({ method: "POST" })
 		throw choiceErrorResponse(new InvalidChoiceSelectionError());
 	})
 	.handler(async ({ context, data }) => {
+		const { workspaceId, userId } = context.session;
 		try {
+			const choice = await getChoice(workspaceId, userId, data.choiceId);
+			if (
+				choice &&
+				choice.candidates.length > 0 &&
+				choice.candidates.every((candidate) => candidate.platform === null)
+			) {
+				const [organizationId] = data.vendorChannelIds;
+				if (data.vendorChannelIds.length !== 1 || !organizationId) {
+					throw new InvalidChoiceSelectionError();
+				}
+				const picked = await chooseOrganization({
+					deps: {
+						env,
+						keyRing: await keyRingFor(env),
+						requestId: crypto.randomUUID(),
+					},
+					workspaceId,
+					userId,
+					choiceId: data.choiceId,
+					organizationId,
+				});
+				return {
+					created: 0,
+					next: picked.choiceId,
+					code: picked.code,
+				};
+			}
 			const channels = await chooseAccountsFor({
-				workspaceId: context.session.workspaceId,
-				userId: context.session.userId,
+				workspaceId,
+				userId,
 				choiceId: data.choiceId,
 				vendorChannelIds: data.vendorChannelIds,
 				requestId: crypto.randomUUID(),
 			});
-			return { created: channels.length };
+			return { created: channels.length, next: null, code: null };
 		} catch (error) {
 			const response = choiceErrorResponse(error);
 			if (response) throw response;
 			throw error;
 		}
+	});
+
+export type BufferChannelOption = {
+	vendorChannelId: string;
+	handle: string;
+	displayName: string;
+	/** True when the workspace already has a channel for this account. */
+	connected: boolean;
+};
+
+/**
+ * The active Buffer credential's channels for one platform. Takes no workspace id: the session
+ * decides. `null` when the workspace has no active Buffer credential. Holds no token.
+ */
+export const getBufferChannels = createServerFn({ method: "GET" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => GetBufferChannelsInput.parse(data))
+	.handler(async ({ context, data }) => {
+		const { workspaceId } = context.session;
+		const listed = await getBufferChannelsFor(
+			{
+				env,
+				keyRing: await keyRingFor(env),
+				requestId: crypto.randomUUID(),
+			},
+			workspaceId,
+			data.platform,
+		);
+		if (!listed) return null;
+		const connected = new Set(
+			(
+				await findConnectedAccounts(
+					workspaceId,
+					data.platform,
+					listed.accounts.map((account) => account.externalAccountId),
+				)
+			).map((item) => item.externalAccountId),
+		);
+		return {
+			channels: listed.accounts.flatMap((account): BufferChannelOption[] =>
+				account.platform === null
+					? []
+					: [
+							{
+								vendorChannelId: account.vendorChannelId,
+								handle: account.handle,
+								displayName: account.displayName,
+								connected: connected.has(account.externalAccountId),
+							},
+						],
+			),
+		};
 	});
 
 /**

@@ -235,8 +235,15 @@ function ChannelsPage() {
 			>
 				{choice ? (
 					<AccountPicker
+						key={choice.id}
 						picker={choice}
 						onCancel={closePicker}
+						onNext={(next) =>
+							void navigate({
+								search: (previous) => ({ ...previous, choice: next }),
+								replace: true,
+							})
+						}
 						onDone={(done) => {
 							setLocal(done);
 							closePicker();

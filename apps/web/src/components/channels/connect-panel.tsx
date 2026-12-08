@@ -18,9 +18,11 @@ type PlatformOption = {
 	platform: PlatformId;
 	/** The provider that signs in directly, or null when none is set up. */
 	direct: ProviderId | null;
+	/** True when a configured Buffer provider routes to this platform. */
+	buffer: boolean;
 };
 
-/** The five platforms, plus Fake when the server lists it. A platform is available when a configured provider has it. */
+/** The five platforms, plus Fake when the server lists it. A platform is available when a configured provider, or a configured Buffer, has it. */
 export function platformOptions(
 	providers: ConnectableProvider[],
 ): PlatformOption[] {
@@ -39,6 +41,12 @@ export function platformOptions(
 					provider.configured &&
 					provider.platforms.includes(platform),
 			)?.id ?? null,
+		buffer: providers.some(
+			(provider) =>
+				provider.id === "buffer" &&
+				provider.configured &&
+				provider.platforms.includes(platform),
+		),
 	}));
 }
 
@@ -106,20 +114,32 @@ export function ConnectPanel(props: {
 		props.defaultProfileId ?? profiles[0]?.id ?? "",
 	);
 	const [platform, setPlatform] = useState<PlatformId | null>(
-		options.find((option) => option.direct)?.platform ?? null,
+		options.find((option) => option.direct)?.platform ??
+			options.find((option) => option.buffer)?.platform ??
+			null,
 	);
-	const [via, setVia] = useState<"api" | "buffer">("api");
 	const bufferReady = providers.some(
 		(provider) => provider.id === "buffer" && provider.configured,
+	);
+	const current = options.find((option) => option.platform === platform);
+	const direct = current?.direct ?? null;
+	const [via, setVia] = useState<"api" | "buffer">(
+		!direct && current?.buffer ? "buffer" : "api",
 	);
 	const bufferFull = props.buffer
 		? props.buffer.used >= props.buffer.limit
 		: false;
-	const bufferDisabled = !bufferReady || bufferFull || platform === null;
-	const direct = options.find((option) => option.platform === platform)?.direct;
+	const bufferDisabled = !current?.buffer || bufferFull;
 	const provider: ProviderId | null =
-		via === "buffer" ? "buffer" : (direct ?? null);
+		via === "buffer" ? (bufferDisabled ? null : "buffer") : direct;
 	const platformName = platform ? providerDisplayName(platform) : null;
+	const bufferNote = !bufferReady
+		? `Uses your Buffer plan. No insights. ${NOT_SET_UP}.`
+		: props.buffer
+			? bufferFull
+				? `Buffer is not available: all ${props.buffer.limit} Buffer channels are in use.`
+				: `Uses your Buffer plan. No insights. ${props.buffer.used} of ${props.buffer.limit} Buffer channels used.`
+			: "Uses your Buffer plan. No insights.";
 
 	return (
 		<form
@@ -127,7 +147,11 @@ export function ConnectPanel(props: {
 			action={provider ? `/connect/${provider}/start` : undefined}
 			className="space-y-5"
 		>
-			<input type="hidden" name="intent" value="connect" />
+			<input
+				type="hidden"
+				name="intent"
+				value={via === "buffer" ? "connect_buffer" : "connect"}
+			/>
 			<div>
 				<label htmlFor={`${ids}-profile`} className={LEGEND}>
 					Profile
@@ -158,14 +182,14 @@ export function ConnectPanel(props: {
 							name="platform"
 							value={option.platform}
 							checked={platform === option.platform}
-							disabled={!option.direct}
+							disabled={!option.direct && !option.buffer}
 							onChange={() => {
 								setPlatform(option.platform);
-								setVia("api");
+								setVia(option.direct ? "api" : "buffer");
 							}}
 							label={providerDisplayName(option.platform)}
 							badge={option.platform}
-							{...(option.direct ? {} : { note: NOT_SET_UP })}
+							{...(option.direct || option.buffer ? {} : { note: NOT_SET_UP })}
 							describedBy={`${ids}-platform-${option.platform}`}
 						/>
 					))}
@@ -199,9 +223,14 @@ export function ConnectPanel(props: {
 						name="via"
 						value="api"
 						checked={via === "api"}
+						disabled={!direct}
 						onChange={() => setVia("api")}
 						label="Connect directly"
-						note={`Uses the ${platformName ?? "platform"} API. Includes insights.`}
+						note={
+							direct
+								? `Uses the ${platformName ?? "platform"} API. Includes insights.`
+								: NOT_SET_UP
+						}
 						describedBy={`${ids}-via-api`}
 					/>
 					<Choice
@@ -211,13 +240,7 @@ export function ConnectPanel(props: {
 						disabled={bufferDisabled}
 						onChange={() => setVia("buffer")}
 						label="Through Buffer"
-						note={
-							!bufferReady
-								? `Uses your Buffer plan. No insights. ${NOT_SET_UP}.`
-								: bufferFull
-									? "All your Buffer channels are in use."
-									: "Uses your Buffer plan. No insights."
-						}
+						note={bufferNote}
 						describedBy={`${ids}-via-buffer`}
 					/>
 				</div>
@@ -236,7 +259,7 @@ export function ConnectPanel(props: {
 					<p id={`${ids}-submit-note`} className={`mt-2 ${NOTE}`}>
 						{profiles.length === 0
 							? "Create a profile first."
-							: options.some((option) => option.direct)
+							: options.some((option) => option.direct || option.buffer)
 								? "Choose a platform first."
 								: "No platform is set up on this server."}
 					</p>

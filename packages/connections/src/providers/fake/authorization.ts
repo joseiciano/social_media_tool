@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 export const FAKE_CALLBACK_PATH = "/connect/fake/callback";
+/** The fake Buffer adapter signs in at the same Fake page and returns to its own callback. */
+export const FAKE_BUFFER_CALLBACK_PATH = "/connect/buffer/callback";
 export const FAKE_AUTHORIZE_PATH = "/__dev/fake-oauth/authorize";
 
 /** What the sign-in page collects. */
@@ -60,7 +62,8 @@ export function isAllowedFakeRedirect(
 		const url = new URL(redirectUri);
 		return (
 			url.origin === new URL(appOrigin).origin &&
-			url.pathname === FAKE_CALLBACK_PATH &&
+			(url.pathname === FAKE_CALLBACK_PATH ||
+				url.pathname === FAKE_BUFFER_CALLBACK_PATH) &&
 			url.search === "" &&
 			url.hash === ""
 		);

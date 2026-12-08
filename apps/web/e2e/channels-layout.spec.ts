@@ -124,7 +124,7 @@ test("cards group by profile with a dashed connect card, and the sidebar filter 
 	await expect(page.getByRole("region", { name: "My content" })).toHaveCount(0);
 });
 
-test("the connect panel lists platforms, disables the ones not set up, and keeps Buffer off", async ({
+test("the connect panel lists platforms, disables the ones not set up, and offers Buffer before a Buffer sign-in", async ({
 	page,
 }) => {
 	await page.getByRole("button", { name: "Connect account" }).click();
@@ -143,9 +143,11 @@ test("the connect panel lists platforms, disables the ones not set up, and keeps
 	await expect(
 		panel.getByRole("radio", { name: /^Connect directly/ }),
 	).toHaveAccessibleName(/Uses the Fake API\. Includes insights\./);
-	await expect(
-		panel.getByRole("radio", { name: /^Through Buffer/ }),
-	).toBeDisabled();
+	const buffer = panel.getByRole("radio", { name: /^Through Buffer/ });
+	await expect(buffer).toBeEnabled();
+	await expect(buffer).toHaveAccessibleName(
+		/Uses your Buffer plan\. No insights\.$/,
+	);
 	await expect(panel.getByLabel("Account handle (optional)")).toBeVisible();
 	await axeBothThemes(page);
 });

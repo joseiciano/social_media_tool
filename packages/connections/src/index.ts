@@ -1,7 +1,25 @@
 export {
+	type BufferChannelList,
+	GetBufferChannelsInput,
+	getBufferChannels,
+} from "./buffer/get-buffer-channels";
+export {
+	type BufferUsage,
+	getBufferUsage,
+	PLAN_LIMITS_TTL_MS,
+	readPlanLimits,
+} from "./buffer/plan-limits";
+export { bufferSwitchPlatforms } from "./buffer/switch-platforms";
+export { withBufferCredential } from "./buffer/with-buffer-credential";
+export {
 	ChooseAccountsInput,
 	chooseAccounts,
 } from "./channels/choose-accounts";
+export {
+	ChooseOrganizationInput,
+	type ChooseOrganizationResult,
+	chooseOrganization,
+} from "./channels/choose-organization";
 export {
 	DisconnectChannelInput,
 	disconnectChannel,
@@ -116,11 +134,14 @@ export {
 	type NewChannel,
 } from "./stores/channel-store";
 export {
+	getActiveBufferCredential,
 	getCredential,
+	getCredentialProvider,
 	type StoredCredential,
 	upsertCredential,
 } from "./stores/credential-store";
 export {
+	BufferLimitReachedError,
 	ChannelNotFoundError,
 	ChannelProfileNotFoundError,
 	ChoiceNotFoundError,

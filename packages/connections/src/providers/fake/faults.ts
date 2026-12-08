@@ -29,6 +29,7 @@ export const FaultsInput = z
 		revoke: FaultResult,
 		metrics: FaultResult,
 		expireAccess: CredentialId,
+		bufferPlanLimit: z.number().int().min(0).max(100),
 	})
 	.partial()
 	.refine((value) => Object.keys(value).length > 0, "empty");
@@ -38,6 +39,8 @@ type FaultEnv = Pick<Env, "DEV_ROUTES" | "HEARTBEAT_KV">;
 
 const TTL_SECONDS = 3600;
 const faultKey = (call: FakeFaultCall) => `fake:fault:${call}`;
+const PLAN_LIMIT_KEY = "fake:buffer-plan-limit";
+export const DEFAULT_FAKE_BUFFER_PLAN_LIMIT = 3;
 const expiredKey = (credentialId: string) => `fake:expired:${credentialId}`;
 
 /** Sets the next result of each call type, and expires an access token at once. `ok` clears the switch. */
@@ -55,6 +58,11 @@ export async function setFakeFaults(
 				expirationTtl: TTL_SECONDS,
 			});
 		}
+	}
+	if (input.bufferPlanLimit !== undefined) {
+		await env.HEARTBEAT_KV.put(PLAN_LIMIT_KEY, String(input.bufferPlanLimit), {
+			expirationTtl: TTL_SECONDS,
+		});
 	}
 	if (input.expireAccess !== undefined) {
 		await env.HEARTBEAT_KV.put(expiredKey(input.expireAccess), "1", {
@@ -87,4 +95,13 @@ export async function clearFakeAccessExpiry(
 	credentialId: string,
 ): Promise<void> {
 	await env.HEARTBEAT_KV.delete(expiredKey(credentialId));
+}
+
+/** The channel limit the fake Buffer plan reports. The faults route sets it; the default is 3. */
+export async function getFakeBufferPlanLimit(env: FaultEnv): Promise<number> {
+	const stored = await env.HEARTBEAT_KV.get(PLAN_LIMIT_KEY);
+	const parsed = z.coerce.number().int().min(0).safeParse(stored);
+	return stored !== null && parsed.success
+		? parsed.data
+		: DEFAULT_FAKE_BUFFER_PLAN_LIMIT;
 }

@@ -90,6 +90,24 @@ describe("sign-in page", () => {
 		expect(html).toContain('<html lang="en">');
 	});
 
+	it("labels the count as Buffer organizations for the fake Buffer sign-in, and accepts its callback", async () => {
+		const bufferRedirect = "http://localhost:5173/connect/buffer/callback";
+		const url = authorizeUrl(bufferRedirect);
+		url.searchParams.set("provider", "buffer");
+		const response = handleFakeAuthorizeGet(on, url);
+		expect(response.status).toBe(200);
+		expect(await response.text()).toContain("Number of Buffer organizations");
+		expect(
+			handleFakeAuthorizeGet(on, authorizeUrl(bufferRedirect)).status,
+		).toBe(200);
+		expect(
+			handleFakeAuthorizeGet(
+				on,
+				authorizeUrl("http://localhost:5173/connect/x/callback"),
+			).status,
+		).toBe(400);
+	});
+
 	it("escapes the state it echoes", async () => {
 		const response = handleFakeAuthorizeGet(
 			on,
@@ -262,6 +280,20 @@ describe("faults and calls routes", () => {
 		const ids = body.calls.map((call) => call.credentialId);
 		expect(ids).toContain(a.credentialId);
 		expect(ids).toContain(b.credentialId);
+	});
+
+	it("sets the fake Buffer plan limit and refuses a bad one", async () => {
+		const ok = await handleFakeFaults(
+			on,
+			faultsRequest({ bufferPlanLimit: 5 }),
+		);
+		expect(ok.status).toBe(200);
+		const bad = await handleFakeFaults(
+			on,
+			faultsRequest({ bufferPlanLimit: -1 }),
+		);
+		expect(bad.status).toBe(400);
+		await handleFakeFaults(on, faultsRequest({ bufferPlanLimit: 3 }));
 	});
 
 	it("a retryable fault makes the next refresh retryable", async () => {
