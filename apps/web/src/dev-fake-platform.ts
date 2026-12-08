@@ -63,6 +63,7 @@ button { padding: 8px 16px; font: inherit; cursor: pointer; }
 <input id="handle" name="handle" value="fake-user" required maxlength="30" pattern="[A-Za-z0-9_.\\-]{1,30}" autocomplete="off">
 <label for="accounts">Number of accounts</label>
 <input id="accounts" name="accounts" type="number" value="1" min="1" max="3" required>
+<p>A handle that starts with "limited" makes the last account unavailable.</p>
 <div class="actions">
 <button type="submit" name="decision" value="allow">Allow</button>
 <button type="submit" name="decision" value="deny" formnovalidate>Deny</button>

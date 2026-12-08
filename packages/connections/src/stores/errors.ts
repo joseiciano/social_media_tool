@@ -45,3 +45,23 @@ export class InvalidChannelCredentialError extends Error {
 		this.name = "InvalidChannelCredentialError";
 	}
 }
+
+/** The choice is missing, expired, used, or belongs to another user or workspace. */
+export class ChoiceNotFoundError extends Error {
+	readonly code = "CHOICE_NOT_FOUND";
+
+	constructor() {
+		super("This account list is no longer available");
+		this.name = "ChoiceNotFoundError";
+	}
+}
+
+/** The chosen ids are empty, are not in the stored candidates, or name a candidate that cannot be added. */
+export class InvalidChoiceSelectionError extends Error {
+	readonly code = "INVALID_CHOICE_SELECTION";
+
+	constructor() {
+		super("The chosen accounts are not valid");
+		this.name = "InvalidChoiceSelectionError";
+	}
+}

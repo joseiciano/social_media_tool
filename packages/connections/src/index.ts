@@ -1,3 +1,7 @@
+export {
+	ChooseAccountsInput,
+	chooseAccounts,
+} from "./channels/choose-accounts";
 export type { ProviderAdapter } from "./contract/adapter";
 export type {
 	AccountCandidate,
@@ -83,6 +87,10 @@ export {
 	UnknownProviderError,
 } from "./registry";
 export {
+	type AccountChoice,
+	getChoice,
+} from "./stores/account-choice-store";
+export {
 	type ChannelHealth,
 	type ConnectedAccount,
 	createChannel,
@@ -100,7 +108,9 @@ export {
 export {
 	ChannelNotFoundError,
 	ChannelProfileNotFoundError,
+	ChoiceNotFoundError,
 	CredentialNotFoundError,
 	DuplicateChannelError,
 	InvalidChannelCredentialError,
+	InvalidChoiceSelectionError,
 } from "./stores/errors";

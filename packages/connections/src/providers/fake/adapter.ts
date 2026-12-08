@@ -204,12 +204,15 @@ export const fakeAdapter = {
 				const accounts: AccountCandidate[] = [];
 				for (let index = 1; index <= accountCount; index += 1) {
 					const id = index === 1 ? handle : `${handle}-${index}`;
+					const limited =
+						handle.startsWith("limited") && index === accountCount;
 					accounts.push({
 						platform,
 						externalAccountId: id,
 						vendorChannelId: `fake-channel-${id}`,
 						handle: `@${id}`,
 						displayName: `Fake ${id}`,
+						...(limited ? { disabledReason: "Needs a business account" } : {}),
 					});
 				}
 				return accounts;

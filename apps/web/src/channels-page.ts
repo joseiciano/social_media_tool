@@ -1,6 +1,8 @@
 import { getChannelStats, hasQueuedPostsSource } from "@app/channel-stats";
 import {
+	type AccountChoice,
 	type ChannelRef,
+	getChoice,
 	listChannelHealth,
 	listChannels,
 	listProviders,
@@ -34,8 +36,27 @@ export type ConnectableProvider = {
 
 export type BufferUsage = { used: number; limit: number };
 
+export type PickerCandidate = {
+	vendorChannelId: string;
+	platform: PlatformId | null;
+	handle: string;
+	displayName: string;
+	/** The vendor's reason the account cannot be added. Such an account cannot be checked. */
+	disabledReason: string | null;
+};
+
+/** The accounts a sign-in returned, for the picker. Holds no token. */
+export type PickerData = {
+	id: string;
+	profileName: string;
+	platform: PlatformId | null;
+	candidates: PickerCandidate[];
+};
+
 export type ChannelsPageData = {
 	channels: ChannelCardData[];
+	/** The open account choice of this user, or null when none is asked for or it is gone or expired. */
+	choice: PickerData | null;
 	providers: ConnectableProvider[];
 	/** "Buffer: N of M channels used". Null until a Buffer adapter exists (ticket 12). */
 	buffer: BufferUsage | null;
@@ -52,6 +73,9 @@ export async function buildChannelsPage(input: {
 	env: Env;
 	workspaceId: string;
 	profile: string | undefined;
+	/** With `choice`: the signed-in user, who must own the choice. */
+	userId?: string;
+	choice?: string | undefined;
 }): Promise<ChannelsPageData> {
 	const { env, workspaceId } = input;
 	let wanted: string | undefined;
@@ -73,7 +97,12 @@ export async function buildChannelsPage(input: {
 		workspaceId,
 		channels.map((channel) => channel.id),
 	);
+	const choice =
+		input.choice && input.userId
+			? await getChoice(workspaceId, input.userId, input.choice)
+			: null;
 	return {
+		choice: choice ? await pickerData(workspaceId, choice) : null,
 		channels: channels.flatMap((channel): ChannelCardData[] => {
 			if (!channel.profileId) return [];
 			const credential = health.get(channel.id);
@@ -96,5 +125,26 @@ export async function buildChannelsPage(input: {
 		providers: listProviders(env),
 		buffer: null,
 		showQueuedPosts: hasQueuedPostsSource(),
+	};
+}
+
+async function pickerData(
+	workspaceId: string,
+	choice: AccountChoice,
+): Promise<PickerData> {
+	const profiles = await listProfiles(workspaceId);
+	return {
+		id: choice.id,
+		profileName:
+			profiles.find((profile) => profile.id === choice.profileId)?.name ??
+			"this profile",
+		platform: choice.platform,
+		candidates: choice.candidates.map((candidate) => ({
+			vendorChannelId: candidate.vendorChannelId,
+			platform: candidate.platform,
+			handle: candidate.handle,
+			displayName: candidate.displayName,
+			disabledReason: candidate.disabledReason ?? null,
+		})),
 	};
 }

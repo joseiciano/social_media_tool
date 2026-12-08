@@ -2,6 +2,7 @@ import { ProviderIdSchema, ResultCode } from "@app/connections/result-codes";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { z } from "zod";
+import { AccountPicker } from "../../components/channels/account-picker";
 import { ChannelsHeader } from "../../components/channels/channels-header";
 import { ConnectPanel } from "../../components/channels/connect-panel";
 import { NewProfileForm } from "../../components/channels/new-profile-form";
@@ -20,17 +21,30 @@ const ChannelsSearch = z.object({
 	result: ResultCode.optional().catch(undefined),
 	provider: ProviderIdSchema.optional().catch(undefined),
 	in: z.uuid().optional().catch(undefined),
+	choice: z.uuid().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_app/channels")({
 	validateSearch: ChannelsSearch,
-	loaderDeps: ({ search }) => ({ profile: search.profile }),
-	loader: ({ deps }) => listChannelsPage({ data: { profile: deps.profile } }),
+	loaderDeps: ({ search }) => ({
+		profile: search.profile,
+		choice: search.choice,
+	}),
+	loader: ({ deps }) =>
+		listChannelsPage({
+			data: { profile: deps.profile, choice: deps.choice },
+		}),
 	component: ChannelsPage,
 });
 
+const CHOICE_GONE: PageMessage = {
+	kind: "error",
+	text: "This list of accounts has expired or was already used. Connect again.",
+};
+
 function ChannelsPage() {
-	const { channels, providers, buffer } = Route.useLoaderData();
+	const { channels, providers, buffer, choice } = Route.useLoaderData();
+	const navigate = Route.useNavigate();
 	const { profiles } = Route.useRouteContext();
 	const search = Route.useSearch();
 	const selected = profiles.find((profile) => profile.id === search.profile);
@@ -43,12 +57,19 @@ function ChannelsPage() {
 	const [newProfileOpen, setNewProfileOpen] = useState(false);
 	const [local, setLocal] = useState<PageMessage | null>(null);
 	const newProfileButton = useRef<HTMLButtonElement | null>(null);
+	const choiceGone = search.choice !== undefined && choice === null;
 	const message =
 		local ??
+		(choiceGone ? CHOICE_GONE : null) ??
 		describeResult({
 			result: search.result,
 			provider: search.provider,
 			profileName,
+		});
+	const closePicker = () =>
+		void navigate({
+			search: (previous) => ({ ...previous, choice: undefined }),
+			replace: true,
 		});
 	const groups = (selected ? [selected] : profiles).map((profile) => ({
 		profile,
@@ -120,6 +141,22 @@ function ChannelsPage() {
 					buffer={buffer}
 					defaultProfileId={panel?.profileId}
 				/>
+			</SidePanel>
+			<SidePanel
+				open={choice !== null}
+				title="Choose accounts to add"
+				onClose={closePicker}
+			>
+				{choice ? (
+					<AccountPicker
+						picker={choice}
+						onCancel={closePicker}
+						onDone={(done) => {
+							setLocal(done);
+							closePicker();
+						}}
+					/>
+				) : null}
 			</SidePanel>
 		</>
 	);

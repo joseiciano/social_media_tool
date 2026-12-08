@@ -1,4 +1,4 @@
-import { getDb } from "@app/db";
+import { getDb, type Tx } from "@app/db";
 import type { ChannelRef, PlatformId, ProviderId } from "../contract/types";
 import {
 	ChannelNotFoundError,
@@ -55,8 +55,9 @@ function errorCode(error: unknown): unknown {
 export async function getChannel(
 	workspaceId: string,
 	channelId: string,
+	db: Pick<Tx, "query"> = getDb(),
 ): Promise<ChannelRef> {
-	const result = await getDb().query<ChannelRow>(
+	const result = await db.query<ChannelRow>(
 		`${SELECT_CHANNEL} WHERE c.workspace_id = $1 AND c.id = $2`,
 		[workspaceId, channelId],
 	);
@@ -112,6 +113,22 @@ export async function listChannelHealth(
 	}));
 }
 
+export function logChannelCreated(
+	workspaceId: string,
+	channelId: string,
+	input: Pick<NewChannel, "publishVia" | "platform">,
+): void {
+	console.log(
+		JSON.stringify({
+			level: "info",
+			msg: "channel_created",
+			channelId,
+			workspaceId,
+			provider: input.publishVia === "buffer" ? "buffer" : input.platform,
+		}),
+	);
+}
+
 export type NewChannel = {
 	profileId: string;
 	platform: PlatformId;
@@ -125,15 +142,18 @@ export type NewChannel = {
 
 /**
  * Create a channel in a profile of the workspace. The database refuses a credential of another
- * workspace or the wrong provider, and a second channel for the same account.
+ * workspace or the wrong provider, and a second channel for the same account. With `tx` the insert
+ * joins that transaction and the caller logs `channel_created` after it commits.
  */
 export async function createChannel(
 	workspaceId: string,
 	input: NewChannel,
+	tx?: Tx,
 ): Promise<ChannelRef> {
 	const id = crypto.randomUUID();
+	const db: Pick<Tx, "query"> = tx ?? getDb();
 	try {
-		const inserted = await getDb().query<{ id: string }>(
+		const inserted = await db.query<{ id: string }>(
 			`INSERT INTO channel
 				(id, workspace_id, profile_id, platform, external_account_id, handle, display_name,
 				publish_via, credential_id, vendor_channel_id)
@@ -165,16 +185,8 @@ export async function createChannel(
 		}
 		throw error;
 	}
-	console.log(
-		JSON.stringify({
-			level: "info",
-			msg: "channel_created",
-			channelId: id,
-			workspaceId,
-			provider: input.publishVia === "buffer" ? "buffer" : input.platform,
-		}),
-	);
-	return getChannel(workspaceId, id);
+	if (!tx) logChannelCreated(workspaceId, id, input);
+	return getChannel(workspaceId, id, db);
 }
 
 export type ConnectedAccount = {
