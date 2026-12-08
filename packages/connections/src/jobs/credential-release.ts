@@ -87,6 +87,12 @@ async function revokeAtProvider(
 			payload.credentialId,
 		);
 		if (!provider) return { revoked: false };
+		// A channel may have started using the credential since `isCurrent`: never revoke it then.
+		if (
+			!(await isCredentialUnused(payload.workspaceId, payload.credentialId))
+		) {
+			return { revoked: false };
+		}
 		const adapter = getAdapter(provider, env);
 		if (!adapter.capabilities.revoke || !adapter.revoke) {
 			return { revoked: false };
