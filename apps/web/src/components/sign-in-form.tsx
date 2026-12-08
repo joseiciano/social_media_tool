@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { SignInFieldErrors } from "../sign-in-input";
 
 type SignInFormProps = {
@@ -6,6 +7,8 @@ type SignInFormProps = {
 	errors: SignInFieldErrors;
 	formError: string | null;
 	pending: boolean;
+	/** Show the link to the reset page. False when the Worker has no mail transport. */
+	resetEnabled: boolean;
 	onEmailChange: (value: string) => void;
 	onPasswordChange: (value: string) => void;
 	onSubmit: () => void;
@@ -86,6 +89,16 @@ export function SignInForm(props: SignInFormProps) {
 					</p>
 				) : null}
 			</div>
+			{props.resetEnabled ? (
+				<div className="mt-2 text-right">
+					<Link
+						to="/forgot-password"
+						className="text-sm text-indigo-700 underline dark:text-indigo-300"
+					>
+						Forgot password?
+					</Link>
+				</div>
+			) : null}
 			<button
 				type="submit"
 				disabled={props.pending}

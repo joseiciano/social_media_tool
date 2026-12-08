@@ -10,6 +10,7 @@
 	},
 	"dependencies": {
 		"@app/db": "workspace:*",
+		"@app/mail": "workspace:*",
 		"@neondatabase/serverless": "1.2.2",
 		"better-auth": "1.7.29",
 		"kysely": "0.29.9",

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | ratelimit | health | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | reset | ratelimit | health | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -18,6 +18,10 @@ launch)
   [ -f "$ROOT/apps/web/.dev.vars" ] || cp "$ROOT/apps/web/.dev.vars.example" "$ROOT/apps/web/.dev.vars"
   [ -f "$ROOT/apps/jobs/.dev.vars" ] || cp "$ROOT/apps/jobs/.dev.vars.example" "$ROOT/apps/jobs/.dev.vars"
   if lsof -ti tcp:"$PORT" >/dev/null 2>&1; then echo "port $PORT already in use; refusing to double-drive" >&2; exit 1; fi
+  if [ "$PORT" != 5173 ] && lsof -ti tcp:5173 >/dev/null 2>&1; then echo "port 5173 is in use (a pnpm dev?). launch rewrites apps/web/.dev.vars, which would break it. Stop it first." >&2; exit 1; fi
+  # BETTER_AUTH_URL is fixed, not taken from requests, so pin it to this run's origin. cleanup restores the old line.
+  [ -f "$STATE/auth-url" ] || { grep '^BETTER_AUTH_URL=' "$ROOT/apps/web/.dev.vars" || echo 'BETTER_AUTH_URL=http://localhost:5173'; } > "$STATE/auth-url"
+  "$ROOT/scripts/pin-auth-url.sh" "$ROOT/apps/web/.dev.vars" "$BASE"
   (cd "$ROOT" && docker compose up -d --wait postgres wsproxy && scripts/db.sh up) > "$EV/db-setup.log" 2>&1 || { echo "database setup failed; see $EV/db-setup.log" >&2; exit 1; }
   cd "$ROOT/apps/web"
   nohup pnpm exec vite dev --port "$PORT" --strictPort > "$EV/dev-server.log" 2>&1 &
@@ -107,6 +111,32 @@ signin)
   out="$(curl -s -o /dev/null -w '%{http_code}' -H "cookie: $cookie" "$BASE/queue")"
   [ "$out" = 307 ]
   echo "PASS signin: $email signed in with a Max-Age cookie, wrong email and wrong password identical 401, /queue redirects signed out, sign-out ends the session" ;;
+reset)
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  pw="correct horse battery"; newpw="a brand new password"
+  ip="10.$((RANDOM % 256)).$((RANDOM % 256)).$((RANDOM % 256))"
+  post() { curl -s -D "$2" -o "$3" -w '%{http_code}' -XPOST "$BASE/api/auth/$1" -H 'content-type: application/json' -H "origin: $BASE" -H "CF-Connecting-IP: $ip" -d "$4"; }
+  [ "$(post sign-up/email "$EV/reset-up-headers.txt" "$EV/reset-up.json" "{\"email\":\"$email\",\"password\":\"$pw\",\"name\":\"$email\"}")" = 200 ]
+  curl -fs "$BASE/sign-in" | grep -q 'Forgot password?'
+  curl -fs "$BASE/forgot-password" | grep -q 'Reset your password'
+  [ "$(post request-password-reset "$EV/reset-req-headers.txt" "$EV/reset-req.json" "{\"email\":\"$email\",\"redirectTo\":\"/reset-password\"}")" = 200 ]
+  [ "$(post request-password-reset "$EV/reset-unknown-headers.txt" "$EV/reset-unknown.json" "{\"email\":\"nobody-$RANDOM@example.test\",\"redirectTo\":\"/reset-password\"}")" = 200 ]
+  cmp "$EV/reset-req.json" "$EV/reset-unknown.json"
+  curl -fs "$BASE/__dev/mail?to=$email" > "$EV/reset-mail.json"
+  link="$(python3 -c 'import json,re,sys;m=json.load(open(sys.argv[1]));assert len(m)==1;print(re.search(r"https?://\S+",m[0]["body"]).group(0))' "$EV/reset-mail.json")"
+  case "$link" in "$BASE/api/auth/reset-password/"*) ;; *) echo "link not on $BASE: $link" >&2; exit 1 ;; esac
+  grep -q "$link" "$EV/dev-server.log"
+  loc="$(curl -s -o /dev/null -w '%{redirect_url}' "$link")"
+  case "$loc" in "$BASE/reset-password?token="*) ;; *) echo "bad redirect: $loc" >&2; exit 1 ;; esac
+  token="${loc#*token=}"
+  curl -fs "$loc" | grep -q 'Choose a new password'
+  [ "$(post reset-password "$EV/reset-do-headers.txt" "$EV/reset-do.json" "{\"newPassword\":\"$newpw\",\"token\":\"$token\"}")" = 200 ]
+  [ "$(post sign-in/email "$EV/reset-in-headers.txt" "$EV/reset-in.json" "{\"email\":\"$email\",\"password\":\"$newpw\"}")" = 200 ]
+  [ "$(post sign-in/email "$EV/reset-old-headers.txt" "$EV/reset-old.json" "{\"email\":\"$email\",\"password\":\"$pw\"}")" = 401 ]
+  [ "$(post reset-password "$EV/reset-again-headers.txt" "$EV/reset-again.json" "{\"newPassword\":\"another new password\",\"token\":\"$token\"}")" = 400 ]
+  grep -q INVALID_TOKEN "$EV/reset-again.json"
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/__dev/mail")" = 200 ]
+  echo "PASS reset: link on $BASE printed in the dev log and recorded, new password set once and works, old password 401, reuse 400 INVALID_TOKEN, unknown email gets the same 200 as a known one" ;;
 ratelimit)
   left=$((60 - $(date +%S | sed 's/^0//')))
   [ "$left" -ge 10 ] || sleep $((left + 1))
@@ -142,7 +172,11 @@ cleanup)
     kill "$pid" 2>/dev/null || true
     rm -f "$STATE/pid" "$STATE/run"
   fi
+  if [ -f "$STATE/auth-url" ]; then
+    "$ROOT/scripts/pin-auth-url.sh" "$ROOT/apps/web/.dev.vars" "$(sed 's/^BETTER_AUTH_URL=//' "$STATE/auth-url")"
+    rm -f "$STATE/auth-url"
+  fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|ratelimit|health|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|reset|ratelimit|health|cleanup" >&2; exit 2 ;;
 esac

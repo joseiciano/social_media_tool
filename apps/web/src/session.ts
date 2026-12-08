@@ -10,7 +10,7 @@ import { authForRequest } from "./auth-handler";
 export function requireSession(): Promise<AppSession> {
 	const request = getRequest();
 	return requireSessionFor({
-		auth: authForRequest(request),
+		auth: authForRequest(),
 		pool: getDb(),
 		headers: request.headers,
 	});

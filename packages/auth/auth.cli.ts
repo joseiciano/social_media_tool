@@ -18,5 +18,6 @@ export const auth = betterAuth(
 	createAuthOptions({
 		pool: new Pool({ connectionString: config.connectionString, max: 2 }),
 		secret: "cli-only-secret-never-used-at-runtime",
+		baseURL: "http://localhost:5173",
 	}),
 );

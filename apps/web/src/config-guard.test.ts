@@ -6,6 +6,7 @@ const r2 = { get: () => null, put: () => null, head: () => null };
 const full = {
 	DATABASE_URL: "postgres://u:pw@h/db",
 	BETTER_AUTH_SECRET: "top-secret-value",
+	BETTER_AUTH_URL: "https://app.example.test",
 	MEDIA: r2,
 	HEARTBEAT_KV: kv,
 	NOOP_WORKFLOW: { create: () => null, get: () => null },

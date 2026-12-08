@@ -156,6 +156,7 @@ describe("sign-in rate limits", () => {
 		const options = createAuthOptions({
 			pool: {} as Pool,
 			secret: SECRET,
+			baseURL: ORIGIN,
 		});
 		expect(options.rateLimit.enabled).toBe(false);
 	});
