@@ -22,4 +22,4 @@ Preconditions: launched and doctor ok.
 ## Gotchas
 
 - Use a fresh email for each run; accounts stay in the local database until `pnpm db:reset`.
-- Sign-in does not exist yet (ticket 05); clear cookies to leave the session.
+- Use the Sign out button (or clear cookies) to leave the session.

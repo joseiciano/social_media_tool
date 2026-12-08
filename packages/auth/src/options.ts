@@ -4,6 +4,7 @@ import { PostgresDialect } from "kysely";
 
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 128;
+export const SESSION_LIFETIME_SECONDS = 60 * 60 * 24 * 30;
 
 type PostgresPool = ConstructorParameters<typeof PostgresDialect>[0]["pool"];
 
@@ -34,6 +35,13 @@ export function createAuthOptions(config: AuthConfig) {
 			maxPasswordLength: MAX_PASSWORD_LENGTH,
 			autoSignIn: true,
 			requireEmailVerification: false,
+		},
+		// Persistent cookie (Max-Age) so the session survives a browser restart.
+		// cookieCache stays off: account deletion must end sessions on every device at once.
+		session: {
+			expiresIn: SESSION_LIFETIME_SECONDS,
+			updateAge: 60 * 60 * 24,
+			cookieCache: { enabled: false },
 		},
 		rateLimit: { enabled: false },
 	} satisfies BetterAuthOptions;

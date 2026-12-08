@@ -1,6 +1,6 @@
 # Home page
 
-A visitor opens the app root and sees the heading "Social Media Tool" styled by Tailwind, in light or dark scheme following the system.
+A visitor opens `/sign-in` (the root `/` redirects there when signed out) and sees the heading "Sign in" styled by Tailwind, in light or dark scheme following the system.
 
 ## Sub-features
 
@@ -10,7 +10,7 @@ A visitor opens the app root and sees the heading "Social Media Tool" styled by 
 
 ## How to get to it (user POV)
 
-- Open `http://localhost:5199/`.
+- Open `http://localhost:5199/sign-in`.
 
 ## Driving it with verify.sh and Chrome
 

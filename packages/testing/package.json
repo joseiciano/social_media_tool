@@ -1,0 +1,16 @@
+{
+	"name": "@app/testing",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@app/auth": "workspace:*",
+		"@app/db": "workspace:*",
+		"@neondatabase/serverless": "1.2.2"
+	}
+}
