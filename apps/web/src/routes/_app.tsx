@@ -1,0 +1,87 @@
+import {
+	createFileRoute,
+	Outlet,
+	useRouterState,
+} from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { AccountMenu } from "../components/account-menu";
+import { Icon } from "../components/icon";
+import { Logo } from "../components/logo";
+import { Sidebar } from "../components/sidebar";
+import { requireSignedIn } from "../route-guard";
+
+const SIDEBAR_ID = "sidebar";
+
+export const Route = createFileRoute("/_app")({
+	beforeLoad: ({ location }) => requireSignedIn(location),
+	component: AppShell,
+});
+
+function AppShell() {
+	const { email } = Route.useRouteContext();
+	const [menuOpen, setMenuOpen] = useState(false);
+	const menuButtonRef = useRef<HTMLButtonElement>(null);
+	const mainRef = useRef<HTMLElement>(null);
+	const lastPathname = useRef<string | null>(null);
+	const pathname = useRouterState({ select: (s) => s.location.pathname });
+
+	// A link click inside the open phone panel closes it; focus goes to the page, not <body>.
+	useEffect(() => {
+		if (lastPathname.current === null || lastPathname.current === pathname) {
+			lastPathname.current = pathname;
+			return;
+		}
+		lastPathname.current = pathname;
+		if (menuOpen) {
+			setMenuOpen(false);
+			mainRef.current?.focus();
+		}
+	}, [pathname, menuOpen]);
+
+	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the phone menu
+		<div
+			className="min-h-dvh bg-slate-50 text-slate-900 md:flex dark:bg-slate-950 dark:text-slate-100"
+			onKeyDown={(event) => {
+				if (event.key === "Escape" && menuOpen) {
+					setMenuOpen(false);
+					menuButtonRef.current?.focus();
+				}
+			}}
+		>
+			<a
+				href="#content"
+				className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-slate-900 focus:shadow-lg dark:focus:bg-slate-900 dark:focus:text-slate-100"
+			>
+				Skip to content
+			</a>
+			<header className="flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 md:hidden dark:border-slate-800 dark:bg-slate-900">
+				<Logo />
+				<button
+					ref={menuButtonRef}
+					type="button"
+					aria-expanded={menuOpen}
+					aria-controls={SIDEBAR_ID}
+					onClick={() => setMenuOpen((value) => !value)}
+					className="rounded-md p-2 hover:bg-slate-100 dark:hover:bg-slate-800"
+				>
+					<Icon name={menuOpen ? "close" : "menu"} />
+					<span className="sr-only">Menu</span>
+				</button>
+			</header>
+			<Sidebar
+				id={SIDEBAR_ID}
+				open={menuOpen}
+				account={<AccountMenu email={email} />}
+			/>
+			<main
+				ref={mainRef}
+				id="content"
+				tabIndex={-1}
+				className="min-w-0 flex-1 px-4 py-6 focus:outline-none md:px-8"
+			>
+				<Outlet />
+			</main>
+		</div>
+	);
+}

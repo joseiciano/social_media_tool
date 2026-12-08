@@ -1,5 +1,5 @@
 import { expectNoSeriousAxeViolations } from "./axe";
-import { expect, test } from "./fixtures";
+import { expect, expectSignedInAs, test } from "./fixtures";
 
 const PASSWORD = "correct horse battery";
 
@@ -13,8 +13,8 @@ test("sign-up lands on the home page signed in", async ({ page }) => {
 	await page.getByLabel("Email").fill(email);
 	await page.getByLabel("Password").fill(PASSWORD);
 	await page.getByRole("button", { name: "Create account" }).click();
-	await expect(page).toHaveURL("/");
-	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+	await expect(page).toHaveURL("/channels");
+	await expectSignedInAs(page, email);
 });
 
 test("sign-up shows errors for an invalid email and a short password", async ({
@@ -40,7 +40,7 @@ test("sign-up for a registered email shows the already-registered message", asyn
 	await page.getByLabel("Email").fill(email);
 	await page.getByLabel("Password").fill(PASSWORD);
 	await page.getByRole("button", { name: "Create account" }).click();
-	await expect(page).toHaveURL("/");
+	await expect(page).toHaveURL("/channels");
 	await context.clearCookies();
 	await page.goto("/sign-up");
 	await page.getByLabel("Email").fill(email);
