@@ -3,13 +3,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { z } from "zod";
 import { AccountPicker } from "../../components/channels/account-picker";
+import { AttentionBanner } from "../../components/channels/attention-banner";
 import { ChannelsHeader } from "../../components/channels/channels-header";
 import { ConnectPanel } from "../../components/channels/connect-panel";
 import { NewProfileForm } from "../../components/channels/new-profile-form";
 import { ProfileGroup } from "../../components/channels/profile-group";
 import { SidePanel } from "../../components/channels/side-panel";
 import { EmptyState } from "../../components/empty-state";
-import { Icon } from "../../components/icon";
 import {
 	describeResult,
 	LiveMessage,
@@ -21,6 +21,7 @@ const ChannelsSearch = z.object({
 	result: ResultCode.optional().catch(undefined),
 	provider: ProviderIdSchema.optional().catch(undefined),
 	in: z.uuid().optional().catch(undefined),
+	channel: z.uuid().optional().catch(undefined),
 	choice: z.uuid().optional().catch(undefined),
 });
 
@@ -29,10 +30,15 @@ export const Route = createFileRoute("/_app/channels")({
 	loaderDeps: ({ search }) => ({
 		profile: search.profile,
 		choice: search.choice,
+		wrongAccount: search.result === "wrong_account",
 	}),
 	loader: ({ deps }) =>
 		listChannelsPage({
-			data: { profile: deps.profile, choice: deps.choice },
+			data: {
+				profile: deps.profile,
+				choice: deps.choice,
+				wrongAccount: deps.wrongAccount,
+			},
 		}),
 	component: ChannelsPage,
 });
@@ -43,7 +49,8 @@ const CHOICE_GONE: PageMessage = {
 };
 
 function ChannelsPage() {
-	const { channels, providers, buffer, choice } = Route.useLoaderData();
+	const { channels, providers, buffer, choice, signedInAs } =
+		Route.useLoaderData();
 	const navigate = Route.useNavigate();
 	const { profiles } = Route.useRouteContext();
 	const search = Route.useSearch();
@@ -65,6 +72,9 @@ function ChannelsPage() {
 			result: search.result,
 			provider: search.provider,
 			profileName,
+			channelHandle: channels.find((channel) => channel.id === search.channel)
+				?.handle,
+			signedInAs,
 		});
 	const closePicker = () =>
 		void navigate({
@@ -99,21 +109,7 @@ function ChannelsPage() {
 				/>
 			) : null}
 			<LiveMessage message={message} />
-			{attention.length > 0 ? (
-				<div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500 dark:bg-amber-950 dark:text-amber-100">
-					<Icon name="warn" className="h-4 w-4 shrink-0" />
-					<strong>
-						{attention.length === 1
-							? "1 account needs attention."
-							: `${attention.length} accounts need attention.`}
-					</strong>
-					{attention.map((channel) => (
-						<span key={channel.id}>
-							{channel.handle}: {channel.statusReason ?? "sign-in expired"}.
-						</span>
-					))}
-				</div>
-			) : null}
+			<AttentionBanner channels={attention} />
 			{noChannels ? (
 				<EmptyState
 					icon="channels"

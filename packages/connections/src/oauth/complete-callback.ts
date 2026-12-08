@@ -11,6 +11,7 @@ import { upsertCredential } from "../stores/credential-store";
 import { DuplicateChannelError } from "../stores/errors";
 import { consumeAttempt, type OauthAttempt } from "./attempt-store";
 import { logConnectEvent } from "./log";
+import { completeReconnect } from "./reconnect";
 import {
 	type ConnectOutcome,
 	ProviderIdSchema,
@@ -100,6 +101,27 @@ export async function completeCallback(input: {
 		return done("cancelled");
 	}
 
+	if (attempt.intent === "reconnect") {
+		const reconnect = await completeReconnect({
+			env,
+			keyRing: input.keyRing,
+			session,
+			adapter,
+			attempt,
+			params: input.params,
+			ctx: {
+				env,
+				fetch: input.fetch ?? globalThis.fetch.bind(globalThis),
+				log: () => undefined,
+				now: () => new Date(),
+			},
+			requestId,
+		});
+		if (reconnect.kind === "failed")
+			return fail(reconnect.code, reconnect.reason);
+		const { outcome } = reconnect;
+		return { location: resultLocation(outcome), outcome };
+	}
 	if (attempt.intent !== "connect") return fail("invalid_request", "intent");
 	const platform = attempt.platform as PlatformId | null;
 	if (!attempt.profileId || !platform)

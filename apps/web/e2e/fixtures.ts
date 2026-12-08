@@ -77,3 +77,28 @@ export async function createProfileFor(
 		return createProfile(workspaceId, { name });
 	});
 }
+
+/** The ids of the only channel in the workspace of the user with this email: the Fake faults route needs the credential id. */
+export async function onlyChannelFor(
+	email: string,
+): Promise<{ channelId: string; credentialId: string }> {
+	return withStepDb(dbConfig, async () => {
+		const result = await getDb().query(
+			`SELECT c.id, c.credential_id
+			FROM channel c
+			JOIN workspace w ON w.id = c.workspace_id
+			JOIN "user" u ON u.id = w.owner_user_id
+			WHERE u.email = $1`,
+			[email],
+		);
+		const row = result.rows[0];
+		if (
+			result.rows.length !== 1 ||
+			typeof row?.id !== "string" ||
+			typeof row?.credential_id !== "string"
+		) {
+			throw new Error(`Expected one channel for ${email}`);
+		}
+		return { channelId: row.id, credentialId: row.credential_id };
+	});
+}

@@ -292,3 +292,34 @@ export async function touchLastUsed(
 		[credentialId, workspaceId],
 	);
 }
+
+/** The vendor account id a stored credential belongs to, or `CredentialNotFoundError`. */
+export async function getCredentialAccountId(
+	workspaceId: string,
+	credentialId: string,
+): Promise<string> {
+	const result = await getDb().query<{ external_account_id: string }>(
+		`SELECT external_account_id FROM provider_credential WHERE id = $1 AND workspace_id = $2`,
+		[credentialId, workspaceId],
+	);
+	const row = result.rows[0];
+	if (!row) throw new CredentialNotFoundError();
+	return row.external_account_id;
+}
+
+/** True when a channel of the workspace uses the credential stored for this vendor account. */
+export async function accountHasChannels(
+	workspaceId: string,
+	provider: ProviderId,
+	externalAccountId: string,
+): Promise<boolean> {
+	const result = await getDb().query(
+		`SELECT 1
+		FROM provider_credential pc
+		JOIN channel c ON c.credential_id = pc.id AND c.workspace_id = pc.workspace_id
+		WHERE pc.workspace_id = $1 AND pc.provider = $2 AND pc.external_account_id = $3
+		LIMIT 1`,
+		[workspaceId, provider, externalAccountId],
+	);
+	return result.rows.length > 0;
+}

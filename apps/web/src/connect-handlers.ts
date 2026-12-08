@@ -7,6 +7,8 @@ import {
 	startAuthorization,
 } from "@app/connections";
 
+import { WRONG_ACCOUNT_COOKIE } from "./wrong-account-cookie";
+
 type ConnectEnv = Env & { TOKEN_ENCRYPTION_KEY_PREVIOUS?: string };
 
 type Session = { userId: string; workspaceId: string };
@@ -20,10 +22,10 @@ export function keyRingFor(env: ConnectEnv) {
 	});
 }
 
-function redirect(location: string): Response {
+function redirect(location: string, extra?: Record<string, string>): Response {
 	return new Response(null, {
 		status: 302,
-		headers: { location, "cache-control": "no-store" },
+		headers: { location, "cache-control": "no-store", ...extra },
 	});
 }
 
@@ -83,5 +85,12 @@ export async function handleConnectCallback(input: {
 		params: url.searchParams,
 		requestId: crypto.randomUUID(),
 	});
+	// The location carries no handle. The signed-in handle of a wrong-account reconnect goes in a cookie that the page reads once.
+	const signedInAs = result.outcome.signedInAs;
+	if (signedInAs) {
+		return redirect(result.location, {
+			"set-cookie": `${WRONG_ACCOUNT_COOKIE}=${encodeURIComponent(signedInAs)}; Path=/; Max-Age=120; HttpOnly; SameSite=Lax${url.protocol === "https:" ? "; Secure" : ""}`,
+		});
+	}
 	return redirect(result.location);
 }
