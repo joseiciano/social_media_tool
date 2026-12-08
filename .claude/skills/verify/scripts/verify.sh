@@ -406,6 +406,33 @@ channels)
   case "$loc" in "$BASE/channels?choice="*) ;; *) fail channels-buffer "with an active Buffer credential the start still gave: ${loc%%\?*}, expected /channels?choice=<id> (no sign-in)" ;; esac
   echo "PASS channels-buffer: Fake Buffer sign-in with 2 organizations gave the organization step, a channel before the organization was refused (400), organization 2 saved, the Buffer channel has publish_via buffer with the serviceId, plan limit cached (3), header says Buffer: 1 of 3, a second Through Buffer skipped the sign-in"
 
+  # publish method: the Buffer channel switches back to the platform API only through the platform sign-in, as the same account
+  mcid="$(psqlq "SELECT id FROM channel WHERE workspace_id = '$wid' AND publish_via = 'buffer'")"
+  [ -n "$mcid" ] || fail channels-method "no Buffer channel to switch"
+  mrow() { psqlq "SELECT publish_via || ',' || vendor_channel_id FROM channel WHERE id = '$mcid'"; }
+  handle="eve$RANDOM"
+  r="$(connect "intent=switch_to_api&channel=$mcid")" || fail channels-method "$r (GET /connect/fake/start?intent=switch_to_api&channel=<id>)"
+  [ "$r" = wrong_account ] || fail channels-method "a sign-in as another account gave $r, expected wrong_account"
+  [ "$(mrow)" = "buffer,fake-buffer-channel-$bh-o2-1" ] || fail channels-method "a wrong-account sign-in changed the channel row"
+  handle="$bh-o2-1"
+  r="$(connect "intent=switch_to_api&channel=$mcid")" || fail channels-method "$r (GET /connect/fake/start?intent=switch_to_api&channel=<id>)"
+  [ "$r" = switched_to_api ] || fail channels-method "the sign-in as the channel's own account gave $r, expected switched_to_api"
+  [ "$(mrow)" = "api,fake-channel-$bh-o2-1" ] || fail channels-method "the channel is not publish_via api with the platform channel id"
+  [ "$(psqlq "SELECT pc.provider FROM channel c JOIN provider_credential pc ON pc.id = c.credential_id WHERE c.id = '$mcid'")" = fake ] || fail channels-method "the channel does not use the Fake credential"
+  gone=""
+  for _ in $(seq 1 40); do
+    [ "$(psqlq "SELECT count(*) FROM provider_credential WHERE id = '$bcred'")" = 0 ] && { gone=1; break; }
+    sleep 1
+  done
+  [ -n "$gone" ] || fail channels-method "the Buffer credential no channel uses was not released within 40s (credential-release job)"
+  mup() {
+    curl -s -o "$EV/channels-method-$1.json" -w '%{http_code}' -XPOST "$BASE/_serverFn/$upid" -H 'x-tsr-serverFn: true' -H 'content-type: application/json' -H "origin: $BASE" -H "cookie: $cookie" \
+      -d "{\"t\":{\"t\":10,\"i\":0,\"p\":{\"k\":[\"data\",\"context\"],\"v\":[{\"t\":10,\"i\":1,\"p\":{\"k\":[\"channelId\",\"publishVia\",\"bufferChannelId\"],\"v\":[{\"t\":1,\"s\":\"$mcid\"},{\"t\":1,\"s\":\"buffer\"},{\"t\":1,\"s\":\"fake-buffer-channel-$bh-o2-1\"}]},\"o\":0},{\"t\":10,\"i\":2,\"p\":{\"k\":[],\"v\":[]},\"o\":0}]},\"o\":0},\"f\":127,\"m\":[]}"
+  }
+  [ "$(mup back)" = 404 ] || fail channels-method "updateChannel to Buffer without a Buffer credential did not answer 404"
+  [ "$(mrow)" = "api,fake-channel-$bh-o2-1" ] || fail channels-method "the refused switch to Buffer changed the channel"
+  echo "PASS channels-method: switch_to_api as another account gave wrong_account and changed nothing; as the channel's own account it gave switched_to_api (publish_via api, platform channel id, Fake credential), the unused Buffer credential was released, and updateChannel to Buffer with no Buffer credential answered 404 with the row unchanged"
+
   tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/channels-log.txt"
   ! grep -Eq 'fake-[ar]t-|"accessToken"|"refreshToken"|code_verifier' "$EV/channels-log.txt" || fail channels-logs "a token, verifier or secret field appears in the dev server log"
   for ev in channel_created credential_reconnect_needed channel_changed channel_disconnected organization_selected; do
