@@ -59,18 +59,27 @@ export class ProfileNotFoundError extends Error {
 }
 
 /**
- * The workspace's profiles in creation order. The account count is 0 until
- * connections-core adds its table; only the count query changes then.
+ * The workspace's profiles in creation order. The account count is the number of
+ * `channel` rows of each profile, read with a join so this package does not import
+ * `@app/connections`.
  */
 export async function listProfiles(workspaceId: string): Promise<Profile[]> {
 	const result = await getDb().query(
-		`SELECT id, name, color FROM profile WHERE workspace_id = $1 ORDER BY created_at, id`,
+		`SELECT p.id, p.name, p.color, count(c.id)::int AS account_count
+		FROM profile p
+		LEFT JOIN channel c ON c.profile_id = p.id AND c.workspace_id = p.workspace_id
+		WHERE p.workspace_id = $1
+		GROUP BY p.id
+		ORDER BY p.created_at, p.id`,
 		[workspaceId],
 	);
 	return z
-		.array(ProfileRow)
+		.array(ProfileRow.extend({ account_count: z.number().int() }))
 		.parse(result.rows)
-		.map((row) => ({ ...row, accountCount: 0 }));
+		.map(({ account_count, ...row }) => ({
+			...row,
+			accountCount: account_count,
+		}));
 }
 
 /**
