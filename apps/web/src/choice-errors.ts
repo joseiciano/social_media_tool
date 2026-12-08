@@ -1,4 +1,5 @@
 import {
+	ChannelNotFoundError,
 	ChannelProfileNotFoundError,
 	ChoiceNotFoundError,
 	DuplicateChannelError,
@@ -19,6 +20,7 @@ function map(error: unknown): Mapped | null {
 		return { status: 409, code: error.code, message: error.message };
 	}
 	if (
+		error instanceof ChannelNotFoundError ||
 		error instanceof ChannelProfileNotFoundError ||
 		error instanceof InvalidChannelCredentialError
 	) {
@@ -27,7 +29,7 @@ function map(error: unknown): Mapped | null {
 	return null;
 }
 
-/** The HTTP response for an account choice domain error, or null for any other error. */
+/** The HTTP response for an account choice or channel domain error, or null for any other error. */
 export function choiceErrorResponse(error: unknown): Response | null {
 	const mapped = map(error);
 	if (!mapped) return null;

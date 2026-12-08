@@ -1,7 +1,10 @@
 import { env } from "cloudflare:workers";
 import {
+	ChannelNotFoundError,
 	ChooseAccountsInput,
 	chooseAccounts as chooseAccountsFor,
+	DisconnectChannelInput,
+	disconnectChannel as disconnectChannelFor,
 	InvalidChoiceSelectionError,
 } from "@app/connections";
 import { createServerFn } from "@tanstack/react-start";
@@ -76,6 +79,32 @@ export const chooseAccounts = createServerFn({ method: "POST" })
 				requestId: crypto.randomUUID(),
 			});
 			return { created: channels.length };
+		} catch (error) {
+			const response = choiceErrorResponse(error);
+			if (response) throw response;
+			throw error;
+		}
+	});
+
+/**
+ * Remove one channel of the session workspace and start the release of its credential. Takes no
+ * workspace id: the session decides, and a channel of another workspace is a 404.
+ */
+export const disconnectChannel = createServerFn({ method: "POST" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => {
+		const parsed = DisconnectChannelInput.safeParse(data);
+		if (parsed.success) return parsed.data;
+		throw choiceErrorResponse(new ChannelNotFoundError());
+	})
+	.handler(async ({ context, data }) => {
+		try {
+			await disconnectChannelFor({
+				workspaceId: context.session.workspaceId,
+				channelId: data.channelId,
+				requestId: crypto.randomUUID(),
+			});
+			return { disconnected: true as const };
 		} catch (error) {
 			const response = choiceErrorResponse(error);
 			if (response) throw response;

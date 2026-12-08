@@ -15,6 +15,7 @@ export function ProfileGroup(props: {
 	profile: Profile;
 	channels: ChannelCardData[];
 	onConnect: () => void;
+	onSelect: (channel: ChannelCardData) => void;
 }) {
 	const { profile, channels } = props;
 	const headingId = `profile-${profile.id}`;
@@ -34,7 +35,11 @@ export function ProfileGroup(props: {
 			</div>
 			<ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 				{channels.map((channel) => (
-					<ChannelCard key={channel.id} channel={channel} />
+					<ChannelCard
+						key={channel.id}
+						channel={channel}
+						onSelect={props.onSelect}
+					/>
 				))}
 				<li>
 					<button
