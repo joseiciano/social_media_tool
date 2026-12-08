@@ -16,6 +16,7 @@
 		"db:reset": "scripts/db.sh reset",
 		"timer": "scripts/timer.sh",
 		"account:delete-retry": "scripts/account-delete-retry.sh",
+		"deploy": "scripts/deploy.sh",
 		"tunnel": "cloudflared tunnel --url http://localhost:5173"
 	},
 	"devDependencies": {
