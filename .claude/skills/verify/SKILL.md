@@ -21,7 +21,7 @@ All commands run from the repo root through one helper:
 - Ready means `GET /` returns 200. The script waits up to 60 seconds.
 - Refuses to start when the port is taken: never drive an instance you did not start.
 - Miniflare state lives in `apps/web/.wrangler/` and is shared with a normal `pnpm dev`. Do not run both at once.
-- Postgres and Docker are not part of the app yet; no seed data is needed.
+- Runs `docker compose up -d --wait postgres wsproxy` and `scripts/db.sh up` (dbmate) before Vite, so Docker must be running. The containers stay up after `cleanup`. No seed data is needed.
 
 ## Doctor
 
@@ -29,20 +29,21 @@ All commands run from the repo root through one helper:
 .claude/skills/verify/scripts/verify.sh doctor
 ```
 
-Read-only. Checks that the recorded PID is alive, the port is listening, and the page contains `Social Media Tool`. Run it first when anything looks off.
+Read-only. Checks that the recorded PID is alive, the port is listening, the `postgres` and `wsproxy` containers are running, and the page contains `Social Media Tool`. Run it first when anything looks off.
 
 ## Drive
 
 ```
 .claude/skills/verify/scripts/verify.sh home       # page, Tailwind, screenshot
-.claude/skills/verify/scripts/verify.sh workflow   # web Worker creates and reads a Jobs Worker Workflow
+.claude/skills/verify/scripts/verify.sh workflow   # web Worker creates and reads a Jobs Worker Workflow (its step queries Postgres)
+.claude/skills/verify/scripts/verify.sh db         # web Worker queries Postgres with getDb(); one request log line
 ```
 
 Each prints `PASS ...` or fails with a non-zero exit. For anything beyond these, use the Chrome MCP tools against `http://localhost:5199` and prefer ARIA roles and accessible names.
 
 ## Evidence
 
-Written to `.claude/skills/verify/evidence/<run id>/` (gitignored): `dev-server.log`, `home.html`, `styles.css.js`, `home-light.png`, `workflow-create.json`, `workflow-status.json`.
+Written to `.claude/skills/verify/evidence/<run id>/` (gitignored): `dev-server.log`, `home.html`, `styles.css.js`, `home-light.png`, `workflow-create.json`, `workflow-status.json`, `db-setup.log`, `db-query.json`, `request-log-line.json`.
 
 - Drive the real routes. `/__dev/workflows` is the shipped dev route (needs `DEV_ROUTES=1`, set by `.dev.vars.example`), not a test-only hook.
 - Report the PASS lines plus the evidence path. Look at the screenshot; a PASS line alone does not show the page is styled.

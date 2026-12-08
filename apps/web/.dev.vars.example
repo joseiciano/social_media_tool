@@ -1,1 +1,5 @@
 DEV_ROUTES=1
+DATABASE_URL=postgres://postgres:postgres@postgres:5432/app?sslmode=disable
+DB_WS_PROXY=localhost:54321/v1
+# Used only by dbmate (pnpm db:migrate, pnpm db:reset), from the host.
+DIRECT_DATABASE_URL=postgres://postgres:postgres@localhost:54320/app?sslmode=disable

@@ -1,7 +1,7 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "app-web",
-	"main": "@tanstack/react-start/server-entry",
+	"main": "src/server.ts",
 	"compatibility_date": "2026-08-04",
 	"compatibility_flags": ["nodejs_compat"],
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "app-media" }],
