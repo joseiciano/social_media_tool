@@ -6,5 +6,5 @@
 			"@cloudflare/vitest-plugin/types"
 		]
 	},
-	"include": ["src"]
+	"include": ["src", "testing"]
 }

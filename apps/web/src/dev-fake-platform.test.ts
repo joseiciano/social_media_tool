@@ -1,0 +1,302 @@
+import { env } from "cloudflare:workers";
+import {
+	getAdapter,
+	ReconnectNeededError,
+	RetryableError,
+} from "@app/connections";
+import { describe, expect, it } from "vitest";
+import {
+	handleFakeAuthorizeGet,
+	handleFakeAuthorizePost,
+	handleFakeCalls,
+	handleFakeFaults,
+} from "./dev-fake-platform";
+
+const on = {
+	...env,
+	DEV_ROUTES: "1",
+	BETTER_AUTH_URL: "http://localhost:5173",
+};
+const off = { ...on, DEV_ROUTES: undefined } as unknown as typeof on;
+const zero = { ...on, DEV_ROUTES: "0" };
+const REDIRECT = "http://localhost:5173/connect/fake/callback";
+
+const authorizeUrl = (redirect = REDIRECT, state = "st-1") =>
+	new URL(
+		`http://localhost:5173/__dev/fake-oauth/authorize?redirect_uri=${encodeURIComponent(redirect)}&state=${state}`,
+	);
+
+function post(fields: Record<string, string>) {
+	return new Request("http://localhost:5173/__dev/fake-oauth/authorize", {
+		method: "POST",
+		body: new URLSearchParams(fields),
+	});
+}
+
+const faultsRequest = (body: unknown) =>
+	new Request("http://localhost:5173/__dev/fake-platform/faults", {
+		method: "POST",
+		body: typeof body === "string" ? body : JSON.stringify(body),
+	});
+
+describe("without DEV_ROUTES=1 every Fake route is 404", () => {
+	it.each([
+		["unset", off],
+		["0", zero],
+	])("DEV_ROUTES %s", async (_label, e) => {
+		expect(handleFakeAuthorizeGet(e, authorizeUrl()).status).toBe(404);
+		expect(
+			(
+				await handleFakeAuthorizePost(
+					e,
+					post({
+						redirect_uri: REDIRECT,
+						state: "s",
+						handle: "a",
+						accounts: "1",
+					}),
+				)
+			).status,
+		).toBe(404);
+		expect(
+			(await handleFakeFaults(e, faultsRequest({ refresh: "reconnect" })))
+				.status,
+		).toBe(404);
+		expect((await handleFakeCalls(e, new URL("http://x/calls"))).status).toBe(
+			404,
+		);
+	});
+
+	it("does not store a fault when the flag is off", async () => {
+		await handleFakeFaults(off, faultsRequest({ refresh: "permanent" }));
+		expect(await env.HEARTBEAT_KV.get("fake:fault:refresh")).toBeNull();
+	});
+});
+
+describe("sign-in page", () => {
+	it("shows a handle field, Number of accounts, Allow and Deny", async () => {
+		const response = handleFakeAuthorizeGet(on, authorizeUrl());
+		expect(response.status).toBe(200);
+		expect(response.headers.get("content-type")).toContain("text/html");
+		const html = await response.text();
+		expect(html).toContain('for="handle"');
+		expect(html).toContain("Number of accounts");
+		expect(html).toContain('min="1" max="3"');
+		expect(html).toContain(">Allow<");
+		expect(html).toContain(">Deny<");
+		expect(html).toContain('<html lang="en">');
+	});
+
+	it("escapes the state it echoes", async () => {
+		const response = handleFakeAuthorizeGet(
+			on,
+			authorizeUrl(REDIRECT, '"><script>x</script>'),
+		);
+		const html = await response.text();
+		expect(html).not.toContain("<script>x");
+		expect(html).toContain("&lt;script&gt;");
+	});
+
+	it.each([
+		["another origin", "https://evil.example/connect/fake/callback"],
+		["another path", "http://localhost:5173/channels"],
+		["a query string", `${REDIRECT}?x=1`],
+		["a fragment", `${REDIRECT}#x`],
+		["not a url", "not a url"],
+		["a javascript url", "javascript:alert(1)"],
+	])("refuses a redirect to %s", async (_label, redirect) => {
+		expect(handleFakeAuthorizeGet(on, authorizeUrl(redirect)).status).toBe(400);
+		const response = await handleFakeAuthorizePost(
+			on,
+			post({
+				redirect_uri: redirect,
+				state: "s",
+				handle: "ada",
+				accounts: "1",
+				decision: "allow",
+			}),
+		);
+		expect(response.status).toBe(400);
+		expect(response.headers.get("location")).toBeNull();
+	});
+
+	it("refuses a missing state", () => {
+		const url = new URL(authorizeUrl());
+		url.searchParams.delete("state");
+		expect(handleFakeAuthorizeGet(on, url).status).toBe(400);
+	});
+
+	it("Allow redirects to the callback with a code the adapter accepts, and the state", async () => {
+		const response = await handleFakeAuthorizePost(
+			on,
+			post({
+				redirect_uri: REDIRECT,
+				state: "st-9",
+				handle: "ada",
+				accounts: "2",
+				decision: "allow",
+			}),
+		);
+		expect(response.status).toBe(303);
+		const target = new URL(response.headers.get("location") ?? "");
+		expect(target.origin + target.pathname).toBe(REDIRECT);
+		expect(target.searchParams.get("state")).toBe("st-9");
+		expect(target.searchParams.get("error")).toBeNull();
+		const adapter = getAdapter("fake", on);
+		const { credential } = await adapter.completeAuthorization(
+			{ env: on, fetch, log: () => undefined, now: () => new Date() },
+			{ redirectUri: REDIRECT, params: target.searchParams, pending: null },
+		);
+		expect(credential.externalAccountId).toBe("ada");
+		expect((credential.secret as { accountCount: number }).accountCount).toBe(
+			2,
+		);
+	});
+
+	it("Deny redirects with error=access_denied and the state, and no code", async () => {
+		const response = await handleFakeAuthorizePost(
+			on,
+			post({ redirect_uri: REDIRECT, state: "st-9", decision: "deny" }),
+		);
+		expect(response.status).toBe(303);
+		const target = new URL(response.headers.get("location") ?? "");
+		expect(target.searchParams.get("error")).toBe("access_denied");
+		expect(target.searchParams.get("state")).toBe("st-9");
+		expect(target.searchParams.get("code")).toBeNull();
+	});
+
+	it.each([
+		["an empty handle", { handle: "", accounts: "1" }],
+		["a handle with a space", { handle: "a b", accounts: "1" }],
+		["zero accounts", { handle: "ada", accounts: "0" }],
+		["four accounts", { handle: "ada", accounts: "4" }],
+		["a fractional count", { handle: "ada", accounts: "1.5" }],
+	])("Allow with %s is 400", async (_label, fields) => {
+		const response = await handleFakeAuthorizePost(
+			on,
+			post({
+				redirect_uri: REDIRECT,
+				state: "s",
+				decision: "allow",
+				...fields,
+			}),
+		);
+		expect(response.status).toBe(400);
+	});
+
+	it("answers 400 to a body that is not a form", async () => {
+		const response = await handleFakeAuthorizePost(
+			on,
+			new Request("http://x/", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: "{}",
+			}),
+		);
+		expect(response.status).toBe(400);
+	});
+});
+
+describe("faults and calls routes", () => {
+	const cred = () => ({
+		credentialId: `cred-${crypto.randomUUID()}`,
+		workspaceId: "w",
+		externalAccountId: "ada",
+		secret: {
+			accessToken: "fake-at-1",
+			refreshToken: `fake-rt-${crypto.randomUUID()}`,
+			handle: "ada",
+			accountCount: 1,
+		},
+		accessExpiresAt: new Date(Date.now() + 3_600_000),
+		refreshExpiresAt: null,
+		scopes: [],
+	});
+	const ctx = () => ({
+		env: on,
+		fetch,
+		log: () => undefined,
+		now: () => new Date(),
+	});
+
+	it("POST faults then a refresh fails as set, and GET calls lists it", async () => {
+		const adapter = getAdapter("fake", on);
+		const c = cred();
+		const set = await handleFakeFaults(
+			on,
+			faultsRequest({ refresh: "reconnect" }),
+		);
+		expect(set.status).toBe(200);
+		await expect(adapter.refresh?.(ctx(), c)).rejects.toBeInstanceOf(
+			ReconnectNeededError,
+		);
+		await expect(adapter.refresh?.(ctx(), c)).resolves.toBeDefined();
+		const listed = await handleFakeCalls(
+			on,
+			new URL(`http://x/calls?credentialId=${c.credentialId}`),
+		);
+		const body = (await listed.json()) as {
+			calls: { call: string; outcome: string; credentialId: string }[];
+		};
+		expect(body.calls.map((call) => [call.call, call.outcome])).toEqual([
+			["refresh", "reconnect"],
+			["refresh", "ok"],
+		]);
+		expect(JSON.stringify(body)).not.toContain(c.secret.refreshToken);
+	});
+
+	it("GET calls without a filter lists calls of every credential", async () => {
+		const adapter = getAdapter("fake", on);
+		const a = cred();
+		const b = cred();
+		await adapter.listAccounts(ctx(), a, "fake");
+		await adapter.listAccounts(ctx(), b, "fake");
+		const body = (await (
+			await handleFakeCalls(on, new URL("http://x/calls"))
+		).json()) as {
+			calls: { credentialId: string }[];
+		};
+		const ids = body.calls.map((call) => call.credentialId);
+		expect(ids).toContain(a.credentialId);
+		expect(ids).toContain(b.credentialId);
+	});
+
+	it("a retryable fault makes the next refresh retryable", async () => {
+		const adapter = getAdapter("fake", on);
+		await handleFakeFaults(on, faultsRequest({ refresh: "retryable" }));
+		await expect(adapter.refresh?.(ctx(), cred())).rejects.toBeInstanceOf(
+			RetryableError,
+		);
+	});
+
+	it("expireAccess makes the credential's access token fail at once", async () => {
+		const adapter = getAdapter("fake", on);
+		const c = cred();
+		const set = await handleFakeFaults(
+			on,
+			faultsRequest({ expireAccess: c.credentialId }),
+		);
+		expect(set.status).toBe(200);
+		await expect(adapter.listAccounts(ctx(), c, "fake")).rejects.toBeInstanceOf(
+			ReconnectNeededError,
+		);
+	});
+
+	it.each([
+		["not json", "nope"],
+		["an unknown call", { login: "ok" }],
+		["an unknown result", { refresh: "boom" }],
+		["an empty object", {}],
+		["a bad credential id", { expireAccess: "a:b" }],
+		["an array", []],
+	])("POST faults with %s is 400", async (_label, body) => {
+		expect((await handleFakeFaults(on, faultsRequest(body))).status).toBe(400);
+	});
+
+	it("GET calls with a bad credential id is 400", async () => {
+		expect(
+			(await handleFakeCalls(on, new URL("http://x/calls?credentialId=a:b")))
+				.status,
+		).toBe(400);
+	});
+});

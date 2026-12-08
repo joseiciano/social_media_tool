@@ -24,6 +24,9 @@ import { Route as AppInsightsRouteImport } from './routes/_app/insights'
 import { Route as AppMediaRouteImport } from './routes/_app/media'
 import { Route as AppQueueRouteImport } from './routes/_app/queue'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as Char91__devChar93FakeOauthAuthorizeRouteImport } from './routes/[__dev].fake-oauth.authorize'
+import { Route as Char91__devChar93FakePlatformCallsRouteImport } from './routes/[__dev].fake-platform.calls'
+import { Route as Char91__devChar93FakePlatformFaultsRouteImport } from './routes/[__dev].fake-platform.faults'
 import { Route as Char91__devChar93TimersNameRouteImport } from './routes/[__dev].timers.$name'
 import { Route as Char91__devChar93WorkflowsIdRouteImport } from './routes/[__dev].workflows.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -103,6 +106,24 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const Char91__devChar93FakeOauthAuthorizeRoute =
+  Char91__devChar93FakeOauthAuthorizeRouteImport.update({
+    id: '/__dev/fake-oauth/authorize',
+    path: '/__dev/fake-oauth/authorize',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char91__devChar93FakePlatformCallsRoute =
+  Char91__devChar93FakePlatformCallsRouteImport.update({
+    id: '/__dev/fake-platform/calls',
+    path: '/__dev/fake-platform/calls',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char91__devChar93FakePlatformFaultsRoute =
+  Char91__devChar93FakePlatformFaultsRouteImport.update({
+    id: '/__dev/fake-platform/faults',
+    path: '/__dev/fake-platform/faults',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const Char91__devChar93TimersNameRoute =
   Char91__devChar93TimersNameRouteImport.update({
     id: '/__dev/timers/$name',
@@ -136,6 +157,9 @@ export interface FileRoutesByFullPath {
   '/media': typeof AppMediaRoute
   '/queue': typeof AppQueueRoute
   '/settings': typeof AppSettingsRoute
+  '/__dev/fake-oauth/authorize': typeof Char91__devChar93FakeOauthAuthorizeRoute
+  '/__dev/fake-platform/calls': typeof Char91__devChar93FakePlatformCallsRoute
+  '/__dev/fake-platform/faults': typeof Char91__devChar93FakePlatformFaultsRoute
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -155,6 +179,9 @@ export interface FileRoutesByTo {
   '/media': typeof AppMediaRoute
   '/queue': typeof AppQueueRoute
   '/settings': typeof AppSettingsRoute
+  '/__dev/fake-oauth/authorize': typeof Char91__devChar93FakeOauthAuthorizeRoute
+  '/__dev/fake-platform/calls': typeof Char91__devChar93FakePlatformCallsRoute
+  '/__dev/fake-platform/faults': typeof Char91__devChar93FakePlatformFaultsRoute
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -176,6 +203,9 @@ export interface FileRoutesById {
   '/_app/media': typeof AppMediaRoute
   '/_app/queue': typeof AppQueueRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/__dev/fake-oauth/authorize': typeof Char91__devChar93FakeOauthAuthorizeRoute
+  '/__dev/fake-platform/calls': typeof Char91__devChar93FakePlatformCallsRoute
+  '/__dev/fake-platform/faults': typeof Char91__devChar93FakePlatformFaultsRoute
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -197,6 +227,9 @@ export interface FileRouteTypes {
     | '/media'
     | '/queue'
     | '/settings'
+    | '/__dev/fake-oauth/authorize'
+    | '/__dev/fake-platform/calls'
+    | '/__dev/fake-platform/faults'
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
@@ -216,6 +249,9 @@ export interface FileRouteTypes {
     | '/media'
     | '/queue'
     | '/settings'
+    | '/__dev/fake-oauth/authorize'
+    | '/__dev/fake-platform/calls'
+    | '/__dev/fake-platform/faults'
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
@@ -236,6 +272,9 @@ export interface FileRouteTypes {
     | '/_app/media'
     | '/_app/queue'
     | '/_app/settings'
+    | '/__dev/fake-oauth/authorize'
+    | '/__dev/fake-platform/calls'
+    | '/__dev/fake-platform/faults'
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
@@ -252,6 +291,9 @@ export interface RootRouteChildren {
   Char91__devChar93DbRoute: typeof Char91__devChar93DbRoute
   Char91__devChar93MailRoute: typeof Char91__devChar93MailRoute
   Char91__devChar93WorkflowsRoute: typeof Char91__devChar93WorkflowsRouteWithChildren
+  Char91__devChar93FakeOauthAuthorizeRoute: typeof Char91__devChar93FakeOauthAuthorizeRoute
+  Char91__devChar93FakePlatformCallsRoute: typeof Char91__devChar93FakePlatformCallsRoute
+  Char91__devChar93FakePlatformFaultsRoute: typeof Char91__devChar93FakePlatformFaultsRoute
   Char91__devChar93TimersNameRoute: typeof Char91__devChar93TimersNameRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -363,6 +405,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/__dev/fake-oauth/authorize': {
+      id: '/__dev/fake-oauth/authorize'
+      path: '/__dev/fake-oauth/authorize'
+      fullPath: '/__dev/fake-oauth/authorize'
+      preLoaderRoute: typeof Char91__devChar93FakeOauthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/__dev/fake-platform/calls': {
+      id: '/__dev/fake-platform/calls'
+      path: '/__dev/fake-platform/calls'
+      fullPath: '/__dev/fake-platform/calls'
+      preLoaderRoute: typeof Char91__devChar93FakePlatformCallsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/__dev/fake-platform/faults': {
+      id: '/__dev/fake-platform/faults'
+      path: '/__dev/fake-platform/faults'
+      fullPath: '/__dev/fake-platform/faults'
+      preLoaderRoute: typeof Char91__devChar93FakePlatformFaultsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/__dev/timers/$name': {
       id: '/__dev/timers/$name'
       path: '/__dev/timers/$name'
@@ -430,6 +493,12 @@ const rootRouteChildren: RootRouteChildren = {
   Char91__devChar93DbRoute: Char91__devChar93DbRoute,
   Char91__devChar93MailRoute: Char91__devChar93MailRoute,
   Char91__devChar93WorkflowsRoute: Char91__devChar93WorkflowsRouteWithChildren,
+  Char91__devChar93FakeOauthAuthorizeRoute:
+    Char91__devChar93FakeOauthAuthorizeRoute,
+  Char91__devChar93FakePlatformCallsRoute:
+    Char91__devChar93FakePlatformCallsRoute,
+  Char91__devChar93FakePlatformFaultsRoute:
+    Char91__devChar93FakePlatformFaultsRoute,
   Char91__devChar93TimersNameRoute: Char91__devChar93TimersNameRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
