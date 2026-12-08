@@ -75,6 +75,7 @@ function ChannelsPage() {
 	const [newProfileOpen, setNewProfileOpen] = useState(false);
 	const [local, setLocal] = useState<PageMessage | null>(null);
 	const newProfileButton = useRef<HTMLButtonElement | null>(null);
+	const heading = useRef<HTMLHeadingElement | null>(null);
 	const choiceGone = search.choice !== undefined && choice === null;
 	const message =
 		local ??
@@ -115,6 +116,7 @@ function ChannelsPage() {
 				buffer={buffer}
 				newProfileOpen={newProfileOpen}
 				newProfileRef={newProfileButton}
+				headingRef={heading}
 				onNewProfile={() => setNewProfileOpen((value) => !value)}
 				onConnect={() => setPanel({ profileId: defaultProfileId })}
 			/>
@@ -166,6 +168,7 @@ function ChannelsPage() {
 							});
 							closeChannel();
 							await router.invalidate();
+							requestAnimationFrame(() => heading.current?.focus());
 						}}
 					/>
 				) : null}

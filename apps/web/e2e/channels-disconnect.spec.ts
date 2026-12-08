@@ -107,6 +107,10 @@ test("Disconnect asks first; Cancel keeps the account; confirming removes the ca
 		.click();
 	await expect(panel(page)).toBeHidden();
 	await expect(card(page)).toHaveCount(0);
+	await expect(page).not.toHaveURL(/selected=/);
+	await expect(
+		page.getByRole("heading", { name: "Channels", exact: true }),
+	).toBeFocused();
 	await expect(page.getByTestId("connect-result")).toHaveText(
 		"Disconnected Fake @ada.",
 	);
