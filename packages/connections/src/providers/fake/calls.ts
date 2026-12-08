@@ -20,6 +20,7 @@ export type FakeCall = {
 
 type CallEnv = Pick<Env, "DEV_ROUTES" | "HEARTBEAT_KV">;
 
+let sequence = 0;
 const TTL_SECONDS = 3600;
 const PAGE_LIMIT = 1000;
 const Stored = z.object({
@@ -36,7 +37,8 @@ export async function recordFakeCall(
 	call: FakeCall,
 ): Promise<void> {
 	assertFakeEnabled(env);
-	const key = `fake:calls:${call.credentialId}:${call.at}:${crypto.randomUUID()}`;
+	sequence += 1;
+	const key = `fake:calls:${call.credentialId}:${call.at}:${String(sequence).padStart(12, "0")}:${crypto.randomUUID()}`;
 	await env.HEARTBEAT_KV.put(key, "1", {
 		expirationTtl: TTL_SECONDS,
 		metadata: call,

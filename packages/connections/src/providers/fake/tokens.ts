@@ -14,6 +14,7 @@ const ACCESS_PREFIX = "fake-at-";
 
 /** Refresh tokens this isolate has seen used. */
 const usedInProcess = new Set<string>();
+const inFlight = new Set<string>();
 
 type UsedEnv = Pick<Env, "HEARTBEAT_KV">;
 
@@ -48,10 +49,19 @@ export async function useFakeRefreshToken(
 	refreshToken: string,
 ): Promise<boolean> {
 	if (!refreshToken.startsWith(REFRESH_PREFIX)) return false;
-	if (usedInProcess.has(refreshToken)) return false;
-	usedInProcess.add(refreshToken);
-	const key = await usedKey(refreshToken);
-	if ((await env.HEARTBEAT_KV.get(key)) !== null) return false;
-	await env.HEARTBEAT_KV.put(key, "1", { expirationTtl: 30 * 24 * 3600 });
-	return true;
+	if (usedInProcess.has(refreshToken) || inFlight.has(refreshToken))
+		return false;
+	inFlight.add(refreshToken);
+	try {
+		const key = await usedKey(refreshToken);
+		if ((await env.HEARTBEAT_KV.get(key)) !== null) {
+			usedInProcess.add(refreshToken);
+			return false;
+		}
+		await env.HEARTBEAT_KV.put(key, "1", { expirationTtl: 30 * 24 * 3600 });
+		usedInProcess.add(refreshToken);
+		return true;
+	} finally {
+		inFlight.delete(refreshToken);
+	}
 }
