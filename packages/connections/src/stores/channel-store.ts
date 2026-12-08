@@ -143,3 +143,47 @@ export async function createChannel(
 	);
 	return getChannel(workspaceId, id);
 }
+
+export type ConnectedAccount = {
+	externalAccountId: string;
+	profileId: string;
+	profileName: string;
+};
+
+/** Of these external accounts, the ones the workspace already has a channel for, with their profile. */
+export async function findConnectedAccounts(
+	workspaceId: string,
+	platform: PlatformId,
+	externalAccountIds: string[],
+): Promise<ConnectedAccount[]> {
+	if (externalAccountIds.length === 0) return [];
+	const result = await getDb().query<{
+		external_account_id: string;
+		profile_id: string;
+		profile_name: string;
+	}>(
+		`SELECT c.external_account_id, c.profile_id, p.name AS profile_name
+		FROM channel c
+		JOIN profile p ON p.id = c.profile_id AND p.workspace_id = c.workspace_id
+		WHERE c.workspace_id = $1 AND c.platform = $2 AND c.external_account_id = ANY($3::text[])
+		ORDER BY c.created_at, c.id`,
+		[workspaceId, platform, externalAccountIds],
+	);
+	return result.rows.map((row) => ({
+		externalAccountId: row.external_account_id,
+		profileId: row.profile_id,
+		profileName: row.profile_name,
+	}));
+}
+
+/** True when the profile exists in the workspace. */
+export async function profileInWorkspace(
+	workspaceId: string,
+	profileId: string,
+): Promise<boolean> {
+	const result = await getDb().query(
+		`SELECT 1 FROM profile WHERE id = $1 AND workspace_id = $2`,
+		[profileId, workspaceId],
+	);
+	return result.rows.length > 0;
+}
