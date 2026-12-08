@@ -40,6 +40,23 @@ export {
 	UnknownOutcomeError,
 } from "./errors";
 export {
+	type CallbackResult,
+	completeCallback,
+} from "./oauth/complete-callback";
+export {
+	CHANNELS_PATH,
+	type ConnectOutcome,
+	ProviderIdSchema,
+	providerDisplayName,
+	ResultCode,
+	resultLocation,
+} from "./oauth/result-codes";
+export {
+	redirectUriFor,
+	type StartResult,
+	startAuthorization,
+} from "./oauth/start-authorization";
+export {
 	FakeSignIn,
 	isAllowedFakeRedirect,
 	makeFakeAuthorizationCode,
@@ -57,7 +74,9 @@ export {
 	UnknownProviderError,
 } from "./registry";
 export {
+	type ConnectedAccount,
 	createChannel,
+	findConnectedAccounts,
 	getChannel,
 	listChannels,
 	type NewChannel,

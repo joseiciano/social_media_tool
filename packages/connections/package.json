@@ -4,6 +4,7 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./result-codes": "./src/oauth/result-codes.ts",
 		"./testing": "./testing/index.ts"
 	},
 	"scripts": {

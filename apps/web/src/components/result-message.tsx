@@ -1,0 +1,86 @@
+import type { ProviderId } from "@app/connections";
+import {
+	providerDisplayName,
+	type ResultCode,
+} from "@app/connections/result-codes";
+import { useEffect, useState } from "react";
+
+export type ResultState = {
+	result: ResultCode | undefined;
+	provider: ProviderId | undefined;
+	/** The profile name for `already_connected`, looked up from the session workspace's profiles. */
+	profileName: string | undefined;
+};
+
+function describe(
+	state: ResultState,
+): { kind: "ok" | "error"; text: string } | null {
+	const name = state.provider
+		? providerDisplayName(state.provider)
+		: "The platform";
+	switch (state.result) {
+		case undefined:
+			return null;
+		case "connected":
+			return { kind: "ok", text: "Account connected." };
+		case "cancelled":
+			return {
+				kind: "error",
+				text: `${name} sign-in was cancelled. Nothing was connected.`,
+			};
+		case "already_connected":
+			return {
+				kind: "error",
+				text: state.profileName
+					? `This account is already connected in ${state.profileName}.`
+					: "This account is already connected.",
+			};
+		case "not_configured":
+			return { kind: "error", text: `${name} is not set up on this server.` };
+		case "expired":
+			return {
+				kind: "error",
+				text: "This sign-in link has expired or was already used. Start again.",
+			};
+		case "no_accounts":
+			return { kind: "error", text: "No account could be connected." };
+		case "choose_not_supported":
+			return {
+				kind: "error",
+				text: "This sign-in returned several accounts. Choosing one is not available yet.",
+			};
+		case "invalid_request":
+			return { kind: "error", text: "That connect request was not valid." };
+		case "failed":
+			return {
+				kind: "error",
+				text: `${name} sign-in did not finish. Nothing was connected.`,
+			};
+	}
+}
+
+/** The one live region for connect results. It is always in the page so screen readers hear changes. */
+export function ResultMessage(props: { state: ResultState }) {
+	const target = describe(props.state);
+	const kind = target?.kind;
+	const text = target?.text;
+	// The region renders empty first and fills after mount, so screen readers announce the text.
+	const [message, setMessage] = useState<{
+		kind: "ok" | "error";
+		text: string;
+	} | null>(null);
+	useEffect(() => {
+		setMessage(kind && text ? { kind, text } : null);
+	}, [kind, text]);
+	return (
+		<div aria-live="polite" data-testid="connect-result">
+			{message ? (
+				<p
+					className={`mb-4 rounded-md p-3 text-sm ${message.kind === "error" ? "bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-200" : "bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100"}`}
+				>
+					{message.text}
+				</p>
+			) : null}
+		</div>
+	);
+}

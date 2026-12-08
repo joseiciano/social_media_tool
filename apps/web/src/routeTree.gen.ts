@@ -30,6 +30,8 @@ import { Route as Char91__devChar93FakePlatformFaultsRouteImport } from './route
 import { Route as Char91__devChar93TimersNameRouteImport } from './routes/[__dev].timers.$name'
 import { Route as Char91__devChar93WorkflowsIdRouteImport } from './routes/[__dev].workflows.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ConnectProviderCallbackRouteImport } from './routes/connect.$provider.callback'
+import { Route as ConnectProviderStartRouteImport } from './routes/connect.$provider.start'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -141,6 +143,16 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConnectProviderCallbackRoute = ConnectProviderCallbackRouteImport.update({
+  id: '/connect/$provider/callback',
+  path: '/connect/$provider/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectProviderStartRoute = ConnectProviderStartRouteImport.update({
+  id: '/connect/$provider/start',
+  path: '/connect/$provider/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -163,6 +175,8 @@ export interface FileRoutesByFullPath {
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/connect/$provider/callback': typeof ConnectProviderCallbackRoute
+  '/connect/$provider/start': typeof ConnectProviderStartRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -185,6 +199,8 @@ export interface FileRoutesByTo {
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/connect/$provider/callback': typeof ConnectProviderCallbackRoute
+  '/connect/$provider/start': typeof ConnectProviderStartRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -209,6 +225,8 @@ export interface FileRoutesById {
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/connect/$provider/callback': typeof ConnectProviderCallbackRoute
+  '/connect/$provider/start': typeof ConnectProviderStartRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -233,6 +251,8 @@ export interface FileRouteTypes {
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
+    | '/connect/$provider/callback'
+    | '/connect/$provider/start'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -255,6 +275,8 @@ export interface FileRouteTypes {
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
+    | '/connect/$provider/callback'
+    | '/connect/$provider/start'
   id:
     | '__root__'
     | '/'
@@ -278,6 +300,8 @@ export interface FileRouteTypes {
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
+    | '/connect/$provider/callback'
+    | '/connect/$provider/start'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -296,6 +320,8 @@ export interface RootRouteChildren {
   Char91__devChar93FakePlatformFaultsRoute: typeof Char91__devChar93FakePlatformFaultsRoute
   Char91__devChar93TimersNameRoute: typeof Char91__devChar93TimersNameRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ConnectProviderCallbackRoute: typeof ConnectProviderCallbackRoute
+  ConnectProviderStartRoute: typeof ConnectProviderStartRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -447,6 +473,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/connect/$provider/callback': {
+      id: '/connect/$provider/callback'
+      path: '/connect/$provider/callback'
+      fullPath: '/connect/$provider/callback'
+      preLoaderRoute: typeof ConnectProviderCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect/$provider/start': {
+      id: '/connect/$provider/start'
+      path: '/connect/$provider/start'
+      fullPath: '/connect/$provider/start'
+      preLoaderRoute: typeof ConnectProviderStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -501,6 +541,8 @@ const rootRouteChildren: RootRouteChildren = {
     Char91__devChar93FakePlatformFaultsRoute,
   Char91__devChar93TimersNameRoute: Char91__devChar93TimersNameRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ConnectProviderCallbackRoute: ConnectProviderCallbackRoute,
+  ConnectProviderStartRoute: ConnectProviderStartRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
