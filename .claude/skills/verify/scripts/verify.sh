@@ -126,7 +126,24 @@ shell)
     grep -q "$email" "$EV/shell-$area.html"
   done
   grep -q 'aria-current="page"' "$EV/shell-queue.html"
-  echo "PASS shell: / redirects to /channels, four areas show their empty state with the Main nav, aria-current and the account email, /settings placeholder renders" ;;
+  echo "PASS shell: / redirects to /channels, four areas show their empty state with the Main nav, aria-current and the account email, /settings renders" ;;
+settings)
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  curl -s -D "$EV/settings-up-headers.txt" -o /dev/null -XPOST "$BASE/api/auth/sign-up/email" -H 'content-type: application/json' -H "origin: $BASE" \
+    -d "{\"email\":\"$email\",\"password\":\"correct horse battery\",\"name\":\"$email\"}"
+  cookie="$(grep -i '^set-cookie: .*session_token' "$EV/settings-up-headers.txt" | head -1 | sed 's/^[^:]*: //; s/;.*//' | tr -d '\r')"
+  curl -fs -H "cookie: $cookie" "$BASE/settings" > "$EV/settings.html"
+  grep -q 'Appearance' "$EV/settings.html"
+  grep -q 'role="switch"' "$EV/settings.html"
+  grep -q 'Reset password' "$EV/settings.html"
+  grep -q 'Sign out' "$EV/settings.html"
+  grep -q "$email" "$EV/settings.html"
+  for page in sign-in sign-up forgot-password "reset-password?token=x"; do
+    curl -fs "$BASE/$page" > "$EV/settings-theme.html"
+    grep -q 'prefers-color-scheme: dark' "$EV/settings-theme.html"
+    grep -q 'role="switch"' "$EV/settings-theme.html"
+  done
+  echo "PASS settings: /settings shows Appearance with the dark mode switch and Account with the email, Reset password and Sign out; the four signed-out pages carry the head theme script and the switch" ;;
 profiles)
   email="verify-$(date +%s)-$RANDOM@example.test"
   curl -s -D "$EV/profiles-up-headers.txt" -o /dev/null -XPOST "$BASE/api/auth/sign-up/email" -H 'content-type: application/json' -H "origin: $BASE" \

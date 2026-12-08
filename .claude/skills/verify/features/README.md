@@ -17,6 +17,7 @@ Maintained source for verifying user-facing behavior. Drive through `../scripts/
 - Sign-up: a visitor creates an account at `/sign-up`; the account gets one workspace and one profile and lands signed in. `features/sign-up.md`
 - Signed-in shell: sidebar (240px) or top bar with menu (below 768px), nav with `aria-current`, empty states, account menu (Settings, Sign out), `/` to `/channels`. `features/shell.md`
 - Profiles list: sidebar Profiles list (All profiles, color dot, count), the `profile` search parameter kept in nav links, the account menu and the sign-in redirect, unknown or foreign ids fall back to all. `features/profiles.md`
+- Settings and dark mode: `/settings` Appearance (dark mode switch) and Account (email, Reset password, Sign out), the head script that applies the theme before first paint, and the small switch on the sign-in, sign-up and reset pages. `features/settings.md`
 - Sign-in: sign-in, sign-out, the `redirect` parameter and 401 on server functions. `features/sign-in.md`
 - Password reset: forgot-password and reset-password pages, the mail stub (dev log and `/__dev/mail`), one-use links, no reset without `DEV_ROUTES=1`. `features/password-reset.md`
 - Rate limits: the 6th sign-in per email and the 11th per IP in 60 seconds return 429 "Too many attempts. Try again in a minute."; sign-up and reset routes are limited by IP. `features/rate-limits.md`

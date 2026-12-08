@@ -6,6 +6,7 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../auth-client";
+import { AuthCard } from "../components/auth-card";
 import { SignInForm } from "../components/sign-in-form";
 import { getResetEnabled } from "../reset-enabled";
 import {
@@ -58,32 +59,10 @@ function SignInPage() {
 	}
 
 	return (
-		<main className="grid min-h-screen place-items-center px-4 py-10">
-			<div className="w-full max-w-sm">
-				<div className="flex items-center justify-center gap-2 font-semibold">
-					<span
-						aria-hidden="true"
-						className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-600 text-sm text-white"
-					>
-						S
-					</span>
-					<span>Scheduler</span>
-				</div>
-				<div className="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-					<h1 className="text-xl font-semibold">Sign in</h1>
-					<SignInForm
-						email={email}
-						password={password}
-						errors={errors}
-						formError={formError}
-						pending={pending}
-						resetEnabled={resetEnabled}
-						onEmailChange={setEmail}
-						onPasswordChange={setPassword}
-						onSubmit={submit}
-					/>
-				</div>
-				<p className="mt-4 text-center text-sm text-slate-600 dark:text-slate-400">
+		<AuthCard
+			title="Sign in"
+			footer={
+				<>
 					No account?{" "}
 					<Link
 						to="/sign-up"
@@ -91,8 +70,20 @@ function SignInPage() {
 					>
 						Create one
 					</Link>
-				</p>
-			</div>
-		</main>
+				</>
+			}
+		>
+			<SignInForm
+				email={email}
+				password={password}
+				errors={errors}
+				formError={formError}
+				pending={pending}
+				resetEnabled={resetEnabled}
+				onEmailChange={setEmail}
+				onPasswordChange={setPassword}
+				onSubmit={submit}
+			/>
+		</AuthCard>
 	);
 }
