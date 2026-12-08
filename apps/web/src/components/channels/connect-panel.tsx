@@ -234,9 +234,11 @@ export function ConnectPanel(props: {
 				</button>
 				{provider ? null : (
 					<p id={`${ids}-submit-note`} className={`mt-2 ${NOTE}`}>
-						{options.some((option) => option.direct)
-							? "Choose a platform first."
-							: "No platform is set up on this server."}
+						{profiles.length === 0
+							? "Create a profile first."
+							: options.some((option) => option.direct)
+								? "Choose a platform first."
+								: "No platform is set up on this server."}
 					</p>
 				)}
 			</div>
