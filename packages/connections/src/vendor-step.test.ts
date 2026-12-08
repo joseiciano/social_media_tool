@@ -204,6 +204,61 @@ describe("vendorStep wait log", () => {
 	});
 });
 
+describe("vendorStep errors", () => {
+	const job = {
+		log: () => undefined,
+		step: (async (_name: string, callback: () => Promise<unknown>) =>
+			callback()) as never,
+		sleep: async () => undefined,
+	};
+
+	it("keeps the class and fields of a typed error that is never retried", async () => {
+		const { PermanentError, UnknownOutcomeError } = await import("./errors");
+		const permanent = await vendorStep(job as never, "a", async () => {
+			throw new PermanentError({ message: "m", userMessage: "shown" });
+		}).catch((e: unknown) => e);
+		expect(permanent).toBeInstanceOf(PermanentError);
+		expect(permanent).toMatchObject({ userMessage: "shown" });
+		const unknown = await vendorStep(job as never, "b", async () => {
+			throw new UnknownOutcomeError({ message: "u" });
+		}).catch((e: unknown) => e);
+		expect(unknown).toBeInstanceOf(UnknownOutcomeError);
+	});
+
+	it("an infinite wait sleeps the longest allowed time, never zero", async () => {
+		const { RetryableError } = await import("./errors");
+		const sleeps: unknown[] = [];
+		let calls = 0;
+		await vendorStep(
+			{
+				...job,
+				sleep: async (_n: string, d: unknown) => void sleeps.push(d),
+			} as never,
+			"c",
+			async () => {
+				calls++;
+				if (calls === 1) {
+					throw new RetryableError({
+						message: "x",
+						retryAfterSeconds: Number.POSITIVE_INFINITY,
+					});
+				}
+				return 1;
+			},
+		);
+		expect(sleeps).toEqual([`${364 * 24 * 3600} seconds`]);
+	});
+
+	it("throws RetryableError after the third long wait", async () => {
+		const { RetryableError } = await import("./errors");
+		const error = await vendorStep(job as never, "d", async () => {
+			throw new RetryableError({ message: "q", retryAfterSeconds: 900 });
+		}).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(RetryableError);
+		expect(error).toMatchObject({ retryAfterSeconds: 900 });
+	});
+});
+
 describe("bindPublishCtx", () => {
 	const adapterCtx: AdapterCtx = {
 		env: env as unknown as Env,

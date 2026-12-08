@@ -93,7 +93,7 @@ async function attempt<T>(fn: () => Promise<T>): Promise<Outcome<T>> {
 		) {
 			return {
 				kind: "wait",
-				seconds: error.retryAfterSeconds,
+				seconds: Math.min(error.retryAfterSeconds, MAX_SLEEP_SECONDS),
 				message: error.message,
 			};
 		}
