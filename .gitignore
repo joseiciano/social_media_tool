@@ -8,3 +8,6 @@ dist
 .tanstack
 evidence/
 .claude/skills/verify/evidence/
+coverage/
+playwright-report/
+test-results/
