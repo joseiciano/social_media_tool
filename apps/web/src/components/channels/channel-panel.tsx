@@ -1,6 +1,6 @@
 import { providerDisplayName } from "@app/connections/result-codes";
 import type { Profile } from "@app/workspace";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import type { BufferUsage, ChannelCardData } from "../../server/channels";
 import {
@@ -60,6 +60,14 @@ export function ChannelPanel(props: {
 	const [picked, setPicked] = useState<"api" | "buffer" | undefined>(undefined);
 	const [match, setMatch] = useState<BufferMatchState>({ kind: "idle" });
 	const lookup = useRef(0);
+	// Coming back from the sign-in with the back button restores the page from cache: Save must work again.
+	useEffect(() => {
+		const reset = (event: PageTransitionEvent) => {
+			if (event.persisted) setSaving(false);
+		};
+		window.addEventListener("pageshow", reset);
+		return () => window.removeEventListener("pageshow", reset);
+	}, []);
 	const platformName = providerDisplayName(channel.platform);
 	const chosenMethod = picked ?? channel.publishVia;
 	const from = props.profiles.find((p) => p.id === channel.profileId);

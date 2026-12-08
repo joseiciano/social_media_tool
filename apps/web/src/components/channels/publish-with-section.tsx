@@ -157,7 +157,10 @@ function MatchList(props: {
 	if (match.kind === "idle") return null;
 	if (match.kind === "loading") {
 		return (
-			<p className="mt-3 text-xs text-slate-700 dark:text-slate-300">
+			<p
+				role="status"
+				className="mt-3 text-xs text-slate-700 dark:text-slate-300"
+			>
 				Looking for this account in Buffer...
 			</p>
 		);
@@ -174,7 +177,10 @@ function MatchList(props: {
 	}
 	if (match.kind === "none") {
 		return (
-			<p className="mt-3 text-xs font-medium text-amber-900 dark:text-amber-200">
+			<p
+				role="status"
+				className="mt-3 text-xs font-medium text-amber-900 dark:text-amber-200"
+			>
 				Connect {props.handle} to Buffer first, then come back.
 			</p>
 		);
