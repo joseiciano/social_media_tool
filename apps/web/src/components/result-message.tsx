@@ -57,6 +57,13 @@ export function describeResult(state: ResultState): PageMessage | null {
 					? `Reconnected ${name} ${state.channelHandle}.`
 					: `Reconnected ${name}.`,
 			};
+		case "switched_to_api":
+			return {
+				kind: "ok",
+				text: state.channelHandle
+					? `${name} ${state.channelHandle} now posts through the ${name} API.`
+					: `This account now posts through the ${name} API.`,
+			};
 		case "wrong_account": {
 			const expected = state.channelHandle
 				? `Sign in as ${state.channelHandle} to reconnect this account.`

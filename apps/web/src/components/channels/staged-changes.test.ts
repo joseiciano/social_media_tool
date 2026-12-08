@@ -3,6 +3,7 @@ import {
 	hasStagedChanges,
 	movedPostsSentence,
 	reviewLines,
+	switchToApiHref,
 } from "./staged-changes";
 
 describe("review box text", () => {
@@ -42,5 +43,71 @@ describe("review box text", () => {
 				showQueuedPosts: true,
 			}),
 		).toEqual([]);
+	});
+});
+
+describe("publish method lines", () => {
+	it("says what each switch costs or frees", () => {
+		const base = {
+			fromProfileName: "A",
+			toProfileName: undefined,
+			queuedPosts: 0,
+			showQueuedPosts: false,
+			platformName: "Fake",
+		};
+		expect(
+			reviewLines({
+				...base,
+				staged: { publishVia: "buffer", bufferChannelId: "b1" },
+				currentVia: "api",
+			}),
+		).toEqual([
+			{
+				id: "publish-via",
+				what: "Publish with: Fake API → Buffer",
+				effect: "Uses 1 Buffer channel. Insights stop for this account.",
+			},
+		]);
+		expect(
+			reviewLines({
+				...base,
+				staged: { publishVia: "api" },
+				currentVia: "buffer",
+			}),
+		).toEqual([
+			{
+				id: "publish-via",
+				what: "Publish with: Buffer → Fake API",
+				effect: "Frees 1 Buffer channel. Insights start at the next sync.",
+			},
+		]);
+		expect(hasStagedChanges({ publishVia: "buffer" })).toBe(true);
+	});
+
+	it("builds the sign-in address with the staged profile and no token", () => {
+		const href = switchToApiHref({
+			platform: "fake",
+			channelId: "c1",
+			handle: "@ada",
+			profileId: "p2",
+		});
+		const url = new URL(href, "http://x");
+		expect(url.pathname).toBe("/connect/fake/start");
+		expect(url.searchParams.get("intent")).toBe("switch_to_api");
+		expect(url.searchParams.get("channel")).toBe("c1");
+		expect(JSON.parse(url.searchParams.get("staged") ?? "")).toEqual({
+			profileId: "p2",
+		});
+		expect(
+			new URL(
+				switchToApiHref({
+					platform: "fake",
+					channelId: "c1",
+					handle: "@a",
+					profileId: undefined,
+				}),
+				"http://x",
+			).searchParams.has("staged"),
+		).toBe(false);
 	});
 });

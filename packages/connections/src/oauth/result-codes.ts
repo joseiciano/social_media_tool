@@ -12,6 +12,7 @@ export const ResultCode = z.enum([
 	"no_accounts",
 	"choose_accounts",
 	"reconnected",
+	"switched_to_api",
 	"wrong_account",
 	"invalid_request",
 ]);
@@ -48,7 +49,7 @@ export type ConnectOutcome = {
 	profileId?: string;
 	/** `choose_accounts`: the stored list of accounts to pick from. */
 	choiceId?: string;
-	/** `reconnected` and `wrong_account`: the channel on the card. The page reads its handle from the workspace's own channel list. */
+	/** `reconnected`, `switched_to_api` and `wrong_account`: the channel on the card. The page reads its handle from the workspace's own channel list. */
 	channelId?: string;
 	/** `wrong_account`: the handle the user signed in as. Never part of the location: the web layer hands it over once, in a short-lived cookie. */
 	signedInAs?: string;

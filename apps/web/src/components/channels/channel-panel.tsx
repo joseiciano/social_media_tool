@@ -1,19 +1,28 @@
 import { providerDisplayName } from "@app/connections/result-codes";
 import type { Profile } from "@app/workspace";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import type { ChannelCardData } from "../../server/channels";
-import { disconnectChannel, updateChannel } from "../../server/channels";
+import type { BufferUsage, ChannelCardData } from "../../server/channels";
+import {
+	disconnectChannel,
+	getBufferChannels,
+	updateChannel,
+} from "../../server/channels";
 import { Icon } from "../icon";
 import { DisconnectConfirmation } from "./disconnect-confirmation";
 import { PlatformBadge } from "./platform-badge";
 import { ProfileSection } from "./profile-section";
+import {
+	type BufferMatchState,
+	PublishWithSection,
+} from "./publish-with-section";
 import { ReconnectButton } from "./reconnect-button";
 import { ReviewBox } from "./review-box";
 import {
 	hasStagedChanges,
 	reviewLines,
 	type StagedChanges,
+	switchToApiHref,
 } from "./staged-changes";
 
 /** The panel title: the platform and the account. */
@@ -25,6 +34,10 @@ export function channelPanelTitle(channel: ChannelCardData): string {
 export function ChannelPanel(props: {
 	channel: ChannelCardData;
 	showQueuedPosts: boolean;
+	/** "Buffer: N of M channels used", or null while the plan limit is unknown. */
+	buffer: BufferUsage | null;
+	/** True when this platform can switch between its API and Buffer. */
+	switchable: boolean;
 	profiles: Profile[];
 	/** Accounts in each profile, for the move list. */
 	channelCount: (profileId: string) => number;
@@ -44,6 +57,19 @@ export function ChannelPanel(props: {
 	const connected = channel.status === "active";
 	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
+	const [picked, setPicked] = useState<"api" | "buffer" | undefined>(undefined);
+	const [match, setMatch] = useState<BufferMatchState>({ kind: "idle" });
+	const lookup = useRef(0);
+	// Coming back from the sign-in with the back button restores the page from cache: Save must work again.
+	useEffect(() => {
+		const reset = (event: PageTransitionEvent) => {
+			if (event.persisted) setSaving(false);
+		};
+		window.addEventListener("pageshow", reset);
+		return () => window.removeEventListener("pageshow", reset);
+	}, []);
+	const platformName = providerDisplayName(channel.platform);
+	const chosenMethod = picked ?? channel.publishVia;
 	const from = props.profiles.find((p) => p.id === channel.profileId);
 	const lines = reviewLines({
 		staged: props.staged,
@@ -52,13 +78,84 @@ export function ChannelPanel(props: {
 			?.name,
 		queuedPosts: channel.queuedPosts,
 		showQueuedPosts: props.showQueuedPosts,
+		currentVia: channel.publishVia,
+		platformName,
 	});
+
+	function stageMethod(
+		method: "api" | "buffer" | undefined,
+		bufferChannelId?: string,
+	) {
+		const { profileId } = props.staged;
+		props.onStage({
+			...(profileId !== undefined ? { profileId } : {}),
+			...(method ? { publishVia: method } : {}),
+			...(method === "buffer" && bufferChannelId ? { bufferChannelId } : {}),
+		});
+	}
+
+	async function chooseMethod(method: "api" | "buffer") {
+		setSaveError(null);
+		lookup.current += 1;
+		const mine = lookup.current;
+		if (method === channel.publishVia) {
+			setPicked(undefined);
+			setMatch({ kind: "idle" });
+			stageMethod(undefined);
+			return;
+		}
+		setPicked(method);
+		if (method === "api") {
+			setMatch({ kind: "idle" });
+			stageMethod("api");
+			return;
+		}
+		stageMethod(undefined);
+		setMatch({ kind: "loading" });
+		const found = await getBufferChannels({
+			data: { platform: channel.platform, channelId: channel.id },
+		}).then(
+			(value) => ({ ok: true as const, value }),
+			() => ({ ok: false as const }),
+		);
+		if (mine !== lookup.current) return;
+		if (!found.ok) {
+			setMatch({ kind: "error" });
+			return;
+		}
+		const options = found.value?.channels ?? [];
+		if (options.length === 0) {
+			setMatch({ kind: "none" });
+			return;
+		}
+		setMatch({ kind: "found", options });
+		const [only] = options;
+		if (options.length === 1 && only)
+			stageMethod("buffer", only.vendorChannelId);
+	}
 
 	async function save() {
 		setSaveError(null);
 		setSaving(true);
+		if (props.staged.publishVia === "api") {
+			// Buffer to API needs the platform sign-in first; the change applies when it returns.
+			window.location.assign(
+				switchToApiHref({
+					platform: channel.platform,
+					channelId: channel.id,
+					handle: channel.handle,
+					profileId: props.staged.profileId,
+				}),
+			);
+			return;
+		}
 		const failure = await updateChannel({
-			data: { channelId: channel.id, profileId: props.staged.profileId },
+			data: {
+				channelId: channel.id,
+				profileId: props.staged.profileId,
+				publishVia: props.staged.publishVia,
+				bufferChannelId: props.staged.bufferChannelId,
+			},
 		}).then(
 			() => null,
 			(reason: unknown) => reason,
@@ -131,6 +228,18 @@ export function ChannelPanel(props: {
 				</StatusBox>
 				<StatusBox label="Last sync">{channel.lastSync}</StatusBox>
 			</dl>
+			<PublishWithSection
+				platformName={platformName}
+				handle={channel.handle}
+				current={channel.publishVia}
+				chosen={chosenMethod}
+				switchable={props.switchable}
+				buffer={props.buffer}
+				match={match}
+				chosenBufferChannelId={props.staged.bufferChannelId}
+				onChoose={(method) => void chooseMethod(method)}
+				onChooseBufferChannel={(id) => stageMethod("buffer", id)}
+			/>
 			<ProfileSection
 				profiles={props.profiles}
 				currentProfileId={channel.profileId}
@@ -149,6 +258,9 @@ export function ChannelPanel(props: {
 					onSave={() => void save()}
 					onDiscard={() => {
 						setSaveError(null);
+						lookup.current += 1;
+						setPicked(undefined);
+						setMatch({ kind: "idle" });
 						props.onStage({});
 					}}
 				/>
@@ -225,6 +337,15 @@ async function saveFailure(failure: unknown): Promise<string> {
 	const code = await errorCode(failure);
 	if (code === "CHANNEL_NOT_FOUND") {
 		return "This account is already disconnected. Close this panel.";
+	}
+	if (code === "BUFFER_LIMIT_REACHED") {
+		return "Buffer is not available: all Buffer channels are in use. Discard the changes.";
+	}
+	if (code === "BUFFER_CHANNEL_NOT_FOUND") {
+		return "This account is not in your Buffer channels. Connect it to Buffer first, then come back.";
+	}
+	if (code === "PUBLISH_METHOD_CHANGE_REFUSED") {
+		return "To change how this account posts, disconnect it and connect it again.";
 	}
 	if (code === "CHANNEL_PROFILE_NOT_FOUND") {
 		return "That profile no longer exists. Discard the changes and choose again.";

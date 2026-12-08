@@ -1,6 +1,7 @@
 import { getChannelStats, hasQueuedPostsSource } from "@app/channel-stats";
 import {
 	type AccountChoice,
+	bufferSwitchPlatforms,
 	type ChannelRef,
 	getBufferUsage,
 	getChoice,
@@ -74,6 +75,8 @@ export type ChannelsPageData = {
 	buffer: BufferUsage | null;
 	/** `wrong_account`: the handle the user signed in as, handed over once by a short-lived cookie. */
 	signedInAs: string | null;
+	/** Platforms whose accounts can switch between the platform API and Buffer. */
+	switchPlatforms: PlatformId[];
 	/** False until the scheduler registers queued posts: texts then leave out the post count. */
 	showQueuedPosts: boolean;
 };
@@ -148,6 +151,7 @@ export async function buildChannelsPage(input: {
 		}),
 		providers,
 		buffer,
+		switchPlatforms: bufferSwitchPlatforms(env),
 		signedInAs: input.signedInAs ?? null,
 		showQueuedPosts: hasQueuedPostsSource(),
 	};
