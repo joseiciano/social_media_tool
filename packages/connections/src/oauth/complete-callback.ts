@@ -15,6 +15,7 @@ import {
 	resultLocation,
 } from "./result-codes";
 import { redirectUriFor } from "./start-authorization";
+import { completeSwitchToApi } from "./switch-to-api";
 
 export type CallbackResult = { location: string; outcome: ConnectOutcome };
 
@@ -117,6 +118,26 @@ export async function completeCallback(input: {
 		if (reconnect.kind === "failed")
 			return fail(reconnect.code, reconnect.reason);
 		const { outcome } = reconnect;
+		return { location: resultLocation(outcome), outcome };
+	}
+	if (attempt.intent === "switch_to_api") {
+		const switched = await completeSwitchToApi({
+			env,
+			keyRing: input.keyRing,
+			session,
+			adapter,
+			attempt,
+			params: input.params,
+			ctx: {
+				env,
+				fetch: input.fetch ?? globalThis.fetch.bind(globalThis),
+				log: () => undefined,
+				now: () => new Date(),
+			},
+			requestId,
+		});
+		if (switched.kind === "failed") return fail(switched.code, switched.reason);
+		const { outcome } = switched;
 		return { location: resultLocation(outcome), outcome };
 	}
 	if (attempt.intent !== "connect" && attempt.intent !== "connect_buffer") {

@@ -1,4 +1,5 @@
 import {
+	BufferChannelNotFoundError,
 	BufferLimitReachedError,
 	ChannelNotFoundError,
 	ChannelProfileNotFoundError,
@@ -7,6 +8,7 @@ import {
 	InvalidChannelCredentialError,
 	InvalidChoiceSelectionError,
 	PermanentError,
+	PublishMethodChangeRefusedError,
 	ReconnectNeededError,
 	RetryableError,
 } from "@app/connections";
@@ -30,6 +32,12 @@ function map(error: unknown): Mapped | null {
 			code: "VENDOR_ERROR",
 			message: "The provider did not accept the request",
 		};
+	}
+	if (error instanceof PublishMethodChangeRefusedError) {
+		return { status: 400, code: error.code, message: error.message };
+	}
+	if (error instanceof BufferChannelNotFoundError) {
+		return { status: 404, code: error.code, message: error.message };
 	}
 	if (error instanceof BufferLimitReachedError) {
 		return { status: 409, code: error.code, message: error.message };

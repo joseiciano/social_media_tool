@@ -102,3 +102,43 @@ export async function onlyChannelFor(
 		return { channelId: row.id, credentialId: row.credential_id };
 	});
 }
+
+/**
+ * Add a TikTok and a LinkedIn channel (handles `@tiktok-e2e` and `@linkedin-e2e`) to the first
+ * profile of the user with this email. No provider module for them exists yet, so the rows go in
+ * directly; the Channels page only reads them. Their secret is a placeholder nothing decrypts.
+ */
+export async function addUnswitchableChannelsFor(email: string): Promise<void> {
+	await withStepDb(dbConfig, async () => {
+		const owner = await getDb().query(
+			`SELECT w.id AS workspace_id,
+				(SELECT p.id FROM profile p WHERE p.workspace_id = w.id ORDER BY p.created_at LIMIT 1) AS profile_id
+			FROM workspace w JOIN "user" u ON u.id = w.owner_user_id WHERE u.email = $1`,
+			[email],
+		);
+		const row = owner.rows[0];
+		if (typeof row?.workspace_id !== "string") {
+			throw new Error(`No workspace for ${email}`);
+		}
+		for (const platform of ["tiktok", "linkedin"]) {
+			const credential = await getDb().query(
+				`INSERT INTO provider_credential (id, workspace_id, provider, external_account_id, secret, secret_key_id)
+				VALUES (gen_random_uuid(), $1, $2, $3, '\\x00', 'e2e') RETURNING id`,
+				[row.workspace_id, platform, `${platform}-e2e`],
+			);
+			await getDb().query(
+				`INSERT INTO channel (id, workspace_id, profile_id, platform, external_account_id, handle,
+					display_name, publish_via, credential_id, vendor_channel_id)
+				VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $5, 'api', $6, $4)`,
+				[
+					row.workspace_id,
+					row.profile_id,
+					platform,
+					`${platform}-e2e`,
+					`@${platform}-e2e`,
+					credential.rows[0]?.id,
+				],
+			);
+		}
+	});
+}

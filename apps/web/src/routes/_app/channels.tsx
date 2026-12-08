@@ -63,8 +63,15 @@ const CHOICE_GONE: PageMessage = {
 };
 
 function ChannelsPage() {
-	const { channels, providers, buffer, choice, signedInAs, showQueuedPosts } =
-		Route.useLoaderData();
+	const {
+		channels,
+		providers,
+		buffer,
+		choice,
+		signedInAs,
+		showQueuedPosts,
+		switchPlatforms,
+	} = Route.useLoaderData();
 	const router = useRouter();
 	const navigate = Route.useNavigate();
 	const { profiles } = Route.useRouteContext();
@@ -115,10 +122,13 @@ function ChannelsPage() {
 		if (staged && staged.channelId !== search.selected) setStaged(null);
 	}, [staged, search.selected]);
 	const stagedProfileKnown =
-		staged?.changes.profileId !== undefined &&
+		staged?.changes.profileId === undefined ||
 		profiles.some((profile) => profile.id === staged.changes.profileId);
 	const stagedChannelId =
-		staged && staged.channelId === search.selected && stagedProfileKnown
+		staged &&
+		staged.channelId === search.selected &&
+		hasStagedChanges(staged.changes) &&
+		stagedProfileKnown
 			? staged.channelId
 			: undefined;
 	const groups = (selected ? [selected] : profiles).map((profile) => ({
@@ -183,6 +193,8 @@ function ChannelsPage() {
 						key={selectedChannel.id}
 						channel={selectedChannel}
 						showQueuedPosts={showQueuedPosts}
+						buffer={buffer}
+						switchable={switchPlatforms.includes(selectedChannel.platform)}
 						profiles={profiles}
 						channelCount={(profileId) =>
 							channels.filter((c) => c.profileId === profileId).length
@@ -195,11 +207,16 @@ function ChannelsPage() {
 						}
 						onSaved={async (saved, applied) => {
 							const target = profiles.find((p) => p.id === applied.profileId);
+							const account = `${providerDisplayName(saved.platform)} ${saved.handle}`;
+							const parts = [
+								applied.publishVia === "buffer"
+									? `${account} now posts through Buffer.`
+									: null,
+								target ? `Moved ${account} to ${target.name}.` : null,
+							].filter((part) => part !== null);
 							setLocal({
 								kind: "ok",
-								text: target
-									? `Moved ${providerDisplayName(saved.platform)} ${saved.handle} to ${target.name}.`
-									: "Changes saved.",
+								text: parts.length > 0 ? parts.join(" ") : "Changes saved.",
 							});
 							setStaged(null);
 							await router.invalidate();

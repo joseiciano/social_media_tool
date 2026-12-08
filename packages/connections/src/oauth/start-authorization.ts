@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getBufferChannels } from "../buffer/get-buffer-channels";
 import { readPlanLimits } from "../buffer/plan-limits";
+import { bufferSwitchPlatforms } from "../buffer/switch-platforms";
 import type { PlatformId, ProviderId } from "../contract/types";
 import type { KeyRing } from "../crypto/key-ring";
 import { ReconnectNeededError } from "../errors";
@@ -19,20 +20,34 @@ import {
 	ProviderIdSchema,
 	resultLocation,
 } from "./result-codes";
+import { StagedSwitch } from "./staged-changes";
 
 export const StartQuery = z.object({
-	intent: z.enum(["connect", "reconnect", "connect_buffer"]).default("connect"),
+	intent: z
+		.enum(["connect", "reconnect", "connect_buffer", "switch_to_api"])
+		.default("connect"),
 	profile: z.uuid().optional(),
 	platform: z
 		.enum(["linkedin", "x", "tiktok", "bluesky", "youtube", "fake"])
 		.optional(),
 	channel: z.uuid().optional(),
 	hint: z.string().max(200).optional(),
+	/** `switch_to_api`: the staged changes as JSON, kept on the attempt until the sign-in returns. */
+	staged: z.string().max(500).optional(),
 });
 
 export type StartResult =
 	| { kind: "redirect"; location: string }
 	| { kind: "result"; location: string; outcome: ConnectOutcome };
+
+function parseStaged(raw: string): StagedSwitch | null {
+	try {
+		const parsed = StagedSwitch.safeParse(JSON.parse(raw));
+		return parsed.success ? parsed.data : null;
+	} catch {
+		return null;
+	}
+}
 
 export function redirectUriFor(env: Env, provider: string): string {
 	return new URL(
@@ -93,7 +108,19 @@ export async function startAuthorization(input: {
 		query.data.platform ??
 		(adapter.platforms.length === 1 ? adapter.platforms[0] : undefined);
 	let profileId = query.data.profile;
-	if (query.data.channel || query.data.intent === "reconnect") {
+	let stagedChanges: StagedSwitch | undefined;
+	if (query.data.staged !== undefined) {
+		const staged = parseStaged(query.data.staged);
+		if (query.data.intent !== "switch_to_api" || !staged) {
+			return refuse("invalid_request", "bad_staged");
+		}
+		stagedChanges = staged;
+	}
+	if (
+		query.data.channel ||
+		query.data.intent === "reconnect" ||
+		query.data.intent === "switch_to_api"
+	) {
 		if (!query.data.channel) return refuse("invalid_request", "no_channel");
 		let channel: Awaited<ReturnType<typeof getChannel>>;
 		try {
@@ -108,6 +135,18 @@ export async function startAuthorization(input: {
 			// A reconnect signs in again at the channel's own provider, for the channel's own platform and profile.
 			if (channel.provider !== adapter.id) {
 				return refuse("invalid_request", "provider_mismatch");
+			}
+			platform = channel.platform;
+			profileId = channel.profileId ?? undefined;
+		}
+		if (query.data.intent === "switch_to_api") {
+			// Only a Buffer channel of a switchable platform signs in at its own platform's provider.
+			if (
+				channel.publishVia !== "buffer" ||
+				channel.platform !== adapter.id ||
+				!bufferSwitchPlatforms(env).includes(channel.platform)
+			) {
+				return refuse("invalid_request", "not_switchable");
 			}
 			platform = channel.platform;
 			profileId = channel.profileId ?? undefined;
@@ -138,6 +177,13 @@ export async function startAuthorization(input: {
 		if (reused) return reused;
 	}
 
+	if (
+		stagedChanges?.profileId &&
+		!(await profileInWorkspace(session.workspaceId, stagedChanges.profileId))
+	) {
+		return refuse("invalid_request", "profile_not_in_workspace");
+	}
+
 	await deleteExpiredAttempts(session.workspaceId);
 	const begin = await adapter.beginAuthorization(
 		{
@@ -162,6 +208,7 @@ export async function startAuthorization(input: {
 		profileId,
 		platform,
 		channelId: query.data.channel ?? null,
+		...(stagedChanges ? { stagedChanges } : {}),
 		pending: begin.pending,
 	});
 	logConnectEvent("authorization_started", {

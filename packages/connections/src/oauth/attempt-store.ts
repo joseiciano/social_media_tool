@@ -19,6 +19,8 @@ export type OauthAttempt = {
 	profileId: string | null;
 	platform: string | null;
 	channelId: string | null;
+	/** `switch_to_api`: the staged changes to apply when the sign-in returns. */
+	stagedChanges: unknown;
 	pending: unknown;
 	expiresAt: Date;
 };
@@ -32,6 +34,7 @@ type AttemptRow = {
 	profile_id: string | null;
 	platform: string | null;
 	channel_id: string | null;
+	staged_changes: unknown;
 	pending: Uint8Array | null;
 	expires_at: Date;
 };
@@ -77,6 +80,7 @@ export async function createAttempt(input: {
 	profileId: string | null;
 	platform: string | null;
 	channelId: string | null;
+	stagedChanges?: unknown;
 	pending: unknown;
 }): Promise<void> {
 	const stateHash = await hashState(input.state);
@@ -93,8 +97,8 @@ export async function createAttempt(input: {
 	}
 	await getDb().query(
 		`INSERT INTO oauth_attempt
-			(state_hash, workspace_id, user_id, provider, intent, profile_id, platform, channel_id, pending)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			(state_hash, workspace_id, user_id, provider, intent, profile_id, platform, channel_id, staged_changes, pending)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)`,
 		[
 			stateHash,
 			input.workspaceId,
@@ -104,6 +108,9 @@ export async function createAttempt(input: {
 			input.profileId,
 			input.platform,
 			input.channelId,
+			input.stagedChanges === undefined || input.stagedChanges === null
+				? null
+				: JSON.stringify(input.stagedChanges),
 			blob,
 		],
 	);
@@ -121,7 +128,7 @@ export async function consumeAttempt(input: {
 	const result = await getDb().query<AttemptRow>(
 		`DELETE FROM oauth_attempt WHERE state_hash = $1
 		RETURNING state_hash, workspace_id, user_id, provider, intent, profile_id, platform,
-			channel_id, pending, expires_at`,
+			channel_id, staged_changes, pending, expires_at`,
 		[stateHash],
 	);
 	const row = result.rows[0];
@@ -147,6 +154,7 @@ export async function consumeAttempt(input: {
 		profileId: row.profile_id,
 		platform: row.platform,
 		channelId: row.channel_id,
+		stagedChanges: row.staged_changes,
 		pending,
 		expiresAt: row.expires_at,
 	};

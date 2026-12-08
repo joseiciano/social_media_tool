@@ -232,3 +232,20 @@ export async function profileInWorkspace(
 	);
 	return result.rows.length > 0;
 }
+
+/** A channel's platform and the platform account id it posts as, or `ChannelNotFoundError`. */
+export async function getChannelExternalAccountId(
+	workspaceId: string,
+	channelId: string,
+): Promise<{ platform: PlatformId; externalAccountId: string }> {
+	const result = await getDb().query<{
+		platform: PlatformId;
+		external_account_id: string;
+	}>(
+		"SELECT platform, external_account_id FROM channel WHERE id = $1 AND workspace_id = $2",
+		[channelId, workspaceId],
+	);
+	const row = result.rows[0];
+	if (!row) throw new ChannelNotFoundError();
+	return { platform: row.platform, externalAccountId: row.external_account_id };
+}

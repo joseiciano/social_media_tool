@@ -129,7 +129,46 @@ export async function completeReconnect(input: {
 		};
 	}
 
-	// A different account: nothing is stored. Say who signed in, then drop the new authorization.
+	return wrongAccount({
+		keyRing: input.keyRing,
+		session,
+		adapter,
+		credential,
+		ctx,
+		channelId: channel.id,
+		platform,
+		requestId,
+	});
+
+	function failed(
+		code: ConnectOutcome["code"],
+		reason: string,
+	): ReconnectResult {
+		return { kind: "failed", code, reason };
+	}
+}
+
+/**
+ * The sign-in was a different account than the channel's. Nothing is stored for the channel: say
+ * who signed in, then drop the new authorization (stored so the release job can find it, and
+ * released now, unless a channel already uses that account).
+ */
+export async function wrongAccount(input: {
+	keyRing: KeyRing;
+	session: { userId: string; workspaceId: string };
+	adapter: ProviderAdapter;
+	credential: Parameters<typeof upsertCredential>[0]["credential"];
+	ctx: AdapterCtx;
+	channelId: string;
+	platform: PlatformId;
+	requestId: string;
+}): Promise<ReconnectResult> {
+	const { adapter, credential, ctx, session, requestId, channelId } = input;
+	const base = {
+		provider: adapter.id,
+		workspaceId: session.workspaceId,
+		requestId,
+	};
 	const unsaved: Cred<unknown> = {
 		...credential,
 		credentialId: crypto.randomUUID(),
@@ -140,7 +179,7 @@ export async function completeReconnect(input: {
 		const candidates: AccountCandidate[] = await adapter.listAccounts(
 			ctx,
 			unsaved,
-			platform,
+			input.platform,
 		);
 		const match =
 			candidates.find(
@@ -151,34 +190,14 @@ export async function completeReconnect(input: {
 	} catch {
 		// The handle falls back to the account id; the refusal does not depend on it.
 	}
-	await dropAuthorization();
-	logConnectEvent("authorization_failed", {
-		...base,
-		channelId: channel.id,
-		reason: "wrong_account",
-	});
-	return {
-		kind: "done",
-		outcome: {
-			code: "wrong_account",
-			provider: adapter.id,
-			channelId: channel.id,
-			signedInAs,
-		},
-	};
-
-	/** Stores the new authorization, so the release job can find it, and starts the job now. A channel that already uses the account keeps its credential. */
-	async function dropAuthorization(): Promise<void> {
-		try {
-			if (
-				await accountHasChannels(
-					session.workspaceId,
-					adapter.id,
-					credential.externalAccountId,
-				)
-			) {
-				return;
-			}
+	try {
+		if (
+			!(await accountHasChannels(
+				session.workspaceId,
+				adapter.id,
+				credential.externalAccountId,
+			))
+		) {
 			const stored = await upsertCredential({
 				keyRing: input.keyRing,
 				workspaceId: session.workspaceId,
@@ -186,19 +205,26 @@ export async function completeReconnect(input: {
 				credential,
 			});
 			await releaseCredentialLater(session.workspaceId, stored.id);
-		} catch {
-			logConnectEvent("credential_release_not_started", {
-				...base,
-				channelId: channel.id,
-				reason: "start_failed",
-			});
 		}
+	} catch {
+		logConnectEvent("credential_release_not_started", {
+			...base,
+			channelId,
+			reason: "start_failed",
+		});
 	}
-
-	function failed(
-		code: ConnectOutcome["code"],
-		reason: string,
-	): ReconnectResult {
-		return { kind: "failed", code, reason };
-	}
+	logConnectEvent("authorization_failed", {
+		...base,
+		channelId,
+		reason: "wrong_account",
+	});
+	return {
+		kind: "done",
+		outcome: {
+			code: "wrong_account",
+			provider: adapter.id,
+			channelId,
+			signedInAs,
+		},
+	};
 }

@@ -75,3 +75,27 @@ export class BufferLimitReachedError extends Error {
 		this.name = "BufferLimitReachedError";
 	}
 }
+
+/** The platform cannot switch between its API and Buffer, or the switch needs the platform sign-in. */
+export class PublishMethodChangeRefusedError extends Error {
+	readonly code = "PUBLISH_METHOD_CHANGE_REFUSED";
+
+	constructor(readonly reason: "platform_not_switchable" | "needs_sign_in") {
+		super(
+			reason === "needs_sign_in"
+				? "Switching to the platform API needs the platform sign-in"
+				: "This platform cannot switch its publish method",
+		);
+		this.name = "PublishMethodChangeRefusedError";
+	}
+}
+
+/** No Buffer channel of the workspace names the same platform account as this channel. */
+export class BufferChannelNotFoundError extends Error {
+	readonly code = "BUFFER_CHANNEL_NOT_FOUND";
+
+	constructor() {
+		super("No Buffer channel matches this account");
+		this.name = "BufferChannelNotFoundError";
+	}
+}

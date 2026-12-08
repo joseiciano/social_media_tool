@@ -1,4 +1,8 @@
 export {
+	type BufferMatch,
+	findBufferMatches,
+} from "./buffer/find-buffer-matches";
+export {
 	type BufferChannelList,
 	GetBufferChannelsInput,
 	getBufferChannels,
@@ -141,6 +145,7 @@ export {
 	upsertCredential,
 } from "./stores/credential-store";
 export {
+	BufferChannelNotFoundError,
 	BufferLimitReachedError,
 	ChannelNotFoundError,
 	ChannelProfileNotFoundError,
@@ -149,4 +154,5 @@ export {
 	DuplicateChannelError,
 	InvalidChannelCredentialError,
 	InvalidChoiceSelectionError,
+	PublishMethodChangeRefusedError,
 } from "./stores/errors";

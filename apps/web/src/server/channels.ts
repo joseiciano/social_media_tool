@@ -6,6 +6,7 @@ import {
 	chooseOrganization,
 	DisconnectChannelInput,
 	disconnectChannel as disconnectChannelFor,
+	findBufferMatches,
 	findConnectedAccounts,
 	GetBufferChannelsInput,
 	getBufferChannels as getBufferChannelsFor,
@@ -34,6 +35,11 @@ export type {
 } from "../channels-page";
 
 const HandleText = z.string().min(1).max(100);
+
+const BufferChannelsInput = GetBufferChannelsInput.extend({
+	/** With a channel: only the Buffer channels of the same platform account as this channel. */
+	channelId: z.uuid().optional(),
+});
 
 const ListChannelsInput = z.object({
 	profile: z.union([z.literal(ALL_PROFILES), z.uuid()]).optional(),
@@ -138,9 +144,31 @@ export type BufferChannelOption = {
  */
 export const getBufferChannels = createServerFn({ method: "GET" })
 	.middleware([sessionMiddleware])
-	.validator((data: unknown) => GetBufferChannelsInput.parse(data))
+	.validator((data: unknown) => BufferChannelsInput.parse(data))
 	.handler(async ({ context, data }) => {
 		const { workspaceId } = context.session;
+		if (data.channelId) {
+			// Only the Buffer channels that name this channel's own platform account: matched by account id, never by handle.
+			const matches = await findBufferMatches(
+				{
+					env,
+					keyRing: await keyRingFor(env),
+					requestId: crypto.randomUUID(),
+				},
+				workspaceId,
+				data.channelId,
+			).catch((error: unknown) => {
+				const response = choiceErrorResponse(error);
+				if (response) throw response;
+				throw error;
+			});
+			if (!matches) return null;
+			return {
+				channels: matches.map(
+					(match): BufferChannelOption => ({ ...match, connected: false }),
+				),
+			};
+		}
 		const listed = await getBufferChannelsFor(
 			{
 				env,
@@ -219,6 +247,13 @@ export const updateChannel = createServerFn({ method: "POST" })
 				workspaceId: context.session.workspaceId,
 				channelId: data.channelId,
 				profileId: data.profileId,
+				publishVia: data.publishVia,
+				bufferChannelId: data.bufferChannelId,
+				deps: {
+					env,
+					keyRing: await keyRingFor(env),
+					requestId: crypto.randomUUID(),
+				},
 				requestId: crypto.randomUUID(),
 			});
 		} catch (error) {
