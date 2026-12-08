@@ -331,6 +331,21 @@ channels)
   [ "$(psqlq "SELECT status FROM provider_credential WHERE id = '$credid'")" = active ] || fail channels-reconnect "credential is not active after the reconnect"
   echo "PASS channels-reconnect: refresh=reconnect fault and expired access gave ReconnectNeededError and status reconnect_needed; the page said so; reconnect as the same handle gave reconnected and status active"
 
+  upid="$(curl -fs "$BASE/src/server/channels.ts" | grep '^export const updateChannel' | grep -o 'createClientRpc("[^"]*")' | head -1 | sed 's/createClientRpc("//; s/")//' || true)"
+  [ -n "$upid" ] || fail channels-move "no updateChannel server function id in $BASE/src/server/channels.ts"
+  update() {
+    curl -s -o "$EV/channels-move-$1.json" -w '%{http_code}' -XPOST "$BASE/_serverFn/$upid" -H 'x-tsr-serverFn: true' -H 'content-type: application/json' -H "origin: $BASE" -H "cookie: $cookie" \
+      -d "{\"t\":{\"t\":10,\"i\":0,\"p\":{\"k\":[\"data\",\"context\"],\"v\":[{\"t\":10,\"i\":1,\"p\":{\"k\":[\"channelId\",\"profileId\"],\"v\":[{\"t\":1,\"s\":\"$cid\"},{\"t\":1,\"s\":\"$2\"}]},\"o\":0},{\"t\":10,\"i\":2,\"p\":{\"k\":[],\"v\":[]},\"o\":0}]},\"o\":0},\"f\":127,\"m\":[]}"
+  }
+  tid="$(psqlq "INSERT INTO profile (workspace_id, name, color) VALUES ('$wid', 'Tech', 'sky') RETURNING id" | head -1)"
+  [ -n "$tid" ] || fail channels-move "could not create the Tech profile"
+  [ "$(update foreign 00000000-0000-4000-8000-000000000000)" = 404 ] || fail channels-move "updateChannel with an unknown profile id did not answer 404"
+  [ "$(psqlq "SELECT profile_id FROM channel WHERE id = '$cid'")" = "$pid" ] || fail channels-move "the rejected move changed the channel"
+  [ "$(update ok "$tid")" = 200 ] || fail channels-move "POST /_serverFn/<updateChannel> answered other than 200 for a profile of the workspace"
+  [ "$(psqlq "SELECT profile_id FROM channel WHERE id = '$cid'")" = "$tid" ] || fail channels-move "the channel is not in the Tech profile (SELECT profile_id FROM channel)"
+  curl -fs -o "$EV/channels-move-page.html" -H "cookie: $cookie" "$BASE/channels?profile=$tid" && grep -q "@$handle" "$EV/channels-move-page.html" || fail channels-move "the Tech group on /channels does not show @$handle"
+  echo "PASS channels-move: updateChannel refused an unknown profile (404, row unchanged), then moved the channel into Tech (profile_id changed, the page shows it there)"
+
   fnid="$(curl -fs "$BASE/src/server/channels.ts" | grep '^export const disconnectChannel' | grep -o 'createClientRpc("[^"]*")' | head -1 | sed 's/createClientRpc("//; s/")//' || true)"
   [ -n "$fnid" ] || fail channels-disconnect "no disconnectChannel server function id in $BASE/src/server/channels.ts"
   if [ "${VERIFY_CHANNELS_BREAK:-}" = norevoke ]; then
@@ -356,10 +371,10 @@ channels)
 
   tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/channels-log.txt"
   ! grep -Eq 'fake-[ar]t-|"accessToken"|"refreshToken"|code_verifier' "$EV/channels-log.txt" || fail channels-logs "a token, verifier or secret field appears in the dev server log"
-  for ev in channel_created credential_reconnect_needed channel_disconnected; do
+  for ev in channel_created credential_reconnect_needed channel_changed channel_disconnected; do
     grep -q "\"msg\":\"$ev\"" "$EV/channels-log.txt" || fail channels-logs "no $ev line in the dev server log"
   done
-  echo "PASS channels-logs: channel_created, credential_reconnect_needed and channel_disconnected logged; no token in the log"
+  echo "PASS channels-logs: channel_created, credential_reconnect_needed, channel_changed and channel_disconnected logged; no token in the log"
   echo "PASS channels" ;;
 cleanup)
   if [ -f "$STATE/pid" ]; then
