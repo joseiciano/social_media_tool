@@ -20,5 +20,18 @@ export { getJobStatus } from "./get-job-status";
 export { logJob } from "./job-log";
 export type { JobStatus, JobStatusResult } from "./job-status";
 export { noopJob } from "./noop-job";
-export { type StartJobOptions, startJob } from "./start-job";
+export {
+	type CancelJobInput,
+	cancelScheduledJob,
+	type RescheduleJobInput,
+	rescheduleJob,
+	type ScheduleJobInput,
+	scheduleJob,
+	versionedJobId,
+} from "./row-as-truth";
+export {
+	type StartJobOptions,
+	startJob,
+	validateStart,
+} from "./start-job";
 export { DEFAULT_STEP_CONFIG, type JobStepOptions, jobStep } from "./step";

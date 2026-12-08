@@ -9,6 +9,7 @@ export default defineConfig({
 			miniflare: {
 				workflows: {
 					TEST_JOB_WORKFLOW: { name: "test-job", className: "TestJobWorkflow" },
+					ROW_JOB_WORKFLOW: { name: "row-job", className: "RowJobWorkflow" },
 					TRANSFORM_JOB_WORKFLOW: {
 						name: "transform-job",
 						className: "TransformJobWorkflow",
