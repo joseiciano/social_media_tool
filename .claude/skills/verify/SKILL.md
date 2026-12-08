@@ -45,6 +45,7 @@ Read-only. Checks that the recorded PID is alive, the port is listening, the `po
 .claude/skills/verify/scripts/verify.sh shell      # signed-in shell: / to /channels, four empty states, nav, account email, /settings
 .claude/skills/verify/scripts/verify.sh settings   # /settings sections and switch, head theme script and switch on the signed-out pages
 .claude/skills/verify/scripts/verify.sh reset      # forgot-password request, mail stub link, one-use reset, sign-in with the new password
+.claude/skills/verify/scripts/verify.sh deletion   # account deletion Workflow via pnpm account:delete-retry: rows gone, second call does nothing (needs psql on the PATH)
 .claude/skills/verify/scripts/verify.sh ratelimit  # 5 wrong sign-ins then 429 with the message, another email unaffected
 .claude/skills/verify/scripts/verify.sh health     # /health 503 or 200 by heartbeat age, pnpm timer heartbeat, ?deep=1
 ```

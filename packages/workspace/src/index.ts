@@ -1,3 +1,12 @@
+export {
+	type AccountCleanup,
+	CLEANUP_PHASES,
+	type CleanupPhase,
+	DuplicateAccountCleanupError,
+	listAccountCleanups,
+	registerAccountCleanup,
+	summarizeAccountDeletion,
+} from "./account-cleanup-registry";
 export { assertProfileInWorkspace } from "./profile-ownership";
 export {
 	CreateProfileInput,
@@ -10,4 +19,5 @@ export {
 	Profile,
 	type ProfileColor,
 	ProfileNotFoundError,
+	summarizeProfiles,
 } from "./profiles";

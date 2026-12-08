@@ -10,6 +10,7 @@ const full = {
 	MEDIA: r2,
 	HEARTBEAT_KV: kv,
 	NOOP_WORKFLOW: { create: () => null, get: () => null },
+	ACCOUNT_DELETION_WORKFLOW: { create: () => null, get: () => null },
 	JOBS: { fetch: () => null },
 	AUTH_IP_LIMIT: { limit: () => null },
 	SIGNIN_EMAIL_LIMIT: { limit: () => null },

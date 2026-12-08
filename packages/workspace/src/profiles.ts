@@ -115,3 +115,18 @@ export async function createProfile(
 		throw error;
 	}
 }
+
+/** The confirmation line for account deletion. Returns no line when the workspace has no profiles. */
+export async function summarizeProfiles(
+	workspaceId: string,
+): Promise<string[]> {
+	const result = await getDb().query(
+		"SELECT count(*)::int AS count FROM profile WHERE workspace_id = $1",
+		[workspaceId],
+	);
+	const count: number = result.rows[0]?.count ?? 0;
+	if (count === 0) return [];
+	return [
+		count === 1 ? "1 profile is deleted." : `${count} profiles are deleted.`,
+	];
+}

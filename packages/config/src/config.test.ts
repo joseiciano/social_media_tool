@@ -16,6 +16,7 @@ const webEnv = (): Record<string, unknown> => ({
 	MEDIA: r2,
 	HEARTBEAT_KV: kv,
 	NOOP_WORKFLOW: workflow,
+	ACCOUNT_DELETION_WORKFLOW: workflow,
 	JOBS: service,
 	AUTH_IP_LIMIT: rateLimit,
 	SIGNIN_EMAIL_LIMIT: rateLimit,
@@ -23,6 +24,9 @@ const webEnv = (): Record<string, unknown> => ({
 
 const jobsEnv = (): Record<string, unknown> => ({
 	DATABASE_URL: "postgres://user:pw@host/db",
+	BETTER_AUTH_SECRET: SECRET_VALUE,
+	BETTER_AUTH_URL: "https://app.example.test",
+	ACCOUNT_DELETION_WORKFLOW: workflow,
 	MEDIA: r2,
 	HEARTBEAT_KV: kv,
 });

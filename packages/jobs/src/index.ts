@@ -3,6 +3,7 @@ export { cancelJob } from "./cancel-job";
 export {
 	type DefinedJob,
 	defineJob,
+	EXEMPT_FROM_DELETION_RULE,
 	type JobContext,
 	type JobDefinition,
 } from "./define-job";

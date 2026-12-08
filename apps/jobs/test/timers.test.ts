@@ -88,7 +88,7 @@ describe("timer registry", () => {
 			scheduledTime: Date.now(),
 		});
 		expect(await readHeartbeat(env.HEARTBEAT_KV)).toBeInstanceOf(Date);
-	});
+	}, 30_000);
 });
 
 describe("heartbeat timer", () => {

@@ -29,6 +29,12 @@
 			"binding": "NOOP_WORKFLOW",
 			"class_name": "NoopWorkflow",
 			"script_name": "app-jobs"
+		},
+		{
+			"name": "account-deletion",
+			"binding": "ACCOUNT_DELETION_WORKFLOW",
+			"class_name": "AccountDeletionWorkflow",
+			"script_name": "app-jobs"
 		}
 	]
 }

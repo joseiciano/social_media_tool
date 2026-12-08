@@ -1,8 +1,11 @@
 import { introspectWorkflowInstance } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it, vi } from "vitest";
+import { getDb, withStepDb } from "@app/db";
+import { createTestUsers } from "@app/testing";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
+	looseJobRuns,
 	testJobCalls,
 	transformJobValues,
 } from "../../../apps/jobs/test/test-worker";
@@ -21,12 +24,26 @@ import { getJobStatus } from "./get-job-status";
 import { mapInstanceStatus } from "./job-status";
 import { startJob } from "./start-job";
 
+const users = createTestUsers({
+	DATABASE_URL: env.DATABASE_URL,
+	DB_WS_PROXY: env.DB_WS_PROXY,
+});
 const bindings = env as unknown as Record<string, Workflow>;
 const testWorkflow = (): Workflow => {
 	const workflow = bindings.TEST_JOB_WORKFLOW;
 	if (!workflow) throw new Error("TEST_JOB_WORKFLOW binding missing");
 	return workflow;
 };
+
+let live = "";
+const job = (extra: Record<string, unknown> = {}) => ({
+	workspaceId: live,
+	...extra,
+});
+beforeAll(async () => {
+	live = (await users.create("jobs")).workspaceId;
+}, 60_000);
+afterAll(() => users.cleanup());
 
 const newId = (label: string) => `${label}-${crypto.randomUUID()}`;
 const callsFor = (id: string) => testJobCalls.filter((c) => c.jobId === id);
@@ -49,7 +66,7 @@ describe("startJob", () => {
 		const id = newId("run-at");
 		await using instance = await watch(id);
 		const runAt = new Date(Date.now() + 1500);
-		await startJob("test-job", {}, { id, runAt });
+		await startJob("test-job", job(), { id, runAt });
 
 		expect(callsFor(id)).toHaveLength(0);
 		expect((await getJobStatus("test-job", id)).status).not.toBe("complete");
@@ -62,7 +79,7 @@ describe("startJob", () => {
 	it("runs the work step once when there is no runAt", async () => {
 		const id = newId("now");
 		await using instance = await watch(id, { fastForward: true });
-		await startJob("test-job", { mode: "ok" }, { id });
+		await startJob("test-job", job({ mode: "ok" }), { id });
 		await instance.waitForStatus("complete");
 		expect(callsFor(id)).toHaveLength(1);
 		expect(await getJobStatus("test-job", id)).toEqual({
@@ -74,8 +91,8 @@ describe("startJob", () => {
 	it("rejects a second start with the same id and runs the work once", async () => {
 		const id = newId("dup");
 		await using instance = await watch(id, { fastForward: true });
-		await startJob("test-job", {}, { id });
-		await expect(startJob("test-job", {}, { id })).rejects.toBeInstanceOf(
+		await startJob("test-job", job(), { id });
+		await expect(startJob("test-job", job(), { id })).rejects.toBeInstanceOf(
 			JobAlreadyExistsError,
 		);
 		await instance.waitForStatus("complete");
@@ -85,7 +102,7 @@ describe("startJob", () => {
 	it("skips the work step when isCurrent returns false", async () => {
 		const id = newId("stale");
 		await using instance = await watch(id, { fastForward: true });
-		await startJob("test-job", { current: false }, { id });
+		await startJob("test-job", job({ current: false }), { id });
 		await instance.waitForStatus("complete");
 		expect(callsFor(id)).toHaveLength(0);
 		expect(await instance.getOutput()).toEqual({ ran: false });
@@ -96,8 +113,8 @@ describe("startJob", () => {
 		const past = newId("past");
 		await using a = await watch(ahead, { fastForward: true });
 		await using b = await watch(past, { fastForward: true });
-		await startJob("test-job", {}, { id: ahead, runAt: daysAhead(364) });
-		await startJob("test-job", {}, { id: past, runAt: hoursAhead(-1) });
+		await startJob("test-job", job(), { id: ahead, runAt: daysAhead(364) });
+		await startJob("test-job", job(), { id: past, runAt: hoursAhead(-1) });
 		await a.waitForStatus("complete");
 		await b.waitForStatus("complete");
 		expect(callsFor(ahead)).toHaveLength(1);
@@ -116,7 +133,7 @@ describe("startJob", () => {
 			["slash", "a/b"],
 			["101 characters", "a".repeat(101)],
 		])("invalid id: %s", async (_label, id) => {
-			await expect(startJob("test-job", {}, { id })).rejects.toBeInstanceOf(
+			await expect(startJob("test-job", job(), { id })).rejects.toBeInstanceOf(
 				JobInvalidIdError,
 			);
 		});
@@ -125,14 +142,14 @@ describe("startJob", () => {
 			const id = `_${"a-".repeat(49)}b`;
 			expect(id).toHaveLength(100);
 			await using instance = await watch(id, { fastForward: true });
-			await startJob("test-job", {}, { id });
+			await startJob("test-job", job(), { id });
 			await instance.waitForStatus("complete");
 		});
 
 		it("invalid payload", async () => {
 			const id = newId("bad-payload");
 			await expect(
-				startJob("test-job", { mode: "bogus" }, { id }),
+				startJob("test-job", job({ mode: "bogus" }), { id }),
 			).rejects.toBeInstanceOf(JobInvalidPayloadError);
 			await expectNoInstance(id);
 		});
@@ -140,7 +157,7 @@ describe("startJob", () => {
 		it("runAt more than 365 days ahead", async () => {
 			const id = newId("too-far");
 			await expect(
-				startJob("test-job", {}, { id, runAt: daysAhead(366) }),
+				startJob("test-job", job(), { id, runAt: daysAhead(366) }),
 			).rejects.toBeInstanceOf(JobRunAtTooFarError);
 			await expectNoInstance(id);
 		});
@@ -148,7 +165,7 @@ describe("startJob", () => {
 		it("runAt that is not a date", async () => {
 			const id = newId("bad-date");
 			await expect(
-				startJob("test-job", {}, { id, runAt: new Date("nope") }),
+				startJob("test-job", job(), { id, runAt: new Date("nope") }),
 			).rejects.toBeInstanceOf(JobRunAtInvalidError);
 			await expectNoInstance(id);
 		});
@@ -173,7 +190,7 @@ describe("payload schema with a transform", () => {
 		await instance.modify(async (m) => {
 			await m.disableSleeps();
 		});
-		await startJob("transform-job", "42", { id });
+		await startJob("transform-job", { workspaceId: live, value: "42" }, { id });
 		await instance.waitForStatus("complete");
 		expect(transformJobValues.filter((v) => v.jobId === id)).toEqual([
 			{ jobId: id, value: 42 },
@@ -185,7 +202,7 @@ describe("cancelJob", () => {
 	it("terminates before runAt so the work step never runs", async () => {
 		const id = newId("cancel");
 		await using instance = await watch(id);
-		await startJob("test-job", {}, { id, runAt: hoursAhead(1) });
+		await startJob("test-job", job(), { id, runAt: hoursAhead(1) });
 		const result = await cancelJob("test-job", id);
 		expect(result.status).toBe("terminated");
 		expect(await getJobStatus("test-job", id)).toEqual({
@@ -199,7 +216,7 @@ describe("cancelJob", () => {
 	it("is a no-op on a finished instance and returns its final status", async () => {
 		const id = newId("cancel-done");
 		await using instance = await watch(id, { fastForward: true });
-		await startJob("test-job", {}, { id });
+		await startJob("test-job", job(), { id });
 		await instance.waitForStatus("complete");
 		expect(await cancelJob("test-job", id)).toEqual({
 			status: "complete",
@@ -299,7 +316,7 @@ describe("getJobStatus", () => {
 	it("reports running (not sleeping) during a sleep in local Miniflare, and paused when paused", async () => {
 		const id = newId("sleeping");
 		await using instance = await watch(id);
-		await startJob("test-job", {}, { id, runAt: hoursAhead(1) });
+		await startJob("test-job", job(), { id, runAt: hoursAhead(1) });
 		await instance.waitForStatus("running");
 		expect((await getJobStatus("test-job", id)).status).toBe("running");
 		const handle = await testWorkflow().get(id);
@@ -314,7 +331,7 @@ describe("step retries", () => {
 		const id = newId("always-fails");
 		await using instance = await watch(id, { fastForward: true });
 		const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
-		await startJob("test-job", { mode: "fail" }, { id });
+		await startJob("test-job", job({ mode: "fail" }), { id });
 		await instance.waitForStatus("errored");
 		const lines = errorLog.mock.calls
 			.map(([line]) => String(line))
@@ -347,11 +364,63 @@ describe("job schema registry", () => {
 		defineJob({
 			type,
 			schema: z.object({}),
+			workspaceIdOf: () => "unused",
 			isCurrent: async () => true,
 			run: async () => {},
 		});
 		await expect(startJob(type, {}, { id: "x" })).rejects.toBeInstanceOf(
 			JobBindingMissingError,
 		);
+	});
+});
+
+describe("deletion rule", () => {
+	let doomedWorkspaceId = "";
+
+	beforeAll(async () => {
+		doomedWorkspaceId = (await users.create("doomed")).workspaceId;
+		await withStepDb(
+			{ connectionString: env.DATABASE_URL, wsProxy: env.DB_WS_PROXY },
+			async () => {
+				await getDb().query(
+					"UPDATE workspace SET deletion_requested_at = now() WHERE id = $1",
+					[doomedWorkspaceId],
+				);
+			},
+		);
+	}, 60_000);
+
+	const runWith = async (workspaceId: string, label: string) => {
+		const id = newId(label);
+		await using instance = await watch(id, { fastForward: true });
+		await startJob("test-job", job({ workspaceId }), { id });
+		await instance.waitForStatus("complete");
+		return callsFor(id).length;
+	};
+
+	it("completes without running when the workspace has deletion_requested_at set", async () => {
+		expect(await runWith(doomedWorkspaceId, "deleting")).toBe(0);
+	});
+
+	it("completes without running when the workspace row is gone", async () => {
+		expect(await runWith(crypto.randomUUID(), "gone")).toBe(0);
+	});
+
+	it("runs when the workspace is live", async () => {
+		expect(await runWith(live, "live")).toBe(1);
+	});
+
+	it("treats a workspace id that is not a UUID as gone: no query error, no retries, no run", async () => {
+		const workflow = bindings.LOOSE_JOB_WORKFLOW;
+		if (!workflow) throw new Error("LOOSE_JOB_WORKFLOW binding missing");
+		const id = newId("loose");
+		await using instance = await introspectWorkflowInstance(workflow, id);
+		await instance.modify(async (m) => {
+			await m.disableSleeps();
+		});
+		await startJob("loose-job", { workspaceId: "not-a-uuid" }, { id });
+		await instance.waitForStatus("complete");
+		expect(await instance.getOutput()).toEqual({ ran: false });
+		expect(looseJobRuns).not.toContain(id);
 	});
 });

@@ -8,8 +8,16 @@ export default defineConfig({
 			wrangler: { configPath: "./apps/jobs/wrangler.jsonc" },
 			miniflare: {
 				workflows: {
+					ACCOUNT_DELETION_WORKFLOW: {
+						name: "account-deletion",
+						className: "AccountDeletionWorkflow",
+					},
 					TEST_JOB_WORKFLOW: { name: "test-job", className: "TestJobWorkflow" },
 					ROW_JOB_WORKFLOW: { name: "row-job", className: "RowJobWorkflow" },
+					LOOSE_JOB_WORKFLOW: {
+						name: "loose-job",
+						className: "LooseJobWorkflow",
+					},
 					TRANSFORM_JOB_WORKFLOW: {
 						name: "transform-job",
 						className: "TransformJobWorkflow",
@@ -30,6 +38,8 @@ export default defineConfig({
 						process.env.DATABASE_URL ??
 						"postgres://postgres:postgres@postgres:5432/app?sslmode=disable",
 					DB_WS_PROXY: process.env.DB_WS_PROXY ?? "localhost:54321/v1",
+					BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-123",
+					BETTER_AUTH_URL: "http://localhost:5173",
 				},
 			},
 		}),

@@ -9,8 +9,10 @@ for app in web jobs; do
     missing=1
   fi
 done
-if [ -f "$ROOT/apps/web/.dev.vars" ] && ! grep -q '^BETTER_AUTH_URL=' "$ROOT/apps/web/.dev.vars"; then
-  echo "apps/web/.dev.vars has no BETTER_AUTH_URL. Add: BETTER_AUTH_URL=http://localhost:5173" >&2
-  missing=1
-fi
+for app in web jobs; do
+  if [ -f "$ROOT/apps/$app/.dev.vars" ] && ! grep -q '^BETTER_AUTH_URL=' "$ROOT/apps/$app/.dev.vars"; then
+    echo "apps/$app/.dev.vars has no BETTER_AUTH_URL. Add: BETTER_AUTH_URL=http://localhost:5173" >&2
+    missing=1
+  fi
+done
 exit "$missing"
