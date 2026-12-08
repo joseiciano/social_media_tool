@@ -1,8 +1,11 @@
 import { env } from "cloudflare:workers";
 import { clearChannelStats, registerChannelStats } from "@app/channel-stats";
 import {
+	completeCallback,
 	createChannel,
 	createKeyRing,
+	makeFakeAuthorizationCode,
+	startAuthorization,
 	upsertCredential,
 } from "@app/connections";
 import { getDb } from "@app/db";
@@ -142,5 +145,109 @@ describe("buildChannelsPage", () => {
 			}),
 		);
 		expect(page.providers).toEqual([]);
+	});
+});
+
+describe("buildChannelsPage account choice", () => {
+	async function openChoice() {
+		const { alice, bob, cooking } = await setup();
+		const keyRing = await createKeyRing({ current: env.TOKEN_ENCRYPTION_KEY });
+		const session = { userId: alice.userId, workspaceId: alice.workspaceId };
+		const choiceId = await users.inRequest(async () => {
+			const started = await startAuthorization({
+				env: on,
+				keyRing,
+				session,
+				provider: "fake",
+				query: new URLSearchParams({
+					intent: "connect",
+					profile: cooking.id,
+					platform: "fake",
+				}),
+				requestId: "req",
+			});
+			if (started.kind !== "redirect") throw new Error("expected a redirect");
+			const result = await completeCallback({
+				env: on,
+				keyRing,
+				session,
+				provider: "fake",
+				params: new URLSearchParams({
+					code: makeFakeAuthorizationCode({ handle: "limited", accounts: 3 }),
+					state: new URL(started.location).searchParams.get("state") ?? "",
+				}),
+				requestId: "req",
+			});
+			return result.outcome.choiceId ?? "";
+		});
+		return { alice, bob, choiceId };
+	}
+
+	it("returns picker data for the owner, with the reason text and no token", async () => {
+		const { alice, choiceId } = await openChoice();
+		const page = await users.inRequest(() =>
+			buildChannelsPage({
+				env: on,
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+				userId: alice.userId,
+				choice: choiceId,
+			}),
+		);
+		expect(page.choice).toEqual({
+			id: choiceId,
+			profileName: "Cooking",
+			platform: "fake",
+			candidates: [
+				{
+					vendorChannelId: "fake-channel-limited",
+					platform: "fake",
+					handle: "@limited",
+					displayName: "Fake limited",
+					disabledReason: null,
+				},
+				{
+					vendorChannelId: "fake-channel-limited-2",
+					platform: "fake",
+					handle: "@limited-2",
+					displayName: "Fake limited-2",
+					disabledReason: null,
+				},
+				{
+					vendorChannelId: "fake-channel-limited-3",
+					platform: "fake",
+					handle: "@limited-3",
+					displayName: "Fake limited-3",
+					disabledReason: "Needs a business account",
+				},
+			],
+		});
+		expect(JSON.stringify(page.choice)).not.toMatch(/fake-at-|fake-rt-/);
+	});
+
+	it("returns no choice for another user, another workspace or an unknown id", async () => {
+		const { alice, bob, choiceId } = await openChoice();
+		const run = (workspaceId: string, userId: string, choice: string) =>
+			users.inRequest(() =>
+				buildChannelsPage({
+					env: on,
+					workspaceId,
+					profile: undefined,
+					userId,
+					choice,
+				}),
+			);
+		expect(
+			(await run(alice.workspaceId, bob.userId, choiceId)).choice,
+		).toBeNull();
+		expect(
+			(await run(bob.workspaceId, bob.userId, choiceId)).choice,
+		).toBeNull();
+		expect(
+			(await run(alice.workspaceId, alice.userId, crypto.randomUUID())).choice,
+		).toBeNull();
+		expect(
+			(await run(alice.workspaceId, alice.userId, "not-a-uuid")).choice,
+		).toBeNull();
 	});
 });

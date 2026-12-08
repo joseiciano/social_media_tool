@@ -2,6 +2,10 @@ import type { Cred, PlatformId, ProviderId } from "../contract/types";
 import type { KeyRing } from "../crypto/key-ring";
 import { isTypedError } from "../errors";
 import { getAdapter, UnknownProviderError } from "../registry";
+import {
+	createChoice,
+	deleteExpiredChoices,
+} from "../stores/account-choice-store";
 import { createChannel, findConnectedAccounts } from "../stores/channel-store";
 import { upsertCredential } from "../stores/credential-store";
 import { DuplicateChannelError } from "../stores/errors";
@@ -17,7 +21,7 @@ import { redirectUriFor } from "./start-authorization";
 export type CallbackResult = { location: string; outcome: ConnectOutcome };
 
 /**
- * Finish a sign-in. The state works once: the attempt is deleted before any other check. It must
+ * Finish a sign-in. When several accounts remain it stores an `account_choice` and the location is `/channels?choice=<id>`. The state works once: the attempt is deleted before any other check. It must
  * belong to this user, workspace and provider and be younger than its expiry. The result is always
  * a `/channels` location with a result code.
  */
@@ -141,22 +145,38 @@ export async function completeCallback(input: {
 		);
 	}
 
-	const available = candidates.filter((candidate) => !candidate.disabledReason);
-	if (available.length === 0) return fail("no_accounts", "no_accounts");
 	const connected = await findConnectedAccounts(
 		session.workspaceId,
 		platform,
-		available.map((candidate) => candidate.externalAccountId),
+		candidates.map((candidate) => candidate.externalAccountId),
 	);
 	const connectedIds = new Set(connected.map((item) => item.externalAccountId));
-	const fresh = available.filter(
+	// Accounts already connected are left out. Accounts the vendor marks as unavailable stay in the list with their reason.
+	const shown = candidates.filter(
 		(candidate) => !connectedIds.has(candidate.externalAccountId),
 	);
+	const fresh = shown.filter((candidate) => !candidate.disabledReason);
 	if (fresh.length === 0) {
-		return done("already_connected", { profileId: connected[0]?.profileId });
+		if (connected.length > 0) {
+			return done("already_connected", { profileId: connected[0]?.profileId });
+		}
+		return fail("no_accounts", "no_accounts");
 	}
-	if (fresh.length > 1) {
-		return fail("choose_not_supported", "several_accounts");
+	if (shown.length > 1) {
+		try {
+			await deleteExpiredChoices(session.workspaceId);
+			const choiceId = await createChoice({
+				workspaceId: session.workspaceId,
+				userId: session.userId,
+				credentialId,
+				profileId: attempt.profileId,
+				platform,
+				candidates: shown,
+			});
+			return done("choose_accounts", { choiceId });
+		} catch {
+			return fail("failed", "choice_not_stored");
+		}
 	}
 	const [account] = fresh;
 	if (!account) return fail("no_accounts", "no_accounts");

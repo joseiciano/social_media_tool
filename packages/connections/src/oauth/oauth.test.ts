@@ -340,15 +340,34 @@ describe("callback", () => {
 		});
 	});
 
-	it("several accounts return a not-yet-supported code and create no channel", async () => {
+	it("several accounts store one account choice, point to it and create no channel", async () => {
 		const ctx = await setup();
 		await users.inRequest(async () => {
 			const result = await callback(ctx, ctx.alice, {
 				code: allow("ada", 3),
 				state: await begin(ctx, ctx.alice),
 			});
-			expect(result.outcome.code).toBe("choose_not_supported");
+			expect(result.outcome.code).toBe("choose_accounts");
+			expect(result.location).toMatch(/^\/channels\?choice=[0-9a-f-]{36}$/);
 			expect(await listChannels(ctx.alice.workspaceId)).toHaveLength(0);
+			const rows = await getDb().query<{
+				id: string;
+				credential_id: string | null;
+				profile_id: string;
+				candidates: unknown[];
+			}>(
+				"SELECT id, credential_id, profile_id, candidates FROM account_choice WHERE workspace_id = $1",
+				[ctx.alice.workspaceId],
+			);
+			expect(rows.rows).toHaveLength(1);
+			const row = rows.rows[0];
+			expect(result.location).toBe(`/channels?choice=${row?.id}`);
+			expect(row?.credential_id).toBeTruthy();
+			expect(row?.profile_id).toBe(ctx.alice.profileId);
+			expect(row?.candidates).toHaveLength(3);
+			expect(JSON.stringify(row?.candidates)).not.toMatch(
+				/fake-at-|fake-rt-|fake-code/,
+			);
 		});
 	});
 

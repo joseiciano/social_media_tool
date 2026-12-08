@@ -10,7 +10,7 @@ export const ResultCode = z.enum([
 	"expired",
 	"failed",
 	"no_accounts",
-	"choose_not_supported",
+	"choose_accounts",
 	"invalid_request",
 ]);
 export type ResultCode = z.infer<typeof ResultCode>;
@@ -44,12 +44,17 @@ export type ConnectOutcome = {
 	provider?: ProviderId;
 	/** `already_connected`: the profile that holds the account. */
 	profileId?: string;
+	/** `choose_accounts`: the stored list of accounts to pick from. */
+	choiceId?: string;
 };
 
 export const CHANNELS_PATH = "/channels";
 
 /** The only place the callback and the start route redirect to: `/channels` with a result code. */
 export function resultLocation(outcome: ConnectOutcome): string {
+	if (outcome.code === "choose_accounts" && outcome.choiceId) {
+		return `${CHANNELS_PATH}?${new URLSearchParams({ choice: outcome.choiceId }).toString()}`;
+	}
 	const params = new URLSearchParams({ result: outcome.code });
 	if (outcome.provider) params.set("provider", outcome.provider);
 	if (outcome.profileId) params.set("in", outcome.profileId);

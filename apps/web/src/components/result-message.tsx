@@ -44,11 +44,8 @@ export function describeResult(state: ResultState): PageMessage | null {
 			};
 		case "no_accounts":
 			return { kind: "error", text: "No account could be connected." };
-		case "choose_not_supported":
-			return {
-				kind: "error",
-				text: "This sign-in returned several accounts. Choosing one is not available yet.",
-			};
+		case "choose_accounts":
+			return null;
 		case "invalid_request":
 			return { kind: "error", text: "That connect request was not valid." };
 		case "failed":
