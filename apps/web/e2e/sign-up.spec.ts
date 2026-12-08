@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { expectNoSeriousAxeViolations } from "./axe";
+import { expect, test } from "./fixtures";
 
 const PASSWORD = "correct horse battery";
 

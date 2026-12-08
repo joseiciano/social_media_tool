@@ -15,6 +15,16 @@ export default defineConfig({
 						className: "TransformJobWorkflow",
 					},
 				},
+				ratelimits: {
+					AUTH_IP_LIMIT: {
+						namespace_id: "1001",
+						simple: { limit: 10, period: 60 },
+					},
+					SIGNIN_EMAIL_LIMIT: {
+						namespace_id: "1002",
+						simple: { limit: 5, period: 60 },
+					},
+				},
 				bindings: {
 					DATABASE_URL:
 						process.env.DATABASE_URL ??

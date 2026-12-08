@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | health | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | ratelimit | health | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -107,6 +107,19 @@ signin)
   out="$(curl -s -o /dev/null -w '%{http_code}' -H "cookie: $cookie" "$BASE/queue")"
   [ "$out" = 307 ]
   echo "PASS signin: $email signed in with a Max-Age cookie, wrong email and wrong password identical 401, /queue redirects signed out, sign-out ends the session" ;;
+ratelimit)
+  left=$((60 - $(date +%S | sed 's/^0//')))
+  [ "$left" -ge 10 ] || sleep $((left + 1))
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  ip="10.$((RANDOM % 256)).$((RANDOM % 256)).$((RANDOM % 256))"
+  attempt() { curl -s -o "$EV/ratelimit-$1.json" -w '%{http_code}' -XPOST "$BASE/api/auth/sign-in/email" -H 'content-type: application/json' -H "origin: $BASE" ${2:+-H "CF-Connecting-IP: $2"} -d "{\"email\":\"$email\",\"password\":\"wrong password 1\"}"; }
+  for n in 1 2 3 4 5; do [ "$(attempt "$n" "$ip")" = 401 ]; done
+  [ "$(attempt 6 "$ip")" = 429 ]
+  grep -q 'Too many attempts. Try again in a minute.' "$EV/ratelimit-6.json"
+  [ "$(attempt 7)" = 429 ]
+  other="verify-$(date +%s)-$RANDOM@example.test"
+  [ "$(curl -s -o "$EV/ratelimit-other.json" -w '%{http_code}' -XPOST "$BASE/api/auth/sign-in/email" -H 'content-type: application/json' -H "origin: $BASE" -H "CF-Connecting-IP: 10.$((RANDOM % 256)).$((RANDOM % 256)).$((RANDOM % 256))" -d "{\"email\":\"$other\",\"password\":\"wrong password 1\"}")" = 401 ]
+  echo "PASS ratelimit: 6th sign-in for $email returned 429 with the message (with and without CF-Connecting-IP), another email from another IP still got 401" ;;
 health)
   code() { curl -s -o "$2" -w '%{http_code}' "$BASE/health$1"; }
   [ "$(curl -s -o "$EV/health-before.json" -w '%{http_code}' -XPOST "$BASE/__dev/timers/nope")" = 404 ]
@@ -131,5 +144,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|health|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|ratelimit|health|cleanup" >&2; exit 2 ;;
 esac

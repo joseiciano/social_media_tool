@@ -5,6 +5,7 @@ const kv = { get: () => null, put: () => null };
 const r2 = { get: () => null, put: () => null, head: () => null };
 const workflow = { create: () => null, get: () => null };
 const service = { fetch: () => null };
+const rateLimit = { limit: () => null };
 
 const SECRET_VALUE = "s3cr3t-value-that-must-not-leak";
 
@@ -15,6 +16,8 @@ const webEnv = (): Record<string, unknown> => ({
 	HEARTBEAT_KV: kv,
 	NOOP_WORKFLOW: workflow,
 	JOBS: service,
+	AUTH_IP_LIMIT: rateLimit,
+	SIGNIN_EMAIL_LIMIT: rateLimit,
 });
 
 const jobsEnv = (): Record<string, unknown> => ({

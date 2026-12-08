@@ -26,6 +26,12 @@ describe("describeSignUpError", () => {
 		);
 	});
 
+	it("shows the rate limit message for 429", () => {
+		expect(describeSignUpError({ status: 429, code: "RATE_LIMITED" })).toBe(
+			"Too many attempts. Try again in a minute.",
+		);
+	});
+
 	it("falls back for an unknown or missing code", () => {
 		expect(describeSignUpError({})).toBe(
 			"Could not create the account. Try again.",

@@ -1,6 +1,7 @@
 import type { Pool } from "@neondatabase/serverless";
 import type { BetterAuthOptions } from "better-auth";
 import { PostgresDialect } from "kysely";
+import { type AuthRateLimits, createRateLimitHook } from "./rate-limit";
 
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 128;
@@ -14,6 +15,8 @@ export type AuthConfig = {
 	secret: string;
 	/** Public origin of the app. When unset, Better Auth uses the request origin. */
 	baseURL?: string;
+	/** The two Workers Rate Limiting bindings. The web Worker always passes them. */
+	rateLimits?: AuthRateLimits;
 };
 
 export function createAuthOptions(config: AuthConfig) {
@@ -44,5 +47,10 @@ export function createAuthOptions(config: AuthConfig) {
 			cookieCache: { enabled: false },
 		},
 		rateLimit: { enabled: false },
+		hooks: {
+			before: config.rateLimits
+				? createRateLimitHook(config.rateLimits)
+				: async () => {},
+		},
 	} satisfies BetterAuthOptions;
 }

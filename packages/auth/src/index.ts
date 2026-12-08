@@ -5,9 +5,18 @@ export {
 	MIN_PASSWORD_LENGTH,
 	SESSION_LIFETIME_SECONDS,
 } from "./options";
+export {
+	type AuthRateLimits,
+	RATE_LIMITED_MESSAGE,
+	type RateLimiter,
+} from "./rate-limit";
 export { type AppSession, requireSessionFor } from "./require-session";
 export { safeRedirect } from "./safe-redirect";
-export { SIGN_IN_FAILED_MESSAGE } from "./sign-in-errors";
+export {
+	describeSignInError,
+	RETRY_LATER_MESSAGE,
+	SIGN_IN_FAILED_MESSAGE,
+} from "./sign-in-errors";
 export {
 	ALREADY_REGISTERED_MESSAGE,
 	describeSignUpError,

@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
 import { expectNoSeriousAxeViolations } from "./axe";
+import { expect, test } from "./fixtures";
 
 test("root page sends a signed-out visitor to sign-in", async ({ page }) => {
 	const response = await page.goto("/");

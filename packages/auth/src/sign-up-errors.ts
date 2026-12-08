@@ -1,3 +1,5 @@
+import { RATE_LIMITED_MESSAGE } from "./rate-limit";
+
 export const ALREADY_REGISTERED_MESSAGE =
 	"This email is already registered. Sign in instead.";
 
@@ -15,8 +17,10 @@ const MESSAGES: Record<string, string> = {
 export function describeSignUpError(error: {
 	code?: string | undefined;
 	message?: string | undefined;
+	status?: number | undefined;
 }): string {
-	const { code, message } = error;
+	const { code, message, status } = error;
+	if (status === 429) return RATE_LIMITED_MESSAGE;
 	if (code === "VALIDATION_ERROR" && message?.includes("body.email")) {
 		return INVALID_EMAIL_MESSAGE;
 	}

@@ -4,11 +4,16 @@ import { checkEnv, webEnvSchema } from "@app/config";
 import { getDb } from "@app/db";
 
 export function authForRequest(request: Request) {
-	const { BETTER_AUTH_SECRET } = checkEnv("web", webEnvSchema, env);
+	const { BETTER_AUTH_SECRET, AUTH_IP_LIMIT, SIGNIN_EMAIL_LIMIT } = checkEnv(
+		"web",
+		webEnvSchema,
+		env,
+	);
 	return createAuth({
 		pool: getDb(),
 		secret: BETTER_AUTH_SECRET,
 		baseURL: new URL(request.url).origin,
+		rateLimits: { ip: AUTH_IP_LIMIT, email: SIGNIN_EMAIL_LIMIT },
 	});
 }
 
