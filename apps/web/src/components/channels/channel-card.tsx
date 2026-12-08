@@ -11,6 +11,8 @@ import { ReconnectButton } from "./reconnect-button";
  */
 export function ChannelCard(props: {
 	channel: ChannelCardData;
+	/** True while changes to this account are staged in the side panel. */
+	staged?: boolean;
 	onSelect: (channel: ChannelCardData) => void;
 }) {
 	const { channel } = props;
@@ -18,7 +20,8 @@ export function ChannelCard(props: {
 	const platform = providerDisplayName(channel.platform);
 	return (
 		<li
-			className={`rounded-lg border bg-white text-sm dark:bg-slate-900 ${connected ? "border-slate-200 dark:border-slate-800" : "border-amber-400 dark:border-amber-500"}`}
+			data-staged={props.staged ? "true" : undefined}
+			className={`rounded-lg border bg-white text-sm dark:bg-slate-900 ${props.staged ? "border-2 border-indigo-600 dark:border-indigo-400" : connected ? "border-slate-200 dark:border-slate-800" : "border-amber-400 dark:border-amber-500"}`}
 		>
 			<button
 				type="button"
@@ -30,6 +33,9 @@ export function ChannelCard(props: {
 					<PlatformBadge platform={channel.platform} />
 					<span className="block min-w-0 flex-1">
 						<span className="block font-medium">{platform}</span>
+						{props.staged ? (
+							<span className="sr-only">Changes not saved</span>
+						) : null}
 						<span className="block truncate text-xs text-slate-600 dark:text-slate-400">
 							{channel.handle}
 						</span>

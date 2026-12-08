@@ -6,6 +6,10 @@ export {
 	DisconnectChannelInput,
 	disconnectChannel,
 } from "./channels/disconnect-channel";
+export {
+	UpdateChannelInput,
+	updateChannel,
+} from "./channels/update-channel";
 export type { ProviderAdapter } from "./contract/adapter";
 export type {
 	AccountCandidate,

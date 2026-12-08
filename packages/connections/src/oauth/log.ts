@@ -6,6 +6,8 @@ type Fields = {
 	requestId?: string;
 	jobId?: string;
 	reason?: string;
+	/** Names of the fields a change touched, never their values. */
+	changedFields?: string[];
 };
 
 /** One structured line per event. Callers pass ids and a reason class only: never a token, code, verifier or vendor body. */

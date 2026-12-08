@@ -14,6 +14,8 @@ const DOT_CLASS: Record<Profile["color"], string> = {
 export function ProfileGroup(props: {
 	profile: Profile;
 	channels: ChannelCardData[];
+	/** The channel with staged changes, if any. */
+	stagedChannelId?: string;
 	onConnect: () => void;
 	onSelect: (channel: ChannelCardData) => void;
 }) {
@@ -38,6 +40,7 @@ export function ProfileGroup(props: {
 					<ChannelCard
 						key={channel.id}
 						channel={channel}
+						staged={channel.id === props.stagedChannelId}
 						onSelect={props.onSelect}
 					/>
 				))}
