@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | reset | ratelimit | health | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | ratelimit | health | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -127,6 +127,24 @@ shell)
   done
   grep -q 'aria-current="page"' "$EV/shell-queue.html"
   echo "PASS shell: / redirects to /channels, four areas show their empty state with the Main nav, aria-current and the account email, /settings placeholder renders" ;;
+profiles)
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  curl -s -D "$EV/profiles-up-headers.txt" -o /dev/null -XPOST "$BASE/api/auth/sign-up/email" -H 'content-type: application/json' -H "origin: $BASE" \
+    -d "{\"email\":\"$email\",\"password\":\"correct horse battery\",\"name\":\"$email\"}"
+  cookie="$(grep -i '^set-cookie: .*session_token' "$EV/profiles-up-headers.txt" | head -1 | sed 's/^[^:]*: //; s/;.*//' | tr -d '\r')"
+  curl -fs -H "cookie: $cookie" "$BASE/channels" > "$EV/profiles-all.html"
+  grep -q 'aria-label="Show profile"' "$EV/profiles-all.html"
+  grep -q 'All profiles' "$EV/profiles-all.html"
+  grep -q 'My content' "$EV/profiles-all.html"
+  grep -q 'bg-emerald-500' "$EV/profiles-all.html"
+  id="$(grep -o 'profile=[0-9a-f-]\{36\}' "$EV/profiles-all.html" | head -1 | sed 's/profile=//')"
+  [ -n "$id" ] || { echo "no profile id in the list links" >&2; exit 1; }
+  curl -fs -H "cookie: $cookie" "$BASE/queue?profile=$id" > "$EV/profiles-selected.html"
+  grep -q "href=\"/media?profile=$id\"" "$EV/profiles-selected.html"
+  grep -q 'aria-current="true"' "$EV/profiles-selected.html"
+  out="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H "cookie: $cookie" "$BASE/queue?profile=00000000-0000-4000-8000-000000000000")"
+  [ "$out" = "307 $BASE/queue" ] || { echo "foreign profile gave: $out" >&2; exit 1; }
+  echo "PASS profiles: list shows All profiles and My content with an emerald dot, the selected profile carries into nav links, an unknown profile id redirects to the plain page" ;;
 reset)
   email="verify-$(date +%s)-$RANDOM@example.test"
   pw="correct horse battery"; newpw="a brand new password"
@@ -194,5 +212,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|reset|ratelimit|health|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|ratelimit|health|cleanup" >&2; exit 2 ;;
 esac

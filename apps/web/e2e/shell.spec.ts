@@ -61,7 +61,7 @@ test("layout follows the width: sidebar from 768px, top bar with menu button bel
 			page.getByRole("button", { name: "Menu", exact: true }),
 		).toBeHidden();
 		await expect(page.locator('[data-slot="primary-action"]')).toBeHidden();
-		await expect(page.locator('[data-slot="profiles"]')).toBeHidden();
+		await expect(page.locator('[data-slot="profiles"]')).toBeVisible();
 	} else {
 		await expect(sidebar).toBeHidden();
 		await expect(page.getByRole("banner")).toBeVisible();
@@ -169,6 +169,11 @@ test("keyboard: Tab reaches the navigation links in order", async ({
 	for (const name of ["Queue", "Media", "Insights"]) {
 		await page.keyboard.press("Tab");
 		await expect(nav.getByRole("link", { name })).toBeFocused();
+	}
+	const profiles = page.getByRole("list", { name: "Show profile" });
+	for (const name of ["All profiles", /My content/]) {
+		await page.keyboard.press("Tab");
+		await expect(profiles.getByRole("link", { name })).toBeFocused();
 	}
 	await page.keyboard.press("Tab");
 	await expect(

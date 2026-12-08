@@ -1,24 +1,48 @@
 import {
 	createFileRoute,
 	Outlet,
+	redirect,
 	useRouterState,
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { AccountMenu } from "../components/account-menu";
 import { Icon } from "../components/icon";
 import { Logo } from "../components/logo";
+import { ProfileList } from "../components/profile-list";
 import { Sidebar } from "../components/sidebar";
+import { ALL_PROFILES, ProfileSearch } from "../lib/search-schema";
 import { requireSignedIn } from "../route-guard";
+import { listProfiles } from "../server/profiles";
 
 const SIDEBAR_ID = "sidebar";
 
 export const Route = createFileRoute("/_app")({
-	beforeLoad: ({ location }) => requireSignedIn(location),
+	validateSearch: ProfileSearch,
+	beforeLoad: async ({ location, search }) => {
+		const session = await requireSignedIn(location);
+		const profiles = await listProfiles();
+		if (
+			search.profile !== undefined &&
+			search.profile !== ALL_PROFILES &&
+			!profiles.some((profile) => profile.id === search.profile)
+		) {
+			throw redirect({
+				to: location.pathname,
+				search: (prev: Record<string, unknown>) => ({
+					...prev,
+					profile: undefined,
+				}),
+				replace: true,
+			});
+		}
+		return { ...session, profiles };
+	},
 	component: AppShell,
 });
 
 function AppShell() {
-	const { email } = Route.useRouteContext();
+	const { email, profiles } = Route.useRouteContext();
+	const profile = Route.useSearch({ select: (s) => s.profile ?? ALL_PROFILES });
 	const [menuOpen, setMenuOpen] = useState(false);
 	const menuButtonRef = useRef<HTMLButtonElement>(null);
 	const mainRef = useRef<HTMLElement>(null);
@@ -72,7 +96,13 @@ function AppShell() {
 			<Sidebar
 				id={SIDEBAR_ID}
 				open={menuOpen}
-				account={<AccountMenu email={email} />}
+				profile={profile}
+				profiles={
+					profiles.length > 0 ? (
+						<ProfileList profiles={profiles} selected={profile} />
+					) : null
+				}
+				account={<AccountMenu email={email} profile={profile} />}
 			/>
 			<main
 				ref={mainRef}

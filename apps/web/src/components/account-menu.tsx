@@ -1,13 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { authClient } from "../auth-client";
+import { profileSearch } from "../lib/search-schema";
 import { Icon } from "./icon";
 
 const ITEM_CLASS =
 	"flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-slate-900 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800";
 
 /** The account button and its upward menu: Settings and Sign out. */
-export function AccountMenu(props: { email: string }) {
+export function AccountMenu(props: { email: string; profile?: string }) {
 	const [open, setOpen] = useState(false);
 	const [signOutFailed, setSignOutFailed] = useState(false);
 	const rootRef = useRef<HTMLDivElement>(null);
@@ -111,6 +112,7 @@ export function AccountMenu(props: { email: string }) {
 					<div id="account-menu" role="menu" aria-label="Account">
 						<Link
 							to="/settings"
+							search={profileSearch(props.profile ?? "all")}
 							role="menuitem"
 							onClick={() => setOpen(false)}
 							className={ITEM_CLASS}
