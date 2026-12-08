@@ -12,6 +12,10 @@ export default defineConfig({
 						name: "account-deletion",
 						className: "AccountDeletionWorkflow",
 					},
+					CREDENTIAL_RELEASE_WORKFLOW: {
+						name: "credential-release",
+						className: "CredentialReleaseWorkflow",
+					},
 					TEST_JOB_WORKFLOW: { name: "test-job", className: "TestJobWorkflow" },
 					ROW_JOB_WORKFLOW: { name: "row-job", className: "RowJobWorkflow" },
 					LOOSE_JOB_WORKFLOW: {
@@ -40,6 +44,7 @@ export default defineConfig({
 					DB_WS_PROXY: process.env.DB_WS_PROXY ?? "localhost:54321/v1",
 					BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-123",
 					BETTER_AUTH_URL: "http://localhost:5173",
+					DEV_ROUTES: "1",
 					TOKEN_ENCRYPTION_KEY: "ZGV2LW9ubHktbm90LWEtc2VjcmV0LWtleS0wMTIzNDU=",
 				},
 			},

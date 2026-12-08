@@ -27,6 +27,15 @@
 				"success_retention": "30 days",
 				"error_retention": "30 days"
 			}
+		},
+		{
+			"name": "credential-release",
+			"binding": "CREDENTIAL_RELEASE_WORKFLOW",
+			"class_name": "CredentialReleaseWorkflow",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
 		}
 	]
 }

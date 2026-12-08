@@ -1,9 +1,17 @@
-import { ProviderIdSchema, ResultCode } from "@app/connections/result-codes";
-import { createFileRoute } from "@tanstack/react-router";
+import {
+	ProviderIdSchema,
+	providerDisplayName,
+	ResultCode,
+} from "@app/connections/result-codes";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { z } from "zod";
 import { AccountPicker } from "../../components/channels/account-picker";
 import { AttentionBanner } from "../../components/channels/attention-banner";
+import {
+	ChannelPanel,
+	channelPanelTitle,
+} from "../../components/channels/channel-panel";
 import { ChannelsHeader } from "../../components/channels/channels-header";
 import { ConnectPanel } from "../../components/channels/connect-panel";
 import { NewProfileForm } from "../../components/channels/new-profile-form";
@@ -23,6 +31,8 @@ const ChannelsSearch = z.object({
 	in: z.uuid().optional().catch(undefined),
 	channel: z.uuid().optional().catch(undefined),
 	choice: z.uuid().optional().catch(undefined),
+	/** The channel whose side panel is open. */
+	selected: z.uuid().optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_app/channels")({
@@ -49,8 +59,9 @@ const CHOICE_GONE: PageMessage = {
 };
 
 function ChannelsPage() {
-	const { channels, providers, buffer, choice, signedInAs } =
+	const { channels, providers, buffer, choice, signedInAs, showQueuedPosts } =
 		Route.useLoaderData();
+	const router = useRouter();
 	const navigate = Route.useNavigate();
 	const { profiles } = Route.useRouteContext();
 	const search = Route.useSearch();
@@ -64,6 +75,7 @@ function ChannelsPage() {
 	const [newProfileOpen, setNewProfileOpen] = useState(false);
 	const [local, setLocal] = useState<PageMessage | null>(null);
 	const newProfileButton = useRef<HTMLButtonElement | null>(null);
+	const heading = useRef<HTMLHeadingElement | null>(null);
 	const choiceGone = search.choice !== undefined && choice === null;
 	const message =
 		local ??
@@ -81,6 +93,14 @@ function ChannelsPage() {
 			search: (previous) => ({ ...previous, choice: undefined }),
 			replace: true,
 		});
+	const selectedChannel = channels.find(
+		(channel) => channel.id === search.selected,
+	);
+	const closeChannel = () =>
+		void navigate({
+			search: (previous) => ({ ...previous, selected: undefined }),
+			replace: true,
+		});
 	const groups = (selected ? [selected] : profiles).map((profile) => ({
 		profile,
 		channels: channels.filter((channel) => channel.profileId === profile.id),
@@ -96,6 +116,7 @@ function ChannelsPage() {
 				buffer={buffer}
 				newProfileOpen={newProfileOpen}
 				newProfileRef={newProfileButton}
+				headingRef={heading}
 				onNewProfile={() => setNewProfileOpen((value) => !value)}
 				onConnect={() => setPanel({ profileId: defaultProfileId })}
 			/>
@@ -123,9 +144,35 @@ function ChannelsPage() {
 						profile={group.profile}
 						channels={group.channels}
 						onConnect={() => setPanel({ profileId: group.profile.id })}
+						onSelect={(channel) =>
+							void navigate({
+								search: (previous) => ({ ...previous, selected: channel.id }),
+							})
+						}
 					/>
 				))
 			)}
+			<SidePanel
+				open={selectedChannel !== undefined}
+				title={selectedChannel ? channelPanelTitle(selectedChannel) : ""}
+				onClose={closeChannel}
+			>
+				{selectedChannel ? (
+					<ChannelPanel
+						channel={selectedChannel}
+						showQueuedPosts={showQueuedPosts}
+						onDisconnected={async (gone) => {
+							setLocal({
+								kind: "ok",
+								text: `Disconnected ${providerDisplayName(gone.platform)} ${gone.handle}.`,
+							});
+							closeChannel();
+							await router.invalidate();
+							requestAnimationFrame(() => heading.current?.focus());
+						}}
+					/>
+				) : null}
+			</SidePanel>
 			<SidePanel
 				open={panel !== null}
 				title="Connect an account"

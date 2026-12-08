@@ -12,13 +12,20 @@ export function ChannelsHeader(props: {
 	buffer: BufferUsage | null;
 	newProfileOpen: boolean;
 	newProfileRef: Ref<HTMLButtonElement>;
+	headingRef?: Ref<HTMLHeadingElement>;
 	onNewProfile: () => void;
 	onConnect: () => void;
 }) {
 	return (
 		<div className="mb-6 flex flex-wrap items-start justify-between gap-3">
 			<div>
-				<h1 className="text-2xl font-semibold">Channels</h1>
+				<h1
+					ref={props.headingRef}
+					tabIndex={-1}
+					className="text-2xl font-semibold outline-none"
+				>
+					Channels
+				</h1>
 				<p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
 					Group accounts into profiles.
 				</p>

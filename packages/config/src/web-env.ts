@@ -28,6 +28,7 @@ export const webEnvSchema = z.object({
 	HEARTBEAT_KV: kvBinding(),
 	NOOP_WORKFLOW: workflowBinding(),
 	ACCOUNT_DELETION_WORKFLOW: workflowBinding(),
+	CREDENTIAL_RELEASE_WORKFLOW: workflowBinding(),
 	JOBS: serviceBinding(),
 	AUTH_IP_LIMIT: rateLimitBinding(),
 	SIGNIN_EMAIL_LIMIT: rateLimitBinding(),

@@ -20,6 +20,7 @@ const webEnv = (): Record<string, unknown> => ({
 	HEARTBEAT_KV: kv,
 	NOOP_WORKFLOW: workflow,
 	ACCOUNT_DELETION_WORKFLOW: workflow,
+	CREDENTIAL_RELEASE_WORKFLOW: workflow,
 	JOBS: service,
 	AUTH_IP_LIMIT: rateLimit,
 	SIGNIN_EMAIL_LIMIT: rateLimit,
@@ -31,6 +32,7 @@ const jobsEnv = (): Record<string, unknown> => ({
 	BETTER_AUTH_URL: "https://app.example.test",
 	TOKEN_ENCRYPTION_KEY: KEY,
 	ACCOUNT_DELETION_WORKFLOW: workflow,
+	CREDENTIAL_RELEASE_WORKFLOW: workflow,
 	MEDIA: r2,
 	HEARTBEAT_KV: kv,
 });

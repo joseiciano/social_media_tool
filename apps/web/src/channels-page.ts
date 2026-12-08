@@ -25,6 +25,8 @@ export type ChannelCardData = {
 	queuedPosts: number;
 	/** Ready-to-show text, "Not synced yet" until insights registers. */
 	lastSync: string;
+	/** False when the provider cannot revoke at the platform: Disconnect then says how to remove access there. */
+	revokes: boolean;
 	/** ISO time the access token stops working, or null when the provider has none. */
 	accessExpiresAt: string | null;
 };
@@ -34,6 +36,7 @@ export type ConnectableProvider = {
 	displayName: string;
 	platforms: PlatformId[];
 	configured: boolean;
+	revokes: boolean;
 };
 
 export type BufferUsage = { used: number; limit: number };
@@ -106,6 +109,7 @@ export async function buildChannelsPage(input: {
 		input.choice && input.userId
 			? await getChoice(workspaceId, input.userId, input.choice)
 			: null;
+	const providers = listProviders(env);
 	return {
 		choice: choice ? await pickerData(workspaceId, choice) : null,
 		channels: channels.flatMap((channel): ChannelCardData[] => {
@@ -120,6 +124,9 @@ export async function buildChannelsPage(input: {
 					provider: channel.provider,
 					handle: channel.handle,
 					status: channel.status,
+					revokes:
+						providers.find((entry) => entry.id === channel.provider)?.revokes ??
+						false,
 					statusReason: credential?.statusReason ?? null,
 					publishVia: channel.publishVia,
 					queuedPosts: stat?.queuedPosts ?? 0,
@@ -128,7 +135,7 @@ export async function buildChannelsPage(input: {
 				},
 			];
 		}),
-		providers: listProviders(env),
+		providers,
 		buffer: null,
 		signedInAs: input.signedInAs ?? null,
 		showQueuedPosts: hasQueuedPostsSource(),
