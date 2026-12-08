@@ -19,6 +19,16 @@ describe("provider registry", () => {
 		);
 	});
 
+	it("has the fake Buffer adapter only when DEV_ROUTES is 1", () => {
+		expect(getAdapter("buffer", on).id).toBe("buffer");
+		expect(listProviders(on).map((p) => p.id)).toContain("buffer");
+		expect(listProviders(off).map((p) => p.id)).not.toContain("buffer");
+		expect(() => getAdapter("buffer", off)).toThrow(UnknownProviderError);
+		expect(() => getAdapter("buffer", { ...env, DEV_ROUTES: "0" })).toThrow(
+			UnknownProviderError,
+		);
+	});
+
 	it("lists each provider as configured from isConfigured", () => {
 		expect(listProviders(on)).toEqual([
 			{
@@ -27,6 +37,13 @@ describe("provider registry", () => {
 				platforms: ["fake"],
 				configured: true,
 				revokes: true,
+			},
+			{
+				id: "buffer",
+				displayName: "Buffer",
+				platforms: ["fake"],
+				configured: true,
+				revokes: false,
 			},
 		]);
 	});

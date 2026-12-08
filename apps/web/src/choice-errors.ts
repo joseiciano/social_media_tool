@@ -1,10 +1,14 @@
 import {
+	BufferLimitReachedError,
 	ChannelNotFoundError,
 	ChannelProfileNotFoundError,
 	ChoiceNotFoundError,
 	DuplicateChannelError,
 	InvalidChannelCredentialError,
 	InvalidChoiceSelectionError,
+	PermanentError,
+	ReconnectNeededError,
+	RetryableError,
 } from "@app/connections";
 
 type Mapped = { status: number; code: string; message: string };
@@ -15,6 +19,20 @@ function map(error: unknown): Mapped | null {
 	}
 	if (error instanceof InvalidChoiceSelectionError) {
 		return { status: 400, code: error.code, message: error.message };
+	}
+	if (
+		error instanceof PermanentError ||
+		error instanceof ReconnectNeededError ||
+		error instanceof RetryableError
+	) {
+		return {
+			status: 502,
+			code: "VENDOR_ERROR",
+			message: "The provider did not accept the request",
+		};
+	}
+	if (error instanceof BufferLimitReachedError) {
+		return { status: 409, code: error.code, message: error.message };
 	}
 	if (error instanceof DuplicateChannelError) {
 		return { status: 409, code: error.code, message: error.message };

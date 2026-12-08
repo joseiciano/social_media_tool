@@ -87,6 +87,7 @@ describe("buildChannelsPage", () => {
 		expect(page.showQueuedPosts).toBe(false);
 		expect(page.providers).toEqual([
 			expect.objectContaining({ id: "fake", configured: true }),
+			expect.objectContaining({ id: "buffer", configured: true }),
 		]);
 	});
 
@@ -198,6 +199,8 @@ describe("buildChannelsPage account choice", () => {
 			id: choiceId,
 			profileName: "Cooking",
 			platform: "fake",
+			viaBuffer: false,
+			bufferRemaining: null,
 			candidates: [
 				{
 					vendorChannelId: "fake-channel-limited",
@@ -249,5 +252,91 @@ describe("buildChannelsPage account choice", () => {
 		expect(
 			(await run(alice.workspaceId, alice.userId, "not-a-uuid")).choice,
 		).toBeNull();
+	});
+});
+
+describe("buildChannelsPage through Buffer", () => {
+	async function bufferChoice(organizations: number) {
+		const { alice, cooking } = await setup();
+		const keyRing = await createKeyRing({ current: env.TOKEN_ENCRYPTION_KEY });
+		const session = { userId: alice.userId, workspaceId: alice.workspaceId };
+		const choiceId = await users.inRequest(async () => {
+			const started = await startAuthorization({
+				env: on,
+				keyRing,
+				session,
+				provider: "buffer",
+				query: new URLSearchParams({
+					intent: "connect_buffer",
+					profile: cooking.id,
+					platform: "fake",
+				}),
+				requestId: "req",
+			});
+			if (started.kind !== "redirect") throw new Error("expected a redirect");
+			const result = await completeCallback({
+				env: on,
+				keyRing,
+				session,
+				provider: "buffer",
+				params: new URLSearchParams({
+					code: makeFakeAuthorizationCode({
+						handle: "bufferuser",
+						accounts: organizations,
+					}),
+					state: new URL(started.location).searchParams.get("state") ?? "",
+				}),
+				requestId: "req",
+			});
+			return result.outcome.choiceId ?? "";
+		});
+		return { alice, choiceId };
+	}
+
+	it("has no usage without a Buffer credential and N of M with one", async () => {
+		const { alice, choiceId } = await bufferChoice(1);
+		const page = await users.inRequest(() =>
+			buildChannelsPage({
+				env: on,
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+				userId: alice.userId,
+				choice: choiceId,
+			}),
+		);
+		expect(page.buffer).toEqual({ used: 0, limit: 3 });
+		expect(page.choice).toMatchObject({
+			viaBuffer: true,
+			bufferRemaining: 3,
+			platform: "fake",
+		});
+		expect(page.choice?.candidates).toHaveLength(3);
+		const other = await setup();
+		const none = await users.inRequest(() =>
+			buildChannelsPage({
+				env: on,
+				workspaceId: other.bob.workspaceId,
+				profile: undefined,
+			}),
+		);
+		expect(none.buffer).toBeNull();
+	});
+
+	it("returns the organizations as candidates with no platform", async () => {
+		const { alice, choiceId } = await bufferChoice(2);
+		const page = await users.inRequest(() =>
+			buildChannelsPage({
+				env: on,
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+				userId: alice.userId,
+				choice: choiceId,
+			}),
+		);
+		expect(page.choice?.candidates.map((c) => c.platform)).toEqual([
+			null,
+			null,
+		]);
+		expect(page.choice?.viaBuffer).toBe(true);
 	});
 });

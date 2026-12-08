@@ -1,6 +1,6 @@
 import { withTransaction } from "@app/db";
 import type { ProviderAdapter } from "../contract/adapter";
-import type { AdapterCtx, ChannelRef, Cred } from "../contract/types";
+import type { AdapterCtx, Cred, ProviderId } from "../contract/types";
 import type { KeyRing } from "../crypto/key-ring";
 import { ReconnectNeededError, RetryableError } from "../errors";
 import { logConnectEvent } from "../oauth/log";
@@ -14,11 +14,18 @@ import type { StatusReason } from "./status-reasons";
 export const REFRESH_WINDOW_MS = 5 * 60 * 1000;
 export const REFRESH_TIMEOUT_MS = 15_000;
 
+/** What a refresh log line needs. A credential with no channel (a Buffer sign-in before any pick) has no `id`. */
+export type RefreshSubject = {
+	id?: string;
+	provider: ProviderId;
+	workspaceId: string;
+};
+
 export type RefreshInput = {
 	adapter: ProviderAdapter;
 	ctx: AdapterCtx;
 	keyRing: KeyRing;
-	channel: ChannelRef;
+	channel: RefreshSubject;
 	credentialId: string;
 	timeoutMs: number;
 	logIds: { requestId?: string; jobId?: string };
@@ -35,7 +42,7 @@ function fieldsFor(input: RefreshInput) {
 	return {
 		provider: input.channel.provider,
 		credentialId: input.credentialId,
-		channelId: input.channel.id,
+		...(input.channel.id ? { channelId: input.channel.id } : {}),
 		workspaceId: input.channel.workspaceId,
 		...input.logIds,
 	};
@@ -48,7 +55,7 @@ export function logReconnectNeeded(
 	logConnectEvent("credential_reconnect_needed", {
 		provider: input.channel.provider,
 		credentialId: input.credentialId,
-		channelId: input.channel.id,
+		...(input.channel.id ? { channelId: input.channel.id } : {}),
 		workspaceId: input.channel.workspaceId,
 		reason,
 		...input.logIds,

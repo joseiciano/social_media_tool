@@ -65,3 +65,13 @@ export class InvalidChoiceSelectionError extends Error {
 		this.name = "InvalidChoiceSelectionError";
 	}
 }
+
+/** Adding these channels would use more Buffer channels than the Buffer plan allows. */
+export class BufferLimitReachedError extends Error {
+	readonly code = "BUFFER_LIMIT_REACHED";
+
+	constructor() {
+		super("All Buffer channels are in use");
+		this.name = "BufferLimitReachedError";
+	}
+}

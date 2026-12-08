@@ -35,23 +35,24 @@ import {
 	useFakeRefreshToken,
 } from "./tokens";
 
-const SCOPES = ["fake.read", "fake.publish"];
+export const SCOPES = ["fake.read", "fake.publish"];
 
-function expiryFrom(now: Date): Date {
+export function expiryFrom(now: Date): Date {
 	return new Date(now.getTime() + ACCESS_TOKEN_SECONDS * 1000);
 }
 
 type Outcome = FakeCall["outcome"];
 
 /** Thrown inside a call body to record an outcome and fail with a typed error. */
-class Rejection {
+export class Rejection {
 	constructor(
 		readonly outcome: Outcome,
 		readonly error: Error,
 	) {}
 }
 
-const reconnect = (message: string) => new ReconnectNeededError({ message });
+export const reconnect = (message: string) =>
+	new ReconnectNeededError({ message });
 
 function faultError(result: Exclude<FakeFaultResult, "ok">): Error {
 	switch (result) {
@@ -78,9 +79,9 @@ function faultError(result: Exclude<FakeFaultResult, "ok">): Error {
  * Runs one Fake vendor call and records it. The fault switch decides the result first. An
  * access token past its expiry, or expired by the switch, is the vendor's 401: `ReconnectNeededError`.
  */
-async function vendorCall<T>(
+export async function vendorCall<T>(
 	ctx: AdapterCtx,
-	cred: Cred<FakeSecret>,
+	cred: Pick<Cred<unknown>, "credentialId" | "accessExpiresAt">,
 	call: FakeCallName,
 	options: {
 		fault: FakeFaultCall | null;

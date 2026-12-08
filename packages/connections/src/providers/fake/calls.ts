@@ -4,6 +4,7 @@ import type { FakeFaultResult } from "./faults";
 
 export type FakeCallName =
 	| "listAccounts"
+	| "planLimits"
 	| "refresh"
 	| "publish"
 	| "revoke"
@@ -25,7 +26,14 @@ const TTL_SECONDS = 3600;
 const PAGE_LIMIT = 1000;
 const Stored = z.object({
 	credentialId: z.string(),
-	call: z.enum(["listAccounts", "refresh", "publish", "revoke", "metrics"]),
+	call: z.enum([
+		"listAccounts",
+		"planLimits",
+		"refresh",
+		"publish",
+		"revoke",
+		"metrics",
+	]),
 	outcome: z.string(),
 	at: z.string(),
 	externalPostId: z.string().optional(),

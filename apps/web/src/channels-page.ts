@@ -2,7 +2,9 @@ import { getChannelStats, hasQueuedPostsSource } from "@app/channel-stats";
 import {
 	type AccountChoice,
 	type ChannelRef,
+	getBufferUsage,
 	getChoice,
+	getCredentialProvider,
 	listChannelHealth,
 	listChannels,
 	listProviders,
@@ -10,6 +12,7 @@ import {
 	type ProviderId,
 } from "@app/connections";
 import { listProfiles } from "@app/workspace";
+import { keyRingFor } from "./connect-handlers";
 import { ALL_PROFILES } from "./lib/search-schema";
 
 export type ChannelCardData = {
@@ -56,6 +59,10 @@ export type PickerData = {
 	profileName: string;
 	platform: PlatformId | null;
 	candidates: PickerCandidate[];
+	/** True when the accounts are Buffer channels or Buffer organizations. */
+	viaBuffer: boolean;
+	/** Buffer channels still free in the plan, or null when the plan limit is not known or this is no Buffer pick. */
+	bufferRemaining: number | null;
 };
 
 export type ChannelsPageData = {
@@ -63,7 +70,7 @@ export type ChannelsPageData = {
 	/** The open account choice of this user, or null when none is asked for or it is gone or expired. */
 	choice: PickerData | null;
 	providers: ConnectableProvider[];
-	/** "Buffer: N of M channels used". Null until a Buffer adapter exists (ticket 12). */
+	/** "Buffer: N of M channels used". Null while the workspace has no Buffer credential or the limit is unknown. */
 	buffer: BufferUsage | null;
 	/** `wrong_account`: the handle the user signed in as, handed over once by a short-lived cookie. */
 	signedInAs: string | null;
@@ -110,8 +117,12 @@ export async function buildChannelsPage(input: {
 			? await getChoice(workspaceId, input.userId, input.choice)
 			: null;
 	const providers = listProviders(env);
+	const buffer = await getBufferUsage(
+		{ env, keyRing: await keyRingFor(env) },
+		workspaceId,
+	);
 	return {
-		choice: choice ? await pickerData(workspaceId, choice) : null,
+		choice: choice ? await pickerData(workspaceId, choice, buffer) : null,
 		channels: channels.flatMap((channel): ChannelCardData[] => {
 			if (!channel.profileId) return [];
 			const credential = health.get(channel.id);
@@ -136,7 +147,7 @@ export async function buildChannelsPage(input: {
 			];
 		}),
 		providers,
-		buffer: null,
+		buffer,
 		signedInAs: input.signedInAs ?? null,
 		showQueuedPosts: hasQueuedPostsSource(),
 	};
@@ -145,14 +156,21 @@ export async function buildChannelsPage(input: {
 async function pickerData(
 	workspaceId: string,
 	choice: AccountChoice,
+	buffer: BufferUsage | null,
 ): Promise<PickerData> {
 	const profiles = await listProfiles(workspaceId);
+	const viaBuffer =
+		(await getCredentialProvider(workspaceId, choice.credentialId)) ===
+		"buffer";
 	return {
 		id: choice.id,
 		profileName:
 			profiles.find((profile) => profile.id === choice.profileId)?.name ??
 			"this profile",
 		platform: choice.platform,
+		viaBuffer,
+		bufferRemaining:
+			viaBuffer && buffer ? Math.max(0, buffer.limit - buffer.used) : null,
 		candidates: choice.candidates.map((candidate) => ({
 			vendorChannelId: candidate.vendorChannelId,
 			platform: candidate.platform,

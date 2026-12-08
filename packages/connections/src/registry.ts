@@ -2,6 +2,7 @@ import type { ProviderAdapter } from "./contract/adapter";
 import type { PlatformId, ProviderId } from "./contract/types";
 import { fakeAdapter } from "./providers/fake/adapter";
 import { isFakeEnabled } from "./providers/fake/enabled";
+import { fakeBufferAdapter } from "./providers/fake-buffer/adapter";
 
 export class UnknownProviderError extends Error {
 	readonly code = "unknown_provider";
@@ -22,13 +23,13 @@ export type ProviderListing = {
 };
 
 /**
- * The one list of adapters, one line per provider module. The Fake adapter joins it only when
+ * The one list of adapters, one line per provider module. The Fake adapters (Fake and the dev-only Fake Buffer) join it only when
  * `DEV_ROUTES` is `1`, so a deployed Worker never has it.
  */
 function adapters(env: Env): ProviderAdapter[] {
 	return [
 		// One line per provider module goes here.
-		...(isFakeEnabled(env) ? [fakeAdapter] : []),
+		...(isFakeEnabled(env) ? [fakeAdapter, fakeBufferAdapter] : []),
 	];
 }
 

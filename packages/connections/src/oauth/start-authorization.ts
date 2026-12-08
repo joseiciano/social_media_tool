@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { getBufferChannels } from "../buffer/get-buffer-channels";
+import { readPlanLimits } from "../buffer/plan-limits";
 import type { PlatformId, ProviderId } from "../contract/types";
 import type { KeyRing } from "../crypto/key-ring";
+import { ReconnectNeededError } from "../errors";
 import { getAdapter, listProviders, UnknownProviderError } from "../registry";
 import { getChannel, profileInWorkspace } from "../stores/channel-store";
 import { ChannelNotFoundError } from "../stores/errors";
@@ -10,6 +13,7 @@ import {
 	newState,
 } from "./attempt-store";
 import { logConnectEvent } from "./log";
+import { offerAccounts } from "./offer-accounts";
 import {
 	type ConnectOutcome,
 	ProviderIdSchema,
@@ -17,7 +21,7 @@ import {
 } from "./result-codes";
 
 export const StartQuery = z.object({
-	intent: z.enum(["connect", "reconnect"]).default("connect"),
+	intent: z.enum(["connect", "reconnect", "connect_buffer"]).default("connect"),
 	profile: z.uuid().optional(),
 	platform: z
 		.enum(["linkedin", "x", "tiktok", "bluesky", "youtube", "fake"])
@@ -109,12 +113,29 @@ export async function startAuthorization(input: {
 			profileId = channel.profileId ?? undefined;
 		}
 	}
+	// Buffer is reached only through `connect_buffer`, and `connect_buffer` only at Buffer.
+	if (
+		query.data.intent !== "reconnect" &&
+		(query.data.intent === "connect_buffer") !== (adapter.id === "buffer")
+	) {
+		return refuse("invalid_request", "intent_provider_mismatch");
+	}
 	if (!platform || !adapter.platforms.includes(platform)) {
 		return refuse("invalid_request", "bad_platform");
 	}
 	if (!profileId) return refuse("invalid_request", "no_profile");
 	if (!(await profileInWorkspace(session.workspaceId, profileId))) {
 		return refuse("invalid_request", "profile_not_in_workspace");
+	}
+
+	if (query.data.intent === "connect_buffer") {
+		const reused = await reuseBufferSignIn({
+			...input,
+			profileId,
+			platform,
+			refuse,
+		});
+		if (reused) return reused;
 	}
 
 	await deleteExpiredAttempts(session.workspaceId);
@@ -149,4 +170,57 @@ export async function startAuthorization(input: {
 		requestId,
 	});
 	return { kind: "redirect", location: begin.url };
+}
+
+/**
+ * With an active Buffer credential "Through Buffer" skips the Buffer sign-in: it lists that
+ * credential's channels for the platform and stores them as an account choice. Returns null when
+ * there is no usable credential, so the caller starts the sign-in.
+ */
+async function reuseBufferSignIn(input: {
+	env: Env;
+	keyRing: KeyRing;
+	session: { userId: string; workspaceId: string };
+	requestId: string;
+	fetch?: typeof fetch;
+	profileId: string;
+	platform: PlatformId;
+	refuse: (code: ConnectOutcome["code"], reason: string) => StartResult;
+}): Promise<StartResult | null> {
+	const { session } = input;
+	const deps = {
+		env: input.env,
+		keyRing: input.keyRing,
+		requestId: input.requestId,
+		...(input.fetch ? { fetch: input.fetch } : {}),
+	};
+	let listed: Awaited<ReturnType<typeof getBufferChannels>>;
+	try {
+		listed = await getBufferChannels(deps, session.workspaceId, input.platform);
+		if (listed) await readPlanLimits(deps, session.workspaceId);
+	} catch (error) {
+		// A sign-in the vendor no longer accepts is marked `reconnect_needed`: sign in again.
+		if (error instanceof ReconnectNeededError) return null;
+		return input.refuse("failed", "buffer_channels_unreadable");
+	}
+	if (!listed) return null;
+	const offered = await offerAccounts({
+		workspaceId: session.workspaceId,
+		userId: session.userId,
+		credentialId: listed.credentialId,
+		profileId: input.profileId,
+		platform: input.platform,
+		candidates: listed.accounts,
+		viaBuffer: true,
+		provider: "buffer",
+	});
+	if (offered.kind === "failed") {
+		return input.refuse(offered.code, offered.reason);
+	}
+	const outcome: ConnectOutcome = {
+		code: offered.code,
+		provider: "buffer",
+		...offered.extra,
+	};
+	return { kind: "result", location: resultLocation(outcome), outcome };
 }

@@ -81,4 +81,48 @@ describe("release of an abandoned credential", () => {
 			expect(line).not.toContain("fake-rt-");
 		});
 	});
+	it("starts credential-release 1 hour after the connect_buffer intent too", async () => {
+		const keyRing = await createKeyRing({ current: env.TOKEN_ENCRYPTION_KEY });
+		const { alice } = await users.pair();
+		await users.inRequest(async () => {
+			const profile = await getDb().query(
+				"SELECT id FROM profile WHERE workspace_id = $1",
+				[alice.workspaceId],
+			);
+			const profileId = z.string().parse(profile.rows[0]?.id);
+			const started = await startAuthorization({
+				env: on,
+				keyRing,
+				session: alice,
+				provider: "buffer",
+				query: new URLSearchParams({
+					intent: "connect_buffer",
+					profile: profileId,
+					platform: "fake",
+				}),
+				requestId: "req-b",
+			});
+			if (started.kind !== "redirect") throw new Error("expected a redirect");
+			const state = new URL(started.location).searchParams.get("state") ?? "";
+			const before = Date.now();
+			const result = await completeCallback({
+				env: on,
+				keyRing,
+				session: alice,
+				provider: "buffer",
+				params: new URLSearchParams({
+					code: makeFakeAuthorizationCode({ handle: "buf", accounts: 2 }),
+					state,
+				}),
+				requestId: "req-b",
+			});
+			expect(result.outcome.code).toBe("choose_accounts");
+			const line = logs.find((l) => l.includes('"job_started"'));
+			const fields = JSON.parse(line ?? "{}");
+			expect(fields.type).toBe("credential-release");
+			expect(Date.parse(fields.runAt)).toBeGreaterThanOrEqual(
+				before + ABANDONED_RELEASE_DELAY_MS,
+			);
+		});
+	});
 });

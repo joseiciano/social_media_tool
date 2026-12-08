@@ -1,5 +1,5 @@
 import { getDb, type Tx, withTransaction } from "@app/db";
-import type { z } from "zod";
+import { z } from "zod";
 import type {
 	Cred,
 	NewCredential,
@@ -115,7 +115,7 @@ export async function upsertCredential<T>(input: {
 			`UPDATE provider_credential
 			SET secret = $3, secret_key_id = $4, access_expires_at = $5, refresh_expires_at = $6,
 				scopes = $7, version = version + 1, status = 'active', status_reason = NULL,
-				updated_at = now()
+				plan_limits = NULL, plan_limits_at = NULL, updated_at = now()
 			WHERE id = $1 AND workspace_id = $2
 			RETURNING id, version`,
 			[
@@ -380,4 +380,110 @@ export async function deleteCredentialIfUnused(
 		}
 		throw error;
 	}
+}
+
+export type BufferCredentialRef = {
+	id: string;
+	planLimits: { channels: number } | null;
+	planLimitsAt: Date | null;
+};
+
+const PlanLimitsJson = z.object({ channels: z.number().int().min(0) });
+
+/** The workspace's active Buffer credential (the newest one), or null. Its cached plan limits come with it. */
+export async function getActiveBufferCredential(
+	workspaceId: string,
+): Promise<BufferCredentialRef | null> {
+	const result = await getDb().query<{
+		id: string;
+		plan_limits: unknown;
+		plan_limits_at: Date | null;
+	}>(
+		`SELECT id, plan_limits, plan_limits_at FROM provider_credential
+		WHERE workspace_id = $1 AND provider = 'buffer' AND status = 'active'
+		ORDER BY EXISTS (SELECT 1 FROM channel c WHERE c.credential_id = provider_credential.id) DESC,
+			created_at, id
+		LIMIT 1`,
+		[workspaceId],
+	);
+	const row = result.rows[0];
+	if (!row) return null;
+	const limits = PlanLimitsJson.safeParse(row.plan_limits);
+	return {
+		id: row.id,
+		planLimits: limits.success ? limits.data : null,
+		planLimitsAt: row.plan_limits_at,
+	};
+}
+
+/** Cache the plan limits and the time they were read on the credential row. */
+export async function writePlanLimits(
+	workspaceId: string,
+	credentialId: string,
+	limits: { channels: number },
+	readAt: Date,
+	version: number,
+): Promise<void> {
+	// A write that lost a race with a new secret (version changed) is dropped: the limits belong to the old secret.
+	await getDb().query(
+		`UPDATE provider_credential SET plan_limits = $3::jsonb, plan_limits_at = $4
+		WHERE id = $1 AND workspace_id = $2 AND version = $5`,
+		[credentialId, workspaceId, JSON.stringify(limits), readAt, version],
+	);
+}
+
+/** The credential's current `version`. */
+export async function getCredentialVersion(
+	workspaceId: string,
+	credentialId: string,
+): Promise<number> {
+	const result = await getDb().query<{ version: number }>(
+		`SELECT version FROM provider_credential WHERE id = $1 AND workspace_id = $2`,
+		[credentialId, workspaceId],
+	);
+	const row = result.rows[0];
+	if (!row) throw new CredentialNotFoundError();
+	return row.version;
+}
+
+/**
+ * Replace the secret of a locked credential (for example after `selectOrganization`) with the
+ * current key, bump `version` and drop the cached plan limits, because they belong to the old secret.
+ */
+export async function writeCredentialSecret<T>(
+	tx: Tx,
+	input: {
+		keyRing: KeyRing;
+		workspaceId: string;
+		credentialId: string;
+		secret: T;
+	},
+): Promise<void> {
+	const { blob, secretKeyId } = await encryptSecret({
+		keyRing: input.keyRing,
+		table: TABLE,
+		rowId: input.credentialId,
+		workspaceId: input.workspaceId,
+		plaintext: JSON.stringify(input.secret),
+	});
+	const updated = await tx.query(
+		`UPDATE provider_credential
+		SET secret = $3, secret_key_id = $4, version = version + 1,
+			plan_limits = NULL, plan_limits_at = NULL, updated_at = now()
+		WHERE id = $1 AND workspace_id = $2`,
+		[input.credentialId, input.workspaceId, blob, secretKeyId],
+	);
+	if (updated.rowCount !== 1) throw new CredentialNotFoundError();
+}
+
+/** How many channels of the workspace publish through Buffer. */
+export async function countBufferChannels(
+	workspaceId: string,
+	db: Pick<Tx, "query"> = getDb(),
+): Promise<number> {
+	const result = await db.query<{ count: string }>(
+		`SELECT count(*) AS count FROM channel WHERE workspace_id = $1 AND publish_via = 'buffer'`,
+		[workspaceId],
+	);
+	return Number(result.rows[0]?.count ?? 0);
 }

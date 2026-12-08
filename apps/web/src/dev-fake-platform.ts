@@ -24,6 +24,11 @@ const AuthorizeRequest = z.object({
 	state: z.string().min(1).max(512),
 });
 
+/** The fake Buffer adapter signs in here too: its "accounts" are Buffer organizations. */
+const AccountsLabel = z
+	.object({ provider: z.literal("buffer") })
+	.transform(() => "Number of Buffer organizations");
+
 const CredentialId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 
 function escapeHtml(value: string): string {
@@ -35,7 +40,11 @@ function escapeHtml(value: string): string {
 		.replaceAll("'", "&#39;");
 }
 
-function page(redirectUri: string, state: string): string {
+function page(
+	redirectUri: string,
+	state: string,
+	accountsLabel: string,
+): string {
 	return `<!doctype html>
 <html lang="en">
 <head>
@@ -61,7 +70,7 @@ button { padding: 8px 16px; font: inherit; cursor: pointer; }
 <input type="hidden" name="state" value="${escapeHtml(state)}">
 <label for="handle">Handle</label>
 <input id="handle" name="handle" value="fake-user" required maxlength="30" pattern="[A-Za-z0-9_.\\-]{1,30}" autocomplete="off">
-<label for="accounts">Number of accounts</label>
+<label for="accounts">${escapeHtml(accountsLabel)}</label>
 <input id="accounts" name="accounts" type="number" value="1" min="1" max="3" required>
 <p>A handle that starts with "limited" makes the last account unavailable.</p>
 <div class="actions">
@@ -89,14 +98,20 @@ export function handleFakeAuthorizeGet(
 	) {
 		return badRequest("invalid_request");
 	}
-	return new Response(page(parsed.data.redirect_uri, parsed.data.state), {
-		headers: {
-			"content-type": "text/html; charset=utf-8",
-			"cache-control": "no-store",
-			"content-security-policy":
-				"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+	const accountsLabel =
+		AccountsLabel.safeParse({ provider: url.searchParams.get("provider") })
+			.data ?? "Number of accounts";
+	return new Response(
+		page(parsed.data.redirect_uri, parsed.data.state, accountsLabel),
+		{
+			headers: {
+				"content-type": "text/html; charset=utf-8",
+				"cache-control": "no-store",
+				"content-security-policy":
+					"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+			},
 		},
-	});
+	);
 }
 
 /** "Allow" or "Deny": redirects to the callback with a `code` or `error=access_denied`, and the `state`. */

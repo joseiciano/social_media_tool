@@ -1,17 +1,13 @@
+import { readPlanLimits } from "../buffer/plan-limits";
 import type { Cred, PlatformId, ProviderId } from "../contract/types";
 import type { KeyRing } from "../crypto/key-ring";
 import { isTypedError } from "../errors";
 import { getAdapter, UnknownProviderError } from "../registry";
-import {
-	createChoice,
-	deleteExpiredChoices,
-} from "../stores/account-choice-store";
-import { createChannel, findConnectedAccounts } from "../stores/channel-store";
 import { upsertCredential } from "../stores/credential-store";
-import { DuplicateChannelError } from "../stores/errors";
 import { releaseAbandonedLater } from "./abandoned-release";
 import { consumeAttempt, type OauthAttempt } from "./attempt-store";
 import { logConnectEvent } from "./log";
+import { offerAccounts } from "./offer-accounts";
 import { completeReconnect } from "./reconnect";
 import {
 	type ConnectOutcome,
@@ -123,7 +119,12 @@ export async function completeCallback(input: {
 		const { outcome } = reconnect;
 		return { location: resultLocation(outcome), outcome };
 	}
-	if (attempt.intent !== "connect") return fail("invalid_request", "intent");
+	if (attempt.intent !== "connect" && attempt.intent !== "connect_buffer") {
+		return fail("invalid_request", "intent");
+	}
+	if (attempt.intent === "connect_buffer" && adapter.id !== "buffer") {
+		return fail("invalid_request", "intent");
+	}
 	const platform = attempt.platform as PlatformId | null;
 	if (!attempt.profileId || !platform)
 		return fail("invalid_request", "attempt");
@@ -167,6 +168,22 @@ export async function completeCallback(input: {
 			workspaceId: session.workspaceId,
 		};
 		candidates = await adapter.listAccounts(ctx, cred, platform);
+		if (attempt.intent === "connect_buffer") {
+			// Cache the plan limits now: a Buffer pick is refused while they are unknown.
+			try {
+				await readPlanLimits(
+					{
+						env,
+						keyRing: input.keyRing,
+						requestId,
+						...(input.fetch ? { fetch: input.fetch } : {}),
+					},
+					session.workspaceId,
+				);
+			} catch {
+				// A failed read leaves the cache empty; the pick then fails closed.
+			}
+		}
 	} catch (error) {
 		return fail(
 			"failed",
@@ -174,73 +191,25 @@ export async function completeCallback(input: {
 		);
 	}
 
-	const connected = await findConnectedAccounts(
-		session.workspaceId,
+	const offered = await offerAccounts({
+		workspaceId: session.workspaceId,
+		userId: session.userId,
+		credentialId,
+		profileId: attempt.profileId,
 		platform,
-		candidates.map((candidate) => candidate.externalAccountId),
-	);
-	const connectedIds = new Set(connected.map((item) => item.externalAccountId));
-	// Accounts already connected are left out. Accounts the vendor marks as unavailable stay in the list with their reason.
-	const shown = candidates.filter(
-		(candidate) => !connectedIds.has(candidate.externalAccountId),
-	);
-	const fresh = shown.filter((candidate) => !candidate.disabledReason);
-	if (fresh.length === 0) {
-		if (connected.length > 0) {
-			return done("already_connected", { profileId: connected[0]?.profileId });
-		}
-		return fail("no_accounts", "no_accounts");
-	}
-	if (shown.length > 1) {
-		try {
-			await deleteExpiredChoices(session.workspaceId);
-			const choiceId = await createChoice({
-				workspaceId: session.workspaceId,
-				userId: session.userId,
-				credentialId,
-				profileId: attempt.profileId,
-				platform,
-				candidates: shown,
-			});
-			return done("choose_accounts", { choiceId });
-		} catch {
-			return fail("failed", "choice_not_stored");
-		}
-	}
-	const [account] = fresh;
-	if (!account) return fail("no_accounts", "no_accounts");
-	try {
-		const channel = await createChannel(session.workspaceId, {
-			profileId: attempt.profileId,
-			platform: account.platform ?? platform,
-			externalAccountId: account.externalAccountId,
-			handle: account.handle,
-			displayName: account.displayName,
-			publishVia: "api",
-			credentialId,
-			vendorChannelId: account.vendorChannelId,
-		});
-		return finishConnected(channel.id);
-	} catch (error) {
-		if (error instanceof DuplicateChannelError) {
-			const [again] = await findConnectedAccounts(
-				session.workspaceId,
-				platform,
-				[account.externalAccountId],
-			);
-			return done("already_connected", { profileId: again?.profileId });
-		}
-		return fail("failed", "channel_not_created");
-	}
-
-	function finishConnected(channelId: string): CallbackResult {
+		candidates,
+		viaBuffer: attempt.intent === "connect_buffer",
+		provider: adapter.id,
+	});
+	if (offered.kind === "failed") return fail(offered.code, offered.reason);
+	if (offered.channelId) {
 		logConnectEvent("channel_connected", {
 			provider: adapter.id,
 			credentialId,
-			channelId,
+			channelId: offered.channelId,
 			workspaceId: session.workspaceId,
 			requestId,
 		});
-		return done("connected");
 	}
+	return done(offered.code, offered.extra);
 }
