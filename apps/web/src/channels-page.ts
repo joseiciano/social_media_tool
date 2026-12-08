@@ -16,6 +16,8 @@ export type ChannelCardData = {
 	id: string;
 	profileId: string;
 	platform: PlatformId;
+	/** The provider that holds the sign-in: Reconnect goes to its `/connect/<provider>/start`. */
+	provider: ProviderId;
 	handle: string;
 	status: ChannelRef["status"];
 	statusReason: string | null;
@@ -60,6 +62,8 @@ export type ChannelsPageData = {
 	providers: ConnectableProvider[];
 	/** "Buffer: N of M channels used". Null until a Buffer adapter exists (ticket 12). */
 	buffer: BufferUsage | null;
+	/** `wrong_account`: the handle the user signed in as, handed over once by a short-lived cookie. */
+	signedInAs: string | null;
 	/** False until the scheduler registers queued posts: texts then leave out the post count. */
 	showQueuedPosts: boolean;
 };
@@ -76,6 +80,7 @@ export async function buildChannelsPage(input: {
 	/** With `choice`: the signed-in user, who must own the choice. */
 	userId?: string;
 	choice?: string | undefined;
+	signedInAs?: string | null | undefined;
 }): Promise<ChannelsPageData> {
 	const { env, workspaceId } = input;
 	let wanted: string | undefined;
@@ -112,6 +117,7 @@ export async function buildChannelsPage(input: {
 					id: channel.id,
 					profileId: channel.profileId,
 					platform: channel.platform,
+					provider: channel.provider,
 					handle: channel.handle,
 					status: channel.status,
 					statusReason: credential?.statusReason ?? null,
@@ -124,6 +130,7 @@ export async function buildChannelsPage(input: {
 		}),
 		providers: listProviders(env),
 		buffer: null,
+		signedInAs: input.signedInAs ?? null,
 		showQueuedPosts: hasQueuedPostsSource(),
 	};
 }

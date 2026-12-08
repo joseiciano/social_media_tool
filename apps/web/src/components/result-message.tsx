@@ -10,6 +10,10 @@ export type ResultState = {
 	provider: ProviderId | undefined;
 	/** The profile name for `already_connected`, looked up from the session workspace's profiles. */
 	profileName: string | undefined;
+	/** `reconnected` and `wrong_account`: the handle on the card, read from the workspace's own channel list. */
+	channelHandle?: string | undefined;
+	/** `wrong_account`: the handle the user signed in as. */
+	signedInAs?: string | null | undefined;
 };
 
 export type PageMessage = { kind: "ok" | "error"; text: string };
@@ -46,6 +50,24 @@ export function describeResult(state: ResultState): PageMessage | null {
 			return { kind: "error", text: "No account could be connected." };
 		case "choose_accounts":
 			return null;
+		case "reconnected":
+			return {
+				kind: "ok",
+				text: state.channelHandle
+					? `Reconnected ${name} ${state.channelHandle}.`
+					: `Reconnected ${name}.`,
+			};
+		case "wrong_account": {
+			const expected = state.channelHandle
+				? `Sign in as ${state.channelHandle} to reconnect this account.`
+				: "Sign in as the account on the card to reconnect it.";
+			return {
+				kind: "error",
+				text: state.signedInAs
+					? `You signed in as ${state.signedInAs}. ${expected}`
+					: expected,
+			};
+		}
 		case "invalid_request":
 			return { kind: "error", text: "That connect request was not valid." };
 		case "failed":

@@ -5,11 +5,13 @@ import {
 	InvalidChoiceSelectionError,
 } from "@app/connections";
 import { createServerFn } from "@tanstack/react-start";
+import { deleteCookie, getCookie } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { buildChannelsPage } from "../channels-page";
 import { choiceErrorResponse } from "../choice-errors";
 import { ALL_PROFILES } from "../lib/search-schema";
 import { sessionMiddleware } from "../session-fn";
+import { WRONG_ACCOUNT_COOKIE } from "../wrong-account-cookie";
 
 export type {
 	BufferUsage,
@@ -20,24 +22,38 @@ export type {
 	PickerData,
 } from "../channels-page";
 
+const HandleText = z.string().min(1).max(100);
+
 const ListChannelsInput = z.object({
 	profile: z.union([z.literal(ALL_PROFILES), z.uuid()]).optional(),
 	choice: z.uuid().optional(),
+	/** True when the address says `result=wrong_account`: only then is the handle cookie read and cleared. */
+	wrongAccount: z.boolean().optional(),
 });
 
 /** The Channels page data for the session workspace. Takes no workspace id. */
 export const listChannelsPage = createServerFn({ method: "GET" })
 	.middleware([sessionMiddleware])
 	.validator((data: unknown) => ListChannelsInput.parse(data ?? {}))
-	.handler(({ context, data }) =>
-		buildChannelsPage({
+	.handler(({ context, data }) => {
+		const signedInAs = data.wrongAccount ? takeSignedInAs() : null;
+		return buildChannelsPage({
 			env,
 			workspaceId: context.session.workspaceId,
 			profile: data.profile,
 			userId: context.session.userId,
 			choice: data.choice,
-		}),
-	);
+			signedInAs,
+		});
+	});
+
+/** Reads the handle a wrong-account reconnect left in a cookie and clears the cookie, so it shows once. */
+function takeSignedInAs(): string | null {
+	const raw = getCookie(WRONG_ACCOUNT_COOKIE);
+	if (!raw) return null;
+	deleteCookie(WRONG_ACCOUNT_COOKIE, { path: "/" });
+	return HandleText.safeParse(raw).data ?? null;
+}
 
 /**
  * Add the chosen accounts of a sign-in to the profile stored in the choice. Takes no workspace id

@@ -9,6 +9,7 @@
 - `channels-groups`: cards sit under their profile (platform badge, name, handle, status pill, API or Buffer, "0 queued", "Not synced yet"); each group ends with "+ Connect to <profile>"; the sidebar filter shows one group.
 - `channels-connect-panel`: profile select (defaults to the card's profile), platform radios (platforms not set up are disabled with "Not set up on this server"; Fake appears with `DEV_ROUTES=1`), "Account handle (optional)" sent as `hint`, "Connect directly" and "Through Buffer" (disabled until a Buffer adapter exists), then "Connect <platform>" goes to `/connect/<provider>/start`.
 - `channels-keyboard`: Enter opens the panel, Tab stays inside, Escape closes, focus returns to the button or card that opened it.
+- `channels-reconnect`: after the Fake sign-in is broken (`POST /__dev/fake-platform/faults` with `{"expireAccess": "<credential id>"}`, then `POST /__dev/fake-platform/use` with `{"channelId": "<id>"}`), reload: the region "Accounts that need attention" says "1 account needs attention." and the card is amber with "Reconnect needed" and a "Reconnect" button. Reconnect then Allow as the same handle says "Reconnected Fake @<handle>." and the banner is gone; another handle says "You signed in as @<other>. Sign in as @<handle> to reconnect this account." and nothing changes.
 
 ## How to get to it (user POV)
 
@@ -18,7 +19,7 @@
 
 Preconditions: launched and doctor ok.
 
-- Browser flow: `pnpm test:e2e` (`apps/web/e2e/channels-layout.spec.ts`, `channels-connect.spec.ts`) at 390px and 1280px, with axe in both themes. Compare with `apps/web/shell_prototype.html?variant=A`.
+- Browser flow: `pnpm test:e2e` (`apps/web/e2e/channels-layout.spec.ts`, `channels-connect.spec.ts`, `channels-reconnect.spec.ts`) at 390px and 1280px, with axe in both themes. Compare with `apps/web/shell_prototype.html?variant=A`.
 
 ## Gotchas
 

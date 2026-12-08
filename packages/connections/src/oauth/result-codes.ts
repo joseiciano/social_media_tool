@@ -11,6 +11,8 @@ export const ResultCode = z.enum([
 	"failed",
 	"no_accounts",
 	"choose_accounts",
+	"reconnected",
+	"wrong_account",
 	"invalid_request",
 ]);
 export type ResultCode = z.infer<typeof ResultCode>;
@@ -46,6 +48,10 @@ export type ConnectOutcome = {
 	profileId?: string;
 	/** `choose_accounts`: the stored list of accounts to pick from. */
 	choiceId?: string;
+	/** `reconnected` and `wrong_account`: the channel on the card. The page reads its handle from the workspace's own channel list. */
+	channelId?: string;
+	/** `wrong_account`: the handle the user signed in as. Never part of the location: the web layer hands it over once, in a short-lived cookie. */
+	signedInAs?: string;
 };
 
 export const CHANNELS_PATH = "/channels";
@@ -58,5 +64,6 @@ export function resultLocation(outcome: ConnectOutcome): string {
 	const params = new URLSearchParams({ result: outcome.code });
 	if (outcome.provider) params.set("provider", outcome.provider);
 	if (outcome.profileId) params.set("in", outcome.profileId);
+	if (outcome.channelId) params.set("channel", outcome.channelId);
 	return `${CHANNELS_PATH}?${params.toString()}`;
 }

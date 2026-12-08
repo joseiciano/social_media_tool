@@ -17,8 +17,8 @@ import {
 } from "./result-codes";
 
 export const StartQuery = z.object({
-	intent: z.enum(["connect"]).default("connect"),
-	profile: z.uuid(),
+	intent: z.enum(["connect", "reconnect"]).default("connect"),
+	profile: z.uuid().optional(),
 	platform: z
 		.enum(["linkedin", "x", "tiktok", "bluesky", "youtube", "fake"])
 		.optional(),
@@ -85,24 +85,36 @@ export async function startAuthorization(input: {
 	const listing = listProviders(env).find((entry) => entry.id === adapter.id);
 	if (!listing?.configured) return refuse("not_configured", "not_configured");
 
-	const platform: PlatformId | undefined =
+	let platform: PlatformId | undefined =
 		query.data.platform ??
 		(adapter.platforms.length === 1 ? adapter.platforms[0] : undefined);
-	if (!platform || !adapter.platforms.includes(platform)) {
-		return refuse("invalid_request", "bad_platform");
-	}
-	if (!(await profileInWorkspace(session.workspaceId, query.data.profile))) {
-		return refuse("invalid_request", "profile_not_in_workspace");
-	}
-	if (query.data.channel) {
+	let profileId = query.data.profile;
+	if (query.data.channel || query.data.intent === "reconnect") {
+		if (!query.data.channel) return refuse("invalid_request", "no_channel");
+		let channel: Awaited<ReturnType<typeof getChannel>>;
 		try {
-			await getChannel(session.workspaceId, query.data.channel);
+			channel = await getChannel(session.workspaceId, query.data.channel);
 		} catch (error) {
 			if (error instanceof ChannelNotFoundError) {
 				return refuse("invalid_request", "channel_not_in_workspace");
 			}
 			throw error;
 		}
+		if (query.data.intent === "reconnect") {
+			// A reconnect signs in again at the channel's own provider, for the channel's own platform and profile.
+			if (channel.provider !== adapter.id) {
+				return refuse("invalid_request", "provider_mismatch");
+			}
+			platform = channel.platform;
+			profileId = channel.profileId ?? undefined;
+		}
+	}
+	if (!platform || !adapter.platforms.includes(platform)) {
+		return refuse("invalid_request", "bad_platform");
+	}
+	if (!profileId) return refuse("invalid_request", "no_profile");
+	if (!(await profileInWorkspace(session.workspaceId, profileId))) {
+		return refuse("invalid_request", "profile_not_in_workspace");
 	}
 
 	await deleteExpiredAttempts(session.workspaceId);
@@ -126,7 +138,7 @@ export async function startAuthorization(input: {
 		userId: session.userId,
 		provider: adapter.id,
 		intent: query.data.intent,
-		profileId: query.data.profile,
+		profileId,
 		platform,
 		channelId: query.data.channel ?? null,
 		pending: begin.pending,
