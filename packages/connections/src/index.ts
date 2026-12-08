@@ -19,6 +19,15 @@ export type {
 	VideoSource,
 } from "./contract/types";
 export {
+	STATUS_REASONS,
+	type StatusReason,
+} from "./credentials/status-reasons";
+export {
+	type CredentialDeps,
+	type CredentialUse,
+	withChannelCredential,
+} from "./credentials/with-channel-credential";
+export {
 	decryptSecret,
 	encryptSecret,
 	SecretDecryptionError,
