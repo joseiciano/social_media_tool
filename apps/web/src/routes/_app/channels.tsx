@@ -4,7 +4,7 @@ import {
 	ResultCode,
 } from "@app/connections/result-codes";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { AccountPicker } from "../../components/channels/account-picker";
 import { AttentionBanner } from "../../components/channels/attention-banner";
@@ -111,8 +111,16 @@ function ChannelsPage() {
 			replace: true,
 		});
 	};
+	useEffect(() => {
+		if (staged && staged.channelId !== search.selected) setStaged(null);
+	}, [staged, search.selected]);
+	const stagedProfileKnown =
+		staged?.changes.profileId !== undefined &&
+		profiles.some((profile) => profile.id === staged.changes.profileId);
 	const stagedChannelId =
-		staged && hasStagedChanges(staged.changes) ? staged.channelId : undefined;
+		staged && staged.channelId === search.selected && stagedProfileKnown
+			? staged.channelId
+			: undefined;
 	const groups = (selected ? [selected] : profiles).map((profile) => ({
 		profile,
 		channels: channels.filter((channel) => channel.profileId === profile.id),
@@ -172,6 +180,7 @@ function ChannelsPage() {
 			>
 				{selectedChannel ? (
 					<ChannelPanel
+						key={selectedChannel.id}
 						channel={selectedChannel}
 						showQueuedPosts={showQueuedPosts}
 						profiles={profiles}

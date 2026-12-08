@@ -64,7 +64,7 @@ export function ProfileSection(props: {
 				</button>
 			</div>
 			{open ? (
-				<fieldset id={listId} className="mt-2" aria-labelledby={labelId}>
+				<fieldset id={listId} className="mt-2">
 					<legend className="sr-only">Move to profile</legend>
 					<ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 dark:divide-slate-700 dark:border-slate-700">
 						{props.profiles.map((profile) => (
