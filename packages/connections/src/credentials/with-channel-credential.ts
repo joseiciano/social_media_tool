@@ -105,12 +105,16 @@ export async function withChannelCredential<T>(
 		value = await fn(adapter, cred, channel, ctx);
 	} catch (error) {
 		if (error instanceof ReconnectNeededError) {
-			await markReconnectNeeded(getDb(), {
-				workspaceId,
-				credentialId,
-				reason: "access removed",
-			});
-			logReconnectNeeded({ channel, credentialId, logIds }, "access removed");
+			try {
+				await markReconnectNeeded(getDb(), {
+					workspaceId,
+					credentialId,
+					reason: "access removed",
+				});
+				logReconnectNeeded({ channel, credentialId, logIds }, "access removed");
+			} catch {
+				// The vendor's ReconnectNeededError is the answer; a failed mark must not hide it.
+			}
 		}
 		throw error;
 	}

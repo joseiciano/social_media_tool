@@ -106,6 +106,7 @@ export async function refreshCredential(
 	let vendorRefreshed = false;
 	let reconnect: ReconnectNeededError | undefined;
 	let result: Cred<unknown> | undefined;
+	let afterCommit: (() => void) | undefined;
 	try {
 		await withTransaction(async (tx) => {
 			const locked = await lockCredential(tx, {
@@ -130,11 +131,13 @@ export async function refreshCredential(
 			) => {
 				await markReconnectNeeded(tx, { workspaceId, credentialId, reason });
 				reconnect = error;
-				logConnectEvent("refresh_failed", {
-					...fieldsFor(input),
-					reason: "reconnect_needed",
-				});
-				logReconnectNeeded(input, reason);
+				afterCommit = () => {
+					logConnectEvent("refresh_failed", {
+						...fieldsFor(input),
+						reason: "reconnect_needed",
+					});
+					logReconnectNeeded(input, reason);
+				};
 			};
 			if (!adapter.capabilities.refresh || !adapter.refresh) {
 				await fail(
@@ -184,6 +187,7 @@ export async function refreshCredential(
 		}
 		throw error;
 	}
+	afterCommit?.();
 	if (reconnect) throw reconnect;
 	if (!result) throw new ReconnectNeededError({ message: "No credential" });
 	if (vendorRefreshed) {
