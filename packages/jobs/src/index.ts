@@ -17,6 +17,12 @@ export {
 	JobUnknownTypeError,
 } from "./errors";
 export { getJobStatus } from "./get-job-status";
+export {
+	HEARTBEAT_KEY,
+	HEARTBEAT_MAX_AGE_MS,
+	readHeartbeat,
+	writeHeartbeat,
+} from "./heartbeat";
 export { logJob } from "./job-log";
 export type { JobStatus, JobStatusResult } from "./job-status";
 export { noopJob } from "./noop-job";

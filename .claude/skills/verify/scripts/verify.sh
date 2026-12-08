@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | health | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -107,6 +107,21 @@ signin)
   out="$(curl -s -o /dev/null -w '%{http_code}' -H "cookie: $cookie" "$BASE/queue")"
   [ "$out" = 307 ]
   echo "PASS signin: $email signed in with a Max-Age cookie, wrong email and wrong password identical 401, /queue redirects signed out, sign-out ends the session" ;;
+health)
+  code() { curl -s -o "$2" -w '%{http_code}' "$BASE/health$1"; }
+  [ "$(curl -s -o "$EV/health-before.json" -w '%{http_code}' -XPOST "$BASE/__dev/timers/nope")" = 404 ]
+  grep -q unknown_timer "$EV/health-before.json"
+  code "" "$EV/health-before.json" > "$EV/health-before.status"
+  s="$(cat "$EV/health-before.status")"
+  [ "$s" = 200 ] || { [ "$s" = 503 ] && grep -q '"jobs":"down"' "$EV/health-before.json"; }
+  (cd "$ROOT" && DEV_PORT="$PORT" pnpm -s timer heartbeat) | tee "$EV/timer.json" | grep -q '"ran":true'
+  [ "$(code "" "$EV/health-after.json")" = 200 ]
+  grep -q '"jobs":"up"' "$EV/health-after.json"
+  ! grep -q '"database"' "$EV/health-after.json"
+  [ "$(code "?deep=1" "$EV/health-deep.json")" = 200 ]
+  grep -q '"database":"up"' "$EV/health-deep.json"
+  grep -q '"msg":"timer_ran".*"entryPoint":"dev_timer"' "$EV/dev-server.log"
+  echo "PASS health: heartbeat timer fired via pnpm timer, /health 200 with jobs up and no database field, ?deep=1 database up, unknown timer 404 (before-state $s)" ;;
 cleanup)
   if [ -f "$STATE/pid" ]; then
     pid="$(cat "$STATE/pid")"
@@ -116,5 +131,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|health|cleanup" >&2; exit 2 ;;
 esac

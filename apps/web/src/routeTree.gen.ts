@@ -10,17 +10,24 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as HealthRouteImport } from './routes/health'
 import { Route as QueueRouteImport } from './routes/queue'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as Char91__devChar93DbRouteImport } from './routes/[__dev].db'
 import { Route as Char91__devChar93WorkflowsRouteImport } from './routes/[__dev].workflows'
+import { Route as Char91__devChar93TimersNameRouteImport } from './routes/[__dev].timers.$name'
 import { Route as Char91__devChar93WorkflowsIdRouteImport } from './routes/[__dev].workflows.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HealthRoute = HealthRouteImport.update({
+  id: '/health',
+  path: '/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const QueueRoute = QueueRouteImport.update({
@@ -49,6 +56,12 @@ const Char91__devChar93WorkflowsRoute =
     path: '/__dev/workflows',
     getParentRoute: () => rootRouteImport,
   } as any)
+const Char91__devChar93TimersNameRoute =
+  Char91__devChar93TimersNameRouteImport.update({
+    id: '/__dev/timers/$name',
+    path: '/__dev/timers/$name',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const Char91__devChar93WorkflowsIdRoute =
   Char91__devChar93WorkflowsIdRouteImport.update({
     id: '/$id',
@@ -63,32 +76,38 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/health': typeof HealthRoute
   '/queue': typeof QueueRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
+  '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/health': typeof HealthRoute
   '/queue': typeof QueueRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
+  '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/health': typeof HealthRoute
   '/queue': typeof QueueRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
+  '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -96,42 +115,50 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/health'
     | '/queue'
     | '/sign-in'
     | '/sign-up'
     | '/__dev/db'
     | '/__dev/workflows'
+    | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/health'
     | '/queue'
     | '/sign-in'
     | '/sign-up'
     | '/__dev/db'
     | '/__dev/workflows'
+    | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
   id:
     | '__root__'
     | '/'
+    | '/health'
     | '/queue'
     | '/sign-in'
     | '/sign-up'
     | '/__dev/db'
     | '/__dev/workflows'
+    | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  HealthRoute: typeof HealthRoute
   QueueRoute: typeof QueueRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
   Char91__devChar93DbRoute: typeof Char91__devChar93DbRoute
   Char91__devChar93WorkflowsRoute: typeof Char91__devChar93WorkflowsRouteWithChildren
+  Char91__devChar93TimersNameRoute: typeof Char91__devChar93TimersNameRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -142,6 +169,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/health': {
+      id: '/health'
+      path: '/health'
+      fullPath: '/health'
+      preLoaderRoute: typeof HealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/queue': {
@@ -179,6 +213,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char91__devChar93WorkflowsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/__dev/timers/$name': {
+      id: '/__dev/timers/$name'
+      path: '/__dev/timers/$name'
+      fullPath: '/__dev/timers/$name'
+      preLoaderRoute: typeof Char91__devChar93TimersNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/__dev/workflows/$id': {
       id: '/__dev/workflows/$id'
       path: '/$id'
@@ -212,11 +253,13 @@ const Char91__devChar93WorkflowsRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  HealthRoute: HealthRoute,
   QueueRoute: QueueRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
   Char91__devChar93DbRoute: Char91__devChar93DbRoute,
   Char91__devChar93WorkflowsRoute: Char91__devChar93WorkflowsRouteWithChildren,
+  Char91__devChar93TimersNameRoute: Char91__devChar93TimersNameRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport

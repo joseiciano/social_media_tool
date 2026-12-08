@@ -16,3 +16,4 @@ Maintained source for verifying user-facing behavior. Drive through `../scripts/
 - Database access: web Worker queries local Postgres through wsproxy with `getDb()` and logs one JSON line per request. `features/database-access.md`
 - Sign-up: a visitor creates an account at `/sign-up`; the account gets one workspace and one profile and lands signed in. `features/sign-up.md`
 - Sign-in: sign-in, sign-out, the `redirect` parameter and 401 on server functions. `features/sign-in.md`
+- Health and timers: `/health` reads the KV heartbeat (503 jobs down, 200 fresh), `?deep=1` adds `SELECT 1`, `pnpm timer heartbeat` fires the timer locally. `features/health.md`
