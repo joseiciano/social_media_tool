@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | db | signup | signin | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -51,6 +51,21 @@ workflow)
     sleep 1
   done
   echo "FAIL workflow $id not complete: $(cat "$EV/workflow-status.json")" >&2; exit 1 ;;
+jobs)
+  id="verify-job-$(date +%s)-$RANDOM"
+  code() { curl -s -o "$2" -w '%{http_code}' -X"$1" "$BASE/__dev/workflows${3:+/$3}" ${4:+-d "$4"}; }
+  [ "$(code POST "$EV/jobs-start.json" "" "{\"id\":\"$id\",\"runInSeconds\":120}")" = 200 ]
+  [ "$(code POST "$EV/jobs-dup.json" "" "{\"id\":\"$id\"}")" = 409 ]
+  grep -q already_exists "$EV/jobs-dup.json"
+  [ "$(code POST "$EV/jobs-badid.json" "" '{"id":"bad id"}')" = 400 ]
+  code GET "$EV/jobs-sleeping.json" "$id" >/dev/null
+  grep -Eq '"status":"(running|sleeping)"' "$EV/jobs-sleeping.json"
+  code DELETE "$EV/jobs-cancel.json" "$id" >/dev/null
+  grep -q '"status":"terminated"' "$EV/jobs-cancel.json"
+  code GET "$EV/jobs-missing.json" "never-created-$RANDOM" >/dev/null
+  grep -q '"status":"not_found"' "$EV/jobs-missing.json"
+  grep -q "\"jobId\":\"$id\"" "$EV/dev-server.log"
+  echo "PASS jobs: $id started with runAt, duplicate id 409, bad id 400, sleeping status, cancel -> terminated, unknown id not_found, job id in logs" ;;
 db)
   curl -fs "$BASE/__dev/db" | tee "$EV/db-query.json" | grep -q '"one":1'
   grep -q 'PostgreSQL 17' "$EV/db-query.json"
@@ -101,5 +116,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|db|signup|signin|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|cleanup" >&2; exit 2 ;;
 esac

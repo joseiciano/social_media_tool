@@ -4,8 +4,16 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
 	plugins: [
 		cloudflareTest({
+			main: "./apps/jobs/test/test-worker.ts",
 			wrangler: { configPath: "./apps/jobs/wrangler.jsonc" },
 			miniflare: {
+				workflows: {
+					TEST_JOB_WORKFLOW: { name: "test-job", className: "TestJobWorkflow" },
+					TRANSFORM_JOB_WORKFLOW: {
+						name: "transform-job",
+						className: "TransformJobWorkflow",
+					},
+				},
 				bindings: {
 					DATABASE_URL:
 						process.env.DATABASE_URL ??
