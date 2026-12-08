@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | db | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | db | signup | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -61,6 +61,18 @@ db)
   [ "$(grep -c "\"requestId\":\"$rid\"" "$EV/dev-server.log")" = 1 ]
   grep "\"requestId\":\"$rid\"" "$EV/dev-server.log" > "$EV/request-log-line.json"
   echo "PASS db: Postgres 17 queried through getDb(); one JSON log line for request $rid" ;;
+signup)
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  body="{\"email\":\"$email\",\"password\":\"correct horse battery\",\"name\":\"$email\"}"
+  curl -s -D "$EV/signup-headers.txt" -o "$EV/signup-ok.json" -w '%{http_code}' -XPOST "$BASE/api/auth/sign-up/email" \
+    -H 'content-type: application/json' -H "origin: $BASE" -d "$body" > "$EV/signup-ok.status"
+  [ "$(cat "$EV/signup-ok.status")" = 200 ]
+  grep -qi 'set-cookie: .*session_token' "$EV/signup-headers.txt"
+  sql="SELECT (SELECT count(*) FROM workspace w WHERE w.owner_user_id = u.id) AS workspaces, (SELECT count(*) FROM profile p JOIN workspace w ON w.id = p.workspace_id WHERE w.owner_user_id = u.id AND p.name = 'My content' AND p.color = 'emerald') AS profiles FROM \"user\" u WHERE u.email = '$email'"
+  (cd "$ROOT" && docker compose exec -T postgres psql -U postgres app -At -F, -c "$sql") | tee "$EV/signup-db.txt" | grep -qx '1,1'
+  code="$(curl -s -o "$EV/signup-dup.json" -w '%{http_code}' -XPOST "$BASE/api/auth/sign-up/email" -H 'content-type: application/json' -H "origin: $BASE" -d "$body")"
+  [ "$code" = 422 ]
+  echo "PASS signup: $email signed in, 1 workspace and 1 emerald profile; duplicate rejected with 422" ;;
 cleanup)
   if [ -f "$STATE/pid" ]; then
     pid="$(cat "$STATE/pid")"
@@ -70,5 +82,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|db|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|db|signup|cleanup" >&2; exit 2 ;;
 esac

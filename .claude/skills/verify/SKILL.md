@@ -37,13 +37,14 @@ Read-only. Checks that the recorded PID is alive, the port is listening, the `po
 .claude/skills/verify/scripts/verify.sh home       # page, Tailwind, screenshot
 .claude/skills/verify/scripts/verify.sh workflow   # web Worker creates and reads a Jobs Worker Workflow (its step queries Postgres)
 .claude/skills/verify/scripts/verify.sh db         # web Worker queries Postgres with getDb(); one request log line
+.claude/skills/verify/scripts/verify.sh signup     # sign-up over HTTP, workspace and profile rows, duplicate email rejected
 ```
 
 Each prints `PASS ...` or fails with a non-zero exit. For anything beyond these, use the Chrome MCP tools against `http://localhost:5199` and prefer ARIA roles and accessible names.
 
 ## Evidence
 
-Written to `.claude/skills/verify/evidence/<run id>/` (gitignored): `dev-server.log`, `home.html`, `styles.css.js`, `home-light.png`, `workflow-create.json`, `workflow-status.json`, `db-setup.log`, `db-query.json`, `request-log-line.json`.
+Written to `.claude/skills/verify/evidence/<run id>/` (gitignored): `dev-server.log`, `home.html`, `styles.css.js`, `home-light.png`, `workflow-create.json`, `workflow-status.json`, `db-setup.log`, `db-query.json`, `request-log-line.json`, `signup-ok.json`, `signup-headers.txt`, `signup-db.txt`, `signup-dup.json`.
 
 - Drive the real routes. `/__dev/workflows` is the shipped dev route (needs `DEV_ROUTES=1`, set by `.dev.vars.example`), not a test-only hook.
 - Report the PASS lines plus the evidence path. Look at the screenshot; a PASS line alone does not show the page is styled.

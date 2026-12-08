@@ -10,13 +10,20 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SignUpRouteImport } from './routes/sign-up'
 import { Route as Char91__devChar93DbRouteImport } from './routes/[__dev].db'
 import { Route as Char91__devChar93WorkflowsRouteImport } from './routes/[__dev].workflows'
 import { Route as Char91__devChar93WorkflowsIdRouteImport } from './routes/[__dev].workflows.$id'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignUpRoute = SignUpRouteImport.update({
+  id: '/sign-up',
+  path: '/sign-up',
   getParentRoute: () => rootRouteImport,
 } as any)
 const Char91__devChar93DbRoute = Char91__devChar93DbRouteImport.update({
@@ -36,39 +43,70 @@ const Char91__devChar93WorkflowsIdRoute =
     path: '/$id',
     getParentRoute: () => Char91__devChar93WorkflowsRoute,
   } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/sign-up': typeof SignUpRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/__dev/db' | '/__dev/workflows' | '/__dev/workflows/$id'
+  fullPaths:
+    | '/'
+    | '/sign-up'
+    | '/__dev/db'
+    | '/__dev/workflows'
+    | '/__dev/workflows/$id'
+    | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/__dev/db' | '/__dev/workflows' | '/__dev/workflows/$id'
+  to:
+    | '/'
+    | '/sign-up'
+    | '/__dev/db'
+    | '/__dev/workflows'
+    | '/__dev/workflows/$id'
+    | '/api/auth/$'
   id:
-    '__root__' | '/' | '/__dev/db' | '/__dev/workflows' | '/__dev/workflows/$id'
+    | '__root__'
+    | '/'
+    | '/sign-up'
+    | '/__dev/db'
+    | '/__dev/workflows'
+    | '/__dev/workflows/$id'
+    | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SignUpRoute: typeof SignUpRoute
   Char91__devChar93DbRoute: typeof Char91__devChar93DbRoute
   Char91__devChar93WorkflowsRoute: typeof Char91__devChar93WorkflowsRouteWithChildren
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -78,6 +116,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-up': {
+      id: '/sign-up'
+      path: '/sign-up'
+      fullPath: '/sign-up'
+      preLoaderRoute: typeof SignUpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/__dev/db': {
@@ -101,6 +146,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char91__devChar93WorkflowsIdRouteImport
       parentRoute: typeof Char91__devChar93WorkflowsRoute
     }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -120,8 +172,10 @@ const Char91__devChar93WorkflowsRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SignUpRoute: SignUpRoute,
   Char91__devChar93DbRoute: Char91__devChar93DbRoute,
   Char91__devChar93WorkflowsRoute: Char91__devChar93WorkflowsRouteWithChildren,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
