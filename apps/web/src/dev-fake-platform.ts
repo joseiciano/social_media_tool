@@ -1,3 +1,4 @@
+import { UnauthenticatedError } from "@app/auth";
 import {
 	FakeSignIn,
 	FaultsInput,
@@ -5,8 +6,10 @@ import {
 	listFakeCalls,
 	makeFakeAuthorizationCode,
 	setFakeFaults,
+	withChannelCredential,
 } from "@app/connections";
 import { z } from "zod";
+import { keyRingFor } from "./connect-handlers";
 
 export type FakePlatformEnv = Pick<
 	Env,
@@ -166,4 +169,56 @@ export async function handleFakeCalls(
 	}
 	const calls = await listFakeCalls(env, credentialId?.data);
 	return Response.json({ calls });
+}
+
+const UseRequest = z.strictObject({ channelId: z.uuid() });
+
+/**
+ * `POST /__dev/fake-platform/use`: one token use on a channel of the session's workspace. The body
+ * is `{ channelId }`. The answer is `{ outcome: "ok" }` or `{ outcome: <error class name> }`, never a token.
+ */
+export async function handleFakeUse(input: {
+	env: FakePlatformEnv &
+		Pick<Env, "TOKEN_ENCRYPTION_KEY"> & {
+			TOKEN_ENCRYPTION_KEY_PREVIOUS?: string;
+		};
+	request: Request;
+	requireSession: () => Promise<{ workspaceId: string }>;
+}): Promise<Response> {
+	const { env, request } = input;
+	if (env.DEV_ROUTES !== "1") return notFound();
+	let session: { workspaceId: string };
+	try {
+		session = await input.requireSession();
+	} catch (error) {
+		if (error instanceof UnauthenticatedError) {
+			return Response.json({ error: "unauthenticated" }, { status: 401 });
+		}
+		throw error;
+	}
+	let body: unknown;
+	try {
+		body = JSON.parse(await request.text());
+	} catch {
+		return badRequest("invalid_body");
+	}
+	const parsed = UseRequest.safeParse(body);
+	if (!parsed.success) return badRequest("invalid_body");
+	try {
+		await withChannelCredential(
+			{
+				env: env as Env,
+				keyRing: await keyRingFor(env as Env),
+				requestId: crypto.randomUUID(),
+			},
+			parsed.data.channelId,
+			session.workspaceId,
+			(adapter, cred, channel, ctx) =>
+				adapter.listAccounts(ctx, cred, channel.platform),
+		);
+	} catch (error) {
+		const outcome = error instanceof Error ? error.name : "Error";
+		return Response.json({ outcome });
+	}
+	return Response.json({ outcome: "ok" });
 }

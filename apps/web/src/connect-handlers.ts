@@ -11,7 +11,7 @@ type ConnectEnv = Env & { TOKEN_ENCRYPTION_KEY_PREVIOUS?: string };
 
 type Session = { userId: string; workspaceId: string };
 
-function keyRingFor(env: ConnectEnv) {
+export function keyRingFor(env: ConnectEnv) {
 	return createKeyRing({
 		current: env.TOKEN_ENCRYPTION_KEY,
 		...(env.TOKEN_ENCRYPTION_KEY_PREVIOUS

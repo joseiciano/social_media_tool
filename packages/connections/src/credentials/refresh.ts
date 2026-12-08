@@ -1,0 +1,193 @@
+import { withTransaction } from "@app/db";
+import type { ProviderAdapter } from "../contract/adapter";
+import type { AdapterCtx, ChannelRef, Cred } from "../contract/types";
+import type { KeyRing } from "../crypto/key-ring";
+import { ReconnectNeededError, RetryableError } from "../errors";
+import { logConnectEvent } from "../oauth/log";
+import {
+	lockCredential,
+	markReconnectNeeded,
+	writeRefreshedCredential,
+} from "../stores/credential-store";
+import type { StatusReason } from "./status-reasons";
+
+export const REFRESH_WINDOW_MS = 5 * 60 * 1000;
+export const REFRESH_TIMEOUT_MS = 15_000;
+
+export type RefreshInput = {
+	adapter: ProviderAdapter;
+	ctx: AdapterCtx;
+	keyRing: KeyRing;
+	channel: ChannelRef;
+	credentialId: string;
+	timeoutMs: number;
+	logIds: { requestId?: string; jobId?: string };
+};
+
+export function expiresSoon(cred: Cred<unknown>, now: Date): boolean {
+	return (
+		cred.accessExpiresAt !== null &&
+		cred.accessExpiresAt.getTime() - now.getTime() <= REFRESH_WINDOW_MS
+	);
+}
+
+function fieldsFor(input: RefreshInput) {
+	return {
+		provider: input.channel.provider,
+		credentialId: input.credentialId,
+		channelId: input.channel.id,
+		workspaceId: input.channel.workspaceId,
+		...input.logIds,
+	};
+}
+
+export function logReconnectNeeded(
+	input: Pick<RefreshInput, "channel" | "credentialId" | "logIds">,
+	reason: StatusReason,
+): void {
+	logConnectEvent("credential_reconnect_needed", {
+		provider: input.channel.provider,
+		credentialId: input.credentialId,
+		channelId: input.channel.id,
+		workspaceId: input.channel.workspaceId,
+		reason,
+		...input.logIds,
+	});
+}
+
+/** Runs `adapter.refresh` with `ctx.fetch` bound to a signal that aborts after `timeoutMs`. */
+async function refreshWithTimeout(input: RefreshInput, cred: Cred<unknown>) {
+	const refresh = input.adapter.refresh;
+	if (!refresh) throw new ReconnectNeededError({ message: "No refresh" });
+	const controller = new AbortController();
+	const baseFetch = input.ctx.fetch;
+	const ctx: AdapterCtx = {
+		...input.ctx,
+		fetch: ((request, init) =>
+			baseFetch(request, {
+				...init,
+				signal: init?.signal
+					? AbortSignal.any([init.signal, controller.signal])
+					: controller.signal,
+			})) as typeof fetch,
+	};
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<never>((_resolve, reject) => {
+		timer = setTimeout(() => {
+			controller.abort();
+			reject(
+				new RetryableError({
+					message: "The token refresh timed out.",
+					retryAfterSeconds: 30,
+				}),
+			);
+		}, input.timeoutMs);
+	});
+	try {
+		return await Promise.race([
+			refresh.call(input.adapter, ctx, cred),
+			timeout,
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
+ * Refresh under a row lock. A caller that waited on the lock finds the new token and uses it.
+ * A `ReconnectNeededError` writes `reconnect_needed`, commits, then rethrows. This is the one
+ * place a transaction stays open while a vendor is called.
+ */
+export async function refreshCredential(
+	input: RefreshInput,
+): Promise<Cred<unknown>> {
+	const { adapter, keyRing, channel, credentialId } = input;
+	const workspaceId = channel.workspaceId;
+	let vendorRefreshed = false;
+	let reconnect: ReconnectNeededError | undefined;
+	let result: Cred<unknown> | undefined;
+	try {
+		await withTransaction(async (tx) => {
+			const locked = await lockCredential(tx, {
+				keyRing,
+				workspaceId,
+				credentialId,
+				secretSchema: adapter.secretSchema,
+			});
+			if (locked.status === "reconnect_needed") {
+				reconnect = new ReconnectNeededError({
+					message: "The credential needs a new sign-in.",
+				});
+				return;
+			}
+			if (!expiresSoon(locked.cred, input.ctx.now())) {
+				result = locked.cred;
+				return;
+			}
+			const fail = async (
+				error: ReconnectNeededError,
+				reason: StatusReason,
+			) => {
+				await markReconnectNeeded(tx, { workspaceId, credentialId, reason });
+				reconnect = error;
+				logConnectEvent("refresh_failed", {
+					...fieldsFor(input),
+					reason: "reconnect_needed",
+				});
+				logReconnectNeeded(input, reason);
+			};
+			if (!adapter.capabilities.refresh || !adapter.refresh) {
+				await fail(
+					new ReconnectNeededError({
+						message: "The provider cannot refresh the token.",
+					}),
+					"sign-in expired",
+				);
+				return;
+			}
+			let refreshed: Awaited<ReturnType<typeof refreshWithTimeout>>;
+			try {
+				refreshed = await refreshWithTimeout(input, locked.cred);
+			} catch (error) {
+				if (error instanceof ReconnectNeededError) {
+					await fail(error, "sign-in expired");
+					return;
+				}
+				logConnectEvent("refresh_failed", {
+					...fieldsFor(input),
+					reason: error instanceof Error ? error.name : "unknown",
+				});
+				throw error;
+			}
+			vendorRefreshed = true;
+			await writeRefreshedCredential(tx, {
+				keyRing,
+				workspaceId,
+				credentialId,
+				refreshed,
+				scopes: locked.cred.scopes,
+			});
+			result = {
+				...locked.cred,
+				secret: refreshed.secret,
+				accessExpiresAt: refreshed.accessExpiresAt,
+				refreshExpiresAt: refreshed.refreshExpiresAt,
+				scopes: refreshed.scopes ?? locked.cred.scopes,
+			};
+		});
+	} catch (error) {
+		if (vendorRefreshed) {
+			logConnectEvent("refresh_failed", {
+				...fieldsFor(input),
+				reason: "commit_failed_new_token_lost",
+			});
+		}
+		throw error;
+	}
+	if (reconnect) throw reconnect;
+	if (!result) throw new ReconnectNeededError({ message: "No credential" });
+	if (vendorRefreshed) {
+		logConnectEvent("refresh_succeeded", fieldsFor(input));
+	}
+	return result;
+}

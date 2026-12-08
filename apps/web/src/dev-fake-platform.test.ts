@@ -1,15 +1,18 @@
 import { env } from "cloudflare:workers";
+import { UnauthenticatedError } from "@app/auth";
 import {
 	getAdapter,
 	ReconnectNeededError,
 	RetryableError,
 } from "@app/connections";
+import { withStepDb } from "@app/db";
 import { describe, expect, it } from "vitest";
 import {
 	handleFakeAuthorizeGet,
 	handleFakeAuthorizePost,
 	handleFakeCalls,
 	handleFakeFaults,
+	handleFakeUse,
 } from "./dev-fake-platform";
 
 const on = {
@@ -298,5 +301,52 @@ describe("faults and calls routes", () => {
 			(await handleFakeCalls(on, new URL("http://x/calls?credentialId=a:b")))
 				.status,
 		).toBe(400);
+	});
+});
+
+describe("POST /__dev/fake-platform/use", () => {
+	const postUse = (body: unknown) =>
+		new Request("http://localhost:5173/__dev/fake-platform/use", {
+			method: "POST",
+			body: typeof body === "string" ? body : JSON.stringify(body),
+		});
+	const signedIn = async () => ({ workspaceId: crypto.randomUUID() });
+	const run = (e: typeof on, body: unknown, requireSession = signedIn) =>
+		withStepDb(
+			{ connectionString: env.DATABASE_URL, wsProxy: env.DB_WS_PROXY },
+			() => handleFakeUse({ env: e, request: postUse(body), requireSession }),
+		);
+
+	it.each([
+		["unset", off],
+		["0", zero],
+	])("is 404 with DEV_ROUTES %s", async (_label, e) => {
+		const response = await run(e, { channelId: crypto.randomUUID() });
+		expect(response.status).toBe(404);
+	});
+
+	it("is 401 without a session", async () => {
+		const response = await run(
+			on,
+			{ channelId: crypto.randomUUID() },
+			async () => {
+				throw new UnauthenticatedError();
+			},
+		);
+		expect(response.status).toBe(401);
+	});
+
+	it.each([
+		["not json", "nope"],
+		["no channel id", {}],
+		["a bad channel id", { channelId: "x" }],
+		["an extra field", { channelId: crypto.randomUUID(), workspaceId: "w" }],
+	])("is 400 with %s", async (_label, body) => {
+		expect((await run(on, body)).status).toBe(400);
+	});
+
+	it("answers with the error class name for a channel outside the workspace", async () => {
+		const response = await run(on, { channelId: crypto.randomUUID() });
+		expect(await response.json()).toEqual({ outcome: "ChannelNotFoundError" });
 	});
 });

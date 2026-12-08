@@ -1,9 +1,15 @@
 import { getDb, type Tx, withTransaction } from "@app/db";
 import type { z } from "zod";
-import type { Cred, NewCredential, ProviderId } from "../contract/types";
+import type {
+	Cred,
+	NewCredential,
+	ProviderId,
+	RefreshedCredential,
+} from "../contract/types";
+import { StatusReason } from "../credentials/status-reasons";
 import { decryptSecret, encryptSecret } from "../crypto/encrypt-secret";
 import type { KeyRing } from "../crypto/key-ring";
-import { CredentialNotFoundError } from "./errors";
+import { ChannelNotFoundError, CredentialNotFoundError } from "./errors";
 
 const TABLE = "provider_credential";
 
@@ -14,6 +20,7 @@ export type StoredCredential = {
 };
 
 type CredentialRow = {
+	status?: StoredCredential["status"];
 	id: string;
 	workspace_id: string;
 	external_account_id: string;
@@ -151,6 +158,14 @@ export async function getCredential<S extends z.ZodType>(input: {
 		rowId: row.id,
 		workspaceId,
 	});
+	return credentialFromRow(row, plaintext, secretSchema);
+}
+
+function credentialFromRow<S extends z.ZodType>(
+	row: CredentialRow,
+	plaintext: string,
+	secretSchema: S,
+): Cred<z.infer<S>> {
 	return {
 		credentialId: row.id,
 		workspaceId: row.workspace_id,
@@ -160,4 +175,120 @@ export async function getCredential<S extends z.ZodType>(input: {
 		refreshExpiresAt: row.refresh_expires_at,
 		scopes: row.scopes,
 	};
+}
+
+/** The credential id and status of a channel, or `ChannelNotFoundError` when it is not in the workspace. */
+export async function getChannelCredentialRef(
+	workspaceId: string,
+	channelId: string,
+): Promise<{ credentialId: string; status: StoredCredential["status"] }> {
+	const result = await getDb().query<{
+		credential_id: string;
+		status: StoredCredential["status"];
+	}>(
+		`SELECT c.credential_id, pc.status
+		FROM channel c
+		JOIN provider_credential pc ON pc.id = c.credential_id AND pc.workspace_id = c.workspace_id
+		WHERE c.workspace_id = $1 AND c.id = $2`,
+		[workspaceId, channelId],
+	);
+	const row = result.rows[0];
+	if (!row) throw new ChannelNotFoundError();
+	return { credentialId: row.credential_id, status: row.status };
+}
+
+/** Lock one credential row inside a transaction and decrypt it. `status` is the status under the lock. */
+export async function lockCredential<S extends z.ZodType>(
+	tx: Tx,
+	input: {
+		keyRing: KeyRing;
+		workspaceId: string;
+		credentialId: string;
+		secretSchema: S;
+	},
+): Promise<{ cred: Cred<z.infer<S>>; status: StoredCredential["status"] }> {
+	const { keyRing, workspaceId, credentialId, secretSchema } = input;
+	const result = await tx.query<CredentialRow>(
+		`SELECT id, workspace_id, external_account_id, secret, secret_key_id,
+			access_expires_at, refresh_expires_at, scopes, status
+		FROM provider_credential WHERE id = $1 AND workspace_id = $2
+		FOR UPDATE`,
+		[credentialId, workspaceId],
+	);
+	const row = result.rows[0];
+	if (!row?.status) throw new CredentialNotFoundError();
+	const { plaintext } = await decryptSecret({
+		keyRing,
+		blob: new Uint8Array(row.secret),
+		secretKeyId: row.secret_key_id,
+		table: TABLE,
+		rowId: row.id,
+		workspaceId,
+	});
+	return {
+		cred: credentialFromRow(row, plaintext, secretSchema),
+		status: row.status,
+	};
+}
+
+/** Write a refreshed token blob with the current key, bump `version` and set `last_refreshed_at`. */
+export async function writeRefreshedCredential<T>(
+	tx: Tx,
+	input: {
+		keyRing: KeyRing;
+		workspaceId: string;
+		credentialId: string;
+		refreshed: RefreshedCredential<T>;
+		scopes: string[];
+	},
+): Promise<void> {
+	const { keyRing, workspaceId, credentialId, refreshed } = input;
+	const { blob, secretKeyId } = await encryptSecret({
+		keyRing,
+		table: TABLE,
+		rowId: credentialId,
+		workspaceId,
+		plaintext: JSON.stringify(refreshed.secret),
+	});
+	const updated = await tx.query(
+		`UPDATE provider_credential
+		SET secret = $3, secret_key_id = $4, access_expires_at = $5, refresh_expires_at = $6,
+			scopes = $7, version = version + 1, last_refreshed_at = now(), updated_at = now()
+		WHERE id = $1 AND workspace_id = $2`,
+		[
+			credentialId,
+			workspaceId,
+			blob,
+			secretKeyId,
+			refreshed.accessExpiresAt,
+			refreshed.refreshExpiresAt,
+			refreshed.scopes ?? input.scopes,
+		],
+	);
+	if (updated.rowCount !== 1) throw new CredentialNotFoundError();
+}
+
+/** Mark a credential `reconnect_needed` with one phrase of the closed set. It never takes free text. */
+export async function markReconnectNeeded(
+	db: Pick<Tx, "query">,
+	input: { workspaceId: string; credentialId: string; reason: StatusReason },
+): Promise<void> {
+	const reason = StatusReason.parse(input.reason);
+	await db.query(
+		`UPDATE provider_credential
+		SET status = 'reconnect_needed', status_reason = $3, updated_at = now()
+		WHERE id = $1 AND workspace_id = $2`,
+		[input.credentialId, input.workspaceId, reason],
+	);
+}
+
+export async function touchLastUsed(
+	workspaceId: string,
+	credentialId: string,
+): Promise<void> {
+	await getDb().query(
+		`UPDATE provider_credential SET last_used_at = now()
+		WHERE id = $1 AND workspace_id = $2`,
+		[credentialId, workspaceId],
+	);
 }
