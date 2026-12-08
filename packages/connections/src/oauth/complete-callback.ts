@@ -9,6 +9,7 @@ import {
 import { createChannel, findConnectedAccounts } from "../stores/channel-store";
 import { upsertCredential } from "../stores/credential-store";
 import { DuplicateChannelError } from "../stores/errors";
+import { releaseAbandonedLater } from "./abandoned-release";
 import { consumeAttempt, type OauthAttempt } from "./attempt-store";
 import { logConnectEvent } from "./log";
 import { completeReconnect } from "./reconnect";
@@ -152,6 +153,12 @@ export async function completeCallback(input: {
 			provider: adapter.id,
 			credentialId,
 			workspaceId: session.workspaceId,
+			requestId,
+		});
+		await releaseAbandonedLater({
+			workspaceId: session.workspaceId,
+			credentialId,
+			provider: adapter.id,
 			requestId,
 		});
 		const cred: Cred<unknown> = {

@@ -202,7 +202,7 @@ describe("reconnect callback", () => {
 		});
 	});
 
-	it("another account changes no row, names both handles, and revokes the new authorization", async () => {
+	it("another account leaves the channel and its credential alone, names the handle, and has the release job revoke and delete the new authorization", async () => {
 		const ctx = await setup();
 		await users.inRequest(async () => {
 			const channel = await connect(ctx, ctx.alice, "ada");
@@ -219,9 +219,16 @@ describe("reconnect callback", () => {
 			);
 			expect(result.location).not.toContain("grace");
 			expect(result.outcome).toMatchObject({ signedInAs: "@grace" });
-			expect(await snapshot(ctx.alice.workspaceId)).toEqual(before);
-			expect(await revokeCount()).toBe(revokes + 1);
 			expect(logs.join("\n")).not.toContain("credential_reconnect_cleared");
+			await vi.waitFor(
+				async () => {
+					const after = await snapshot(ctx.alice.workspaceId);
+					expect(after.channels).toEqual(before.channels);
+					expect(after.credentials).toEqual(before.credentials);
+					expect(await revokeCount()).toBe(revokes + 1);
+				},
+				{ timeout: 15_000, interval: 200 },
+			);
 		});
 	});
 
@@ -244,7 +251,7 @@ describe("reconnect callback", () => {
 		});
 	});
 
-	it("a failed revoke is logged and the answer is still wrong_account", async () => {
+	it("a failed revoke is logged, the credential is still deleted and the answer is wrong_account", async () => {
 		const ctx = await setup();
 		await users.inRequest(async () => {
 			const channel = await connect(ctx, ctx.alice, "ada");
@@ -257,7 +264,17 @@ describe("reconnect callback", () => {
 			});
 			const result = await callback(ctx, ctx.alice, "grace", state);
 			expect(result.outcome.code).toBe("wrong_account");
-			expect(logs.join("\n")).toContain("revoke_failed");
+			await vi.waitFor(
+				async () => {
+					expect(logs.join("\n")).toContain("revoke_failed");
+					const left = await getDb().query(
+						"SELECT 1 FROM provider_credential WHERE workspace_id = $1 AND external_account_id = 'grace'",
+						[ctx.alice.workspaceId],
+					);
+					expect(left.rows).toHaveLength(0);
+				},
+				{ timeout: 15_000, interval: 200 },
+			);
 		});
 	});
 

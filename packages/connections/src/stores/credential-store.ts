@@ -323,3 +323,61 @@ export async function accountHasChannels(
 	);
 	return result.rows.length > 0;
 }
+
+/** The provider of a stored credential, or null when the row is gone. */
+export async function getCredentialProvider(
+	workspaceId: string,
+	credentialId: string,
+): Promise<ProviderId | null> {
+	const result = await getDb().query<{ provider: ProviderId }>(
+		`SELECT provider FROM provider_credential WHERE id = $1 AND workspace_id = $2`,
+		[credentialId, workspaceId],
+	);
+	return result.rows[0]?.provider ?? null;
+}
+
+/** True when the credential row exists and no channel uses it. */
+export async function isCredentialUnused(
+	workspaceId: string,
+	credentialId: string,
+): Promise<boolean> {
+	const result = await getDb().query(
+		`SELECT 1 FROM provider_credential pc
+		WHERE pc.id = $1 AND pc.workspace_id = $2
+			AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.credential_id = pc.id)`,
+		[credentialId, workspaceId],
+	);
+	return result.rows.length === 1;
+}
+
+const FOREIGN_KEY_VIOLATION = "23503";
+
+/**
+ * Delete the credential row only while no channel uses it. The check and the delete are one
+ * statement, and the channel foreign key (RESTRICT) refuses a delete that races a new channel.
+ * Returns true when a row was deleted.
+ */
+export async function deleteCredentialIfUnused(
+	workspaceId: string,
+	credentialId: string,
+): Promise<boolean> {
+	try {
+		const result = await getDb().query(
+			`DELETE FROM provider_credential pc
+			WHERE pc.id = $1 AND pc.workspace_id = $2
+				AND NOT EXISTS (SELECT 1 FROM channel c WHERE c.credential_id = pc.id)`,
+			[credentialId, workspaceId],
+		);
+		return result.rowCount === 1;
+	} catch (error) {
+		if (
+			typeof error === "object" &&
+			error !== null &&
+			"code" in error &&
+			error.code === FOREIGN_KEY_VIOLATION
+		) {
+			return false;
+		}
+		throw error;
+	}
+}

@@ -7,6 +7,7 @@ import type {
 } from "../contract/types";
 import type { KeyRing } from "../crypto/key-ring";
 import { isTypedError } from "../errors";
+import { releaseCredentialLater } from "../jobs/credential-release";
 import { getChannel } from "../stores/channel-store";
 import {
 	accountHasChannels,
@@ -18,6 +19,7 @@ import {
 	ChannelNotFoundError,
 	CredentialNotFoundError,
 } from "../stores/errors";
+import { releaseAbandonedLater } from "./abandoned-release";
 import type { OauthAttempt } from "./attempt-store";
 import { logConnectEvent } from "./log";
 import type { ConnectOutcome } from "./result-codes";
@@ -108,6 +110,12 @@ export async function completeReconnect(input: {
 				credentialId: stored.id,
 				channelId: channel.id,
 			});
+			await releaseAbandonedLater({
+				workspaceId: session.workspaceId,
+				credentialId: stored.id,
+				provider: adapter.id,
+				requestId,
+			});
 		} catch {
 			return failed("failed", "credential_not_stored");
 		}
@@ -159,8 +167,8 @@ export async function completeReconnect(input: {
 		},
 	};
 
+	/** Stores the new authorization, so the release job can find it, and starts the job now. A channel that already uses the account keeps its credential. */
 	async function dropAuthorization(): Promise<void> {
-		if (!adapter.revoke) return;
 		try {
 			if (
 				await accountHasChannels(
@@ -171,13 +179,18 @@ export async function completeReconnect(input: {
 			) {
 				return;
 			}
-			await adapter.revoke(ctx, unsaved);
-			logConnectEvent("revoke_succeeded", { ...base, channelId: channel.id });
-		} catch (error) {
-			logConnectEvent("revoke_failed", {
+			const stored = await upsertCredential({
+				keyRing: input.keyRing,
+				workspaceId: session.workspaceId,
+				provider: adapter.id,
+				credential,
+			});
+			await releaseCredentialLater(session.workspaceId, stored.id);
+		} catch {
+			logConnectEvent("credential_release_not_started", {
 				...base,
 				channelId: channel.id,
-				reason: isTypedError(error) ? error.name : "unexpected_error",
+				reason: "start_failed",
 			});
 		}
 	}

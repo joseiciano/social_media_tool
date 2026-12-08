@@ -1,4 +1,5 @@
 import "@app/account-cleanups";
+import { credentialReleaseJob } from "@app/connections";
 import { assertJobsEnv, noopJob } from "@app/jobs";
 import { accountDeletionJob } from "@app/workspace/account-deletion";
 import { dispatchCron } from "./timers";
@@ -7,6 +8,7 @@ export { DevTimers } from "./dev-timers";
 
 export const NoopWorkflow = noopJob.Workflow;
 export const AccountDeletionWorkflow = accountDeletionJob.Workflow;
+export const CredentialReleaseWorkflow = credentialReleaseJob.Workflow;
 
 export default {
 	async fetch(_request, env) {

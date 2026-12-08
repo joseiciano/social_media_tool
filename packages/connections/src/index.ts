@@ -2,6 +2,10 @@ export {
 	ChooseAccountsInput,
 	chooseAccounts,
 } from "./channels/choose-accounts";
+export {
+	DisconnectChannelInput,
+	disconnectChannel,
+} from "./channels/disconnect-channel";
 export type { ProviderAdapter } from "./contract/adapter";
 export type {
 	AccountCandidate,
@@ -52,6 +56,13 @@ export {
 	type TypedError,
 	UnknownOutcomeError,
 } from "./errors";
+export {
+	CREDENTIAL_RELEASE_JOB_TYPE,
+	CredentialReleasePayload,
+	credentialReleaseJob,
+	credentialReleaseJobId,
+	releaseCredentialLater,
+} from "./jobs/credential-release";
 export {
 	type CallbackResult,
 	completeCallback,

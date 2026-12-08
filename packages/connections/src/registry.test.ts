@@ -26,6 +26,7 @@ describe("provider registry", () => {
 				displayName: "Fake",
 				platforms: ["fake"],
 				configured: true,
+				revokes: true,
 			},
 		]);
 	});

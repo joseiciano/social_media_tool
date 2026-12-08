@@ -17,6 +17,8 @@ export type ProviderListing = {
 	displayName: string;
 	platforms: PlatformId[];
 	configured: boolean;
+	/** True when the provider can revoke a sign-in at the platform. */
+	revokes: boolean;
 };
 
 /**
@@ -43,5 +45,6 @@ export function listProviders(env: Env): ProviderListing[] {
 		displayName: adapter.displayName,
 		platforms: adapter.platforms,
 		configured: adapter.isConfigured(env),
+		revokes: adapter.capabilities.revoke,
 	}));
 }
