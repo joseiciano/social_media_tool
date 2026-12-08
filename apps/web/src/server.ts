@@ -4,6 +4,7 @@ import { withRequestDb } from "@app/db";
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { refuseIfMisconfigured } from "./config-guard";
 import { withRequestLog } from "./request-log";
+import "./server/account-deletion";
 
 export default createServerEntry({
 	fetch(request, opts) {
