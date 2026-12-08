@@ -40,6 +40,23 @@ export {
 	UnknownOutcomeError,
 } from "./errors";
 export {
+	FakeSignIn,
+	isAllowedFakeRedirect,
+	makeFakeAuthorizationCode,
+} from "./providers/fake/authorization";
+export {
+	type FakeCall,
+	listFakeCalls,
+} from "./providers/fake/calls";
+export { FakePlatformDisabledError } from "./providers/fake/enabled";
+export { FaultsInput, setFakeFaults } from "./providers/fake/faults";
+export {
+	getAdapter,
+	listProviders,
+	type ProviderListing,
+	UnknownProviderError,
+} from "./registry";
+export {
 	createChannel,
 	getChannel,
 	listChannels,

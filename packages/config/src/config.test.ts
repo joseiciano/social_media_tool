@@ -159,3 +159,59 @@ describe("jobs env schema", () => {
 		},
 	);
 });
+
+describe("provider secret groups", () => {
+	const groups = [
+		{ provider: "sample", keys: ["SAMPLE_CLIENT_ID", "SAMPLE_CLIENT_SECRET"] },
+	] as const;
+
+	it("accepts a group that is all set and a group that is all missing", () => {
+		const all = {
+			...webEnv(),
+			SAMPLE_CLIENT_ID: "id",
+			SAMPLE_CLIENT_SECRET: "secret",
+		};
+		expect(() => checkEnv("web", webEnvSchema, all, groups)).not.toThrow();
+		expect(() => checkEnv("web", webEnvSchema, webEnv(), groups)).not.toThrow();
+	});
+
+	it("rejects a partial group and names only the missing keys", () => {
+		const env = { ...webEnv(), SAMPLE_CLIENT_ID: "id" };
+		expect(missingOf(() => checkEnv("web", webEnvSchema, env, groups))).toEqual(
+			["SAMPLE_CLIENT_SECRET"],
+		);
+	});
+
+	it("counts an empty value as missing", () => {
+		const env = {
+			...webEnv(),
+			SAMPLE_CLIENT_ID: "id",
+			SAMPLE_CLIENT_SECRET: "",
+		};
+		expect(missingOf(() => checkEnv("web", webEnvSchema, env, groups))).toEqual(
+			["SAMPLE_CLIENT_SECRET"],
+		);
+	});
+
+	it("reports a partial group together with other missing keys", () => {
+		const env: Record<string, unknown> = {
+			...webEnv(),
+			SAMPLE_CLIENT_SECRET: "secret",
+		};
+		delete env.DATABASE_URL;
+		expect(missingOf(() => checkEnv("web", webEnvSchema, env, groups))).toEqual(
+			["DATABASE_URL", "SAMPLE_CLIENT_ID"],
+		);
+	});
+
+	it("never puts a value in the error message", () => {
+		const env = { ...webEnv(), SAMPLE_CLIENT_SECRET: SECRET_VALUE };
+		try {
+			checkEnv("web", webEnvSchema, env, groups);
+			expect.unreachable();
+		} catch (error) {
+			expect((error as Error).message).toContain("SAMPLE_CLIENT_ID");
+			expect((error as Error).message).not.toContain(SECRET_VALUE);
+		}
+	});
+});
