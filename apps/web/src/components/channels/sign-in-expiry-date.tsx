@@ -7,12 +7,14 @@ const FORMAT: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
  * client render matches; then it switches to the user's own locale and time zone.
  */
 export function SignInExpiryDate(props: { iso: string }) {
-	const date = new Date(props.iso);
 	const [text, setText] = useState(() =>
-		date.toLocaleDateString("en-US", { ...FORMAT, timeZone: "UTC" }),
+		new Date(props.iso).toLocaleDateString("en-US", {
+			...FORMAT,
+			timeZone: "UTC",
+		}),
 	);
 	useEffect(() => {
-		setText(date.toLocaleDateString(undefined, FORMAT));
-	}, [date]);
+		setText(new Date(props.iso).toLocaleDateString(undefined, FORMAT));
+	}, [props.iso]);
 	return <time dateTime={props.iso}>{text}</time>;
 }

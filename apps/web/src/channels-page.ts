@@ -145,7 +145,7 @@ export async function buildChannelsPage(input: {
 						refreshExpiresAt: credential.refreshExpiresAt,
 						canRefresh:
 							providers.find((entry) => entry.id === channel.provider)
-								?.refreshes ?? false,
+								?.refreshes ?? true,
 					})
 				: null;
 			return [
