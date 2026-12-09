@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
 	looseJobRuns,
 	testJobCalls,
+	testJobOrder,
 	transformJobValues,
 } from "../../../apps/jobs/test/test-worker";
 import { cancelJob } from "./cancel-job";
@@ -86,6 +87,28 @@ describe("startJob", () => {
 			status: "complete",
 			error: null,
 		});
+	});
+
+	it("ctx.sleep waits between steps: the nap ends before the work step runs", async () => {
+		const id = newId("nap");
+		await using instance = await watch(id);
+		const startedAt = Date.now();
+		await startJob("test-job", job({ napMs: 1500 }), { id });
+		await instance.waitForStatus("complete");
+		expect(Date.now() - startedAt).toBeGreaterThanOrEqual(1400);
+		expect(
+			testJobOrder.filter((e) => e.jobId === id).map((e) => e.event),
+		).toEqual(["nap", "work"]);
+	});
+
+	it("ctx.sleep is skipped by disableSleeps like any Workflow sleep", async () => {
+		const id = newId("nap-fast");
+		await using instance = await watch(id, { fastForward: true });
+		const startedAt = Date.now();
+		await startJob("test-job", job({ napMs: 600_000 }), { id });
+		await instance.waitForStatus("complete");
+		expect(Date.now() - startedAt).toBeLessThan(60_000);
+		expect(callsFor(id)).toHaveLength(1);
 	});
 
 	it("rejects a second start with the same id and runs the work once", async () => {

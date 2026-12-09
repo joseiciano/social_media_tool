@@ -117,6 +117,7 @@ export {
 } from "./providers/fake/calls";
 export { FakePlatformDisabledError } from "./providers/fake/enabled";
 export { FaultsInput, setFakeFaults } from "./providers/fake/faults";
+export { bindPublishCtx } from "./publish-ctx";
 export {
 	getAdapter,
 	listProviders,
@@ -156,3 +157,9 @@ export {
 	InvalidChoiceSelectionError,
 	PublishMethodChangeRefusedError,
 } from "./stores/errors";
+export {
+	LONG_WAIT_SECONDS,
+	MAX_LONG_WAITS,
+	type VendorStepJob,
+	vendorStep,
+} from "./vendor-step";
