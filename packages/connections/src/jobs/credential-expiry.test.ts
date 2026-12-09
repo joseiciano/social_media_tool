@@ -394,6 +394,30 @@ describe("starting the expiry check on a token write", () => {
 		});
 	});
 
+	it("starts one instance after a refresh on use that moves the end later by less than 7 days", async () => {
+		const ctx = await setup();
+		await users.inRequest(async () => {
+			const stored = await newCredential(ctx, {
+				refreshExpiresInMs: 58 * DAY,
+				accessExpiresInMs: 60_000,
+				lifetimeDays: 60,
+			});
+			const channel = await addChannel(ctx, stored.id, stored.handle);
+			await withChannelCredential(
+				{ env: on, keyRing: ctx.keyRing },
+				channel.id,
+				ctx.alice.workspaceId,
+				async () => "ok",
+			);
+			const lines = startedExpiry().filter((line) =>
+				String(line.jobId).includes(stored.id),
+			);
+			expect(lines.map((line) => line.jobId)).toEqual([
+				credentialExpiryJobId(stored.id, stored.version + 1),
+			]);
+		});
+	});
+
 	it("starts nothing after a refresh on use that leaves the end unchanged", async () => {
 		const ctx = await setup();
 		await users.inRequest(async () => {
