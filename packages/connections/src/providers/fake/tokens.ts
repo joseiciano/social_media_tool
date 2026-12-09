@@ -5,6 +5,8 @@ export const FakeSecret = z.object({
 	refreshToken: z.string().min(1),
 	handle: z.string().min(1),
 	accountCount: z.number().int().min(1).max(3),
+	/** Set when the refresh token ends: each refresh moves the end this many days from now. */
+	refreshLifetimeDays: z.number().int().min(1).max(365).optional(),
 });
 export type FakeSecret = z.infer<typeof FakeSecret>;
 

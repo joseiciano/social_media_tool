@@ -9,6 +9,7 @@ import type { ProviderAdapter } from "../contract/adapter";
 import type { AccountCandidate, AdapterCtx, Cred } from "../contract/types";
 import type { KeyRing } from "../crypto/key-ring";
 import { isTypedError } from "../errors";
+import { startCredentialExpiryCheck } from "../jobs/credential-expiry-start";
 import {
 	getChannel,
 	getChannelExternalAccountId,
@@ -113,19 +114,20 @@ export async function completeSwitchToApi(input: {
 	}
 
 	let credentialId = "";
+	let credentialVersion = 0;
 	let applied: { changed: string[]; freedCredentialId: string | null };
 	try {
 		// A release job started by an earlier change can delete the stored credential between the
 		// upsert and the transaction (nothing uses it yet): store it again once.
 		applied = await retryOnce(async () => {
-			credentialId = (
-				await upsertCredential({
-					keyRing: input.keyRing,
-					workspaceId: session.workspaceId,
-					provider: adapter.id,
-					credential,
-				})
-			).id;
+			const stored = await upsertCredential({
+				keyRing: input.keyRing,
+				workspaceId: session.workspaceId,
+				provider: adapter.id,
+				credential,
+			});
+			credentialId = stored.id;
+			credentialVersion = stored.version;
 			return withTransaction(async (tx) => {
 				const found = await tx.query<{
 					profile_id: string;
@@ -190,6 +192,16 @@ export async function completeSwitchToApi(input: {
 		workspaceId: session.workspaceId,
 		credentialId,
 		provider: adapter.id,
+		requestId,
+	});
+	await startCredentialExpiryCheck({
+		workspaceId: session.workspaceId,
+		credentialId,
+		version: credentialVersion,
+		provider: adapter.id,
+		accessExpiresAt: credential.accessExpiresAt,
+		refreshExpiresAt: credential.refreshExpiresAt,
+		canRefresh: adapter.capabilities.refresh,
 		requestId,
 	});
 	logConnectEvent("channel_changed", {

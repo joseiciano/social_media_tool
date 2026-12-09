@@ -3,6 +3,7 @@ import {
 	type AccountChoice,
 	bufferSwitchPlatforms,
 	type ChannelRef,
+	expiresWithinWarning,
 	getBufferUsage,
 	getChoice,
 	getCredentialProvider,
@@ -11,6 +12,7 @@ import {
 	listProviders,
 	type PlatformId,
 	type ProviderId,
+	signInExpiresAt,
 } from "@app/connections";
 import { listProfiles } from "@app/workspace";
 import { keyRingFor } from "./connect-handlers";
@@ -33,6 +35,11 @@ export type ChannelCardData = {
 	revokes: boolean;
 	/** ISO time the access token stops working, or null when the provider has none. */
 	accessExpiresAt: string | null;
+	/**
+	 * ISO time the sign-in ends for good, only while the account is connected and that time is within
+	 * 7 days. The attention banner then shows "sign-in expires on <date>". Null otherwise.
+	 */
+	signInExpiresAt: string | null;
 };
 
 export type ConnectableProvider = {
@@ -41,6 +48,7 @@ export type ConnectableProvider = {
 	platforms: PlatformId[];
 	configured: boolean;
 	revokes: boolean;
+	refreshes: boolean;
 };
 
 export type BufferUsage = { used: number; limit: number };
@@ -115,6 +123,7 @@ export async function buildChannelsPage(input: {
 		workspaceId,
 		channels.map((channel) => channel.id),
 	);
+	const now = new Date();
 	const choice =
 		input.choice && input.userId
 			? await getChoice(workspaceId, input.userId, input.choice)
@@ -130,6 +139,15 @@ export async function buildChannelsPage(input: {
 			if (!channel.profileId) return [];
 			const credential = health.get(channel.id);
 			const stat = stats.get(channel.id);
+			const endsAt = credential
+				? signInExpiresAt({
+						accessExpiresAt: credential.accessExpiresAt,
+						refreshExpiresAt: credential.refreshExpiresAt,
+						canRefresh:
+							providers.find((entry) => entry.id === channel.provider)
+								?.refreshes ?? false,
+					})
+				: null;
 			return [
 				{
 					id: channel.id,
@@ -146,6 +164,10 @@ export async function buildChannelsPage(input: {
 					queuedPosts: stat?.queuedPosts ?? 0,
 					lastSync: stat?.lastSync ?? "Not synced yet",
 					accessExpiresAt: credential?.accessExpiresAt?.toISOString() ?? null,
+					signInExpiresAt:
+						channel.status === "active" && expiresWithinWarning(endsAt, now)
+							? (endsAt?.toISOString() ?? null)
+							: null,
 				},
 			];
 		}),

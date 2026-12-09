@@ -136,6 +136,62 @@ describe("buildChannelsPage", () => {
 		expect(page.showQueuedPosts).toBe(true);
 	});
 
+	it("marks a sign-in that ends within 7 days, and only while the account is connected", async () => {
+		const { alice, a, b } = await setup();
+		const day = 24 * 60 * 60 * 1000;
+		const page = await users.inRequest(async () => {
+			const set = (channelId: string, endsInMs: number) =>
+				getDb().query(
+					`UPDATE provider_credential SET refresh_expires_at = $2
+					WHERE id = (SELECT credential_id FROM channel WHERE id = $1)`,
+					[channelId, new Date(Date.now() + endsInMs)],
+				);
+			await set(a.id, 3 * day);
+			await set(b.id, 30 * day);
+			return buildChannelsPage({
+				env: on,
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+			});
+		});
+		const [ada, bo] = page.channels;
+		expect(Date.parse(ada?.signInExpiresAt ?? "")).toBeGreaterThan(
+			Date.now() + 2 * day,
+		);
+		expect(Date.parse(ada?.signInExpiresAt ?? "")).toBeLessThan(
+			Date.now() + 4 * day,
+		);
+		expect(bo?.signInExpiresAt).toBeNull();
+		const reconnecting = await users.inRequest(async () => {
+			await getDb().query(
+				`UPDATE provider_credential SET status = 'reconnect_needed', status_reason = 'sign-in expired'
+				WHERE id = (SELECT credential_id FROM channel WHERE id = $1)`,
+				[a.id],
+			);
+			return buildChannelsPage({
+				env: on,
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+			});
+		});
+		expect(reconnecting.channels[0]?.signInExpiresAt).toBeNull();
+	});
+
+	it("has no sign-in end for a Fake refresh token that never ends", async () => {
+		const { alice } = await setup();
+		const page = await users.inRequest(() =>
+			buildChannelsPage({
+				env: on,
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+			}),
+		);
+		expect(page.channels.map((channel) => channel.signInExpiresAt)).toEqual([
+			null,
+			null,
+		]);
+	});
+
 	it("lists no Fake provider when DEV_ROUTES is off", async () => {
 		const { alice } = await setup();
 		const page = await users.inRequest(() =>

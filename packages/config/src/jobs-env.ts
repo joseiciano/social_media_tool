@@ -26,4 +26,5 @@ export const jobsEnvSchema = z.object({
 	HEARTBEAT_KV: kvBinding(),
 	ACCOUNT_DELETION_WORKFLOW: workflowBinding(),
 	CREDENTIAL_RELEASE_WORKFLOW: workflowBinding(),
+	CREDENTIAL_EXPIRY_WORKFLOW: workflowBinding(),
 });

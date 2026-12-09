@@ -3,6 +3,7 @@ import type { ProviderAdapter } from "../contract/adapter";
 import type { AdapterCtx, Cred, ProviderId } from "../contract/types";
 import type { KeyRing } from "../crypto/key-ring";
 import { ReconnectNeededError, RetryableError } from "../errors";
+import { startCredentialExpiryCheck } from "../jobs/credential-expiry-start";
 import { logConnectEvent } from "../oauth/log";
 import {
 	lockCredential,
@@ -29,6 +30,12 @@ export type RefreshInput = {
 	credentialId: string;
 	timeoutMs: number;
 	logIds: { requestId?: string; jobId?: string };
+	/**
+	 * Refresh even when the access token is still good (the expiry check wants a fresh refresh
+	 * expiry). Skipped when the credential has another `version` by the time the lock is held:
+	 * someone refreshed or signed in again, so the check is stale.
+	 */
+	force?: { version: number };
 };
 
 export function expiresSoon(cred: Cred<unknown>, now: Date): boolean {
@@ -111,6 +118,7 @@ export async function refreshCredential(
 	const { adapter, keyRing, channel, credentialId } = input;
 	const workspaceId = channel.workspaceId;
 	let vendorRefreshed = false;
+	let writtenVersion = 0;
 	let reconnect: ReconnectNeededError | undefined;
 	let result: Cred<unknown> | undefined;
 	let afterCommit: (() => void) | undefined;
@@ -128,7 +136,10 @@ export async function refreshCredential(
 				});
 				return;
 			}
-			if (!expiresSoon(locked.cred, input.ctx.now())) {
+			const due = input.force
+				? locked.version === input.force.version
+				: expiresSoon(locked.cred, input.ctx.now());
+			if (!due) {
 				result = locked.cred;
 				return;
 			}
@@ -170,7 +181,7 @@ export async function refreshCredential(
 				throw error;
 			}
 			vendorRefreshed = true;
-			await writeRefreshedCredential(tx, {
+			writtenVersion = await writeRefreshedCredential(tx, {
 				keyRing,
 				workspaceId,
 				credentialId,
@@ -199,6 +210,17 @@ export async function refreshCredential(
 	if (!result) throw new ReconnectNeededError({ message: "No credential" });
 	if (vendorRefreshed) {
 		logConnectEvent("refresh_succeeded", fieldsFor(input));
+		await startCredentialExpiryCheck({
+			workspaceId,
+			credentialId,
+			version: writtenVersion,
+			provider: channel.provider,
+			accessExpiresAt: result.accessExpiresAt,
+			refreshExpiresAt: result.refreshExpiresAt,
+			canRefresh: true,
+			...input.logIds,
+			now: input.ctx.now,
+		});
 	}
 	return result;
 }

@@ -20,6 +20,8 @@ export type ProviderListing = {
 	configured: boolean;
 	/** True when the provider can revoke a sign-in at the platform. */
 	revokes: boolean;
+	/** True when the provider can refresh an access token with a refresh token. */
+	refreshes: boolean;
 };
 
 /**
@@ -47,5 +49,6 @@ export function listProviders(env: Env): ProviderListing[] {
 		platforms: adapter.platforms,
 		configured: adapter.isConfigured(env),
 		revokes: adapter.capabilities.revoke,
+		refreshes: adapter.capabilities.refresh,
 	}));
 }

@@ -140,9 +140,12 @@ export async function handleFakeAuthorizePost(
 	if (form.get("decision") === "deny") {
 		target.searchParams.set("error", "access_denied");
 	} else {
+		// `refreshDays` is not on the page: the verify drive posts it to give the refresh token an end.
+		const refreshDays = form.get("refreshDays");
 		const signIn = FakeSignIn.safeParse({
 			handle: form.get("handle"),
 			accounts: form.get("accounts"),
+			...(refreshDays ? { refreshDays } : {}),
 		});
 		if (!signIn.success) return badRequest("invalid_sign_in");
 		target.searchParams.set("code", makeFakeAuthorizationCode(signIn.data));

@@ -12,6 +12,8 @@ export const FakeSignIn = z.object({
 		.trim()
 		.regex(/^[A-Za-z0-9_.-]{1,30}$/),
 	accounts: z.coerce.number().int().min(1).max(3),
+	/** Tests and dev: the sign-in and every refresh then give a refresh token that ends this many days later. */
+	refreshDays: z.coerce.number().int().min(1).max(365).optional(),
 });
 export type FakeSignIn = z.infer<typeof FakeSignIn>;
 

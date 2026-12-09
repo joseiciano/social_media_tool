@@ -103,6 +103,22 @@ export async function onlyChannelFor(
 	});
 }
 
+/** Sets when the only sign-in of the user with this email ends for good: `days` from now. */
+export async function endSignInInFor(
+	email: string,
+	days: number,
+): Promise<string> {
+	const { credentialId } = await onlyChannelFor(email);
+	const endsAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+	await withStepDb(dbConfig, async () => {
+		await getDb().query(
+			"UPDATE provider_credential SET refresh_expires_at = $2 WHERE id = $1",
+			[credentialId, endsAt],
+		);
+	});
+	return endsAt.toISOString();
+}
+
 /**
  * Add a TikTok and a LinkedIn channel (handles `@tiktok-e2e` and `@linkedin-e2e`) to the first
  * profile of the user with this email. No provider module for them exists yet, so the rows go in

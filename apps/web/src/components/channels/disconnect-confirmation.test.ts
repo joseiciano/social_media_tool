@@ -20,6 +20,7 @@ const channel: ChannelCardData = {
 	lastSync: "Not synced yet",
 	revokes: true,
 	accessExpiresAt: null,
+	signInExpiresAt: null,
 };
 
 function html(overrides: Partial<ChannelCardData>, showQueuedPosts: boolean) {

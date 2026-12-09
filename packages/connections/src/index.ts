@@ -53,6 +53,11 @@ export type {
 	VideoSource,
 } from "./contract/types";
 export {
+	EXPIRY_WARNING_MS,
+	expiresWithinWarning,
+	signInExpiresAt,
+} from "./credentials/sign-in-expiry";
+export {
 	STATUS_REASONS,
 	type StatusReason,
 } from "./credentials/status-reasons";
@@ -82,6 +87,13 @@ export {
 	type TypedError,
 	UnknownOutcomeError,
 } from "./errors";
+export {
+	CREDENTIAL_EXPIRY_JOB_TYPE,
+	CredentialExpiryPayload,
+	credentialExpiryJob,
+	credentialExpiryJobId,
+	startCredentialExpiryCheck,
+} from "./jobs/credential-expiry";
 export {
 	CREDENTIAL_RELEASE_JOB_TYPE,
 	CredentialReleasePayload,
