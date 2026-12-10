@@ -7,6 +7,7 @@ import {
 	Scripts,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { getLegalInfo } from "../legal/legal-info";
 import { THEME_SCRIPT } from "../lib/theme";
 import appCss from "../styles.css?url";
 
@@ -22,6 +23,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 		links: [{ rel: "stylesheet", href: appCss }],
 		scripts: [{ children: THEME_SCRIPT }],
 	}),
+	loader: () => getLegalInfo(),
+	staleTime: Number.POSITIVE_INFINITY,
 	component: RootComponent,
 });
 

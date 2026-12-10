@@ -8,6 +8,8 @@ const full = {
 	BETTER_AUTH_SECRET: "top-secret-value",
 	BETTER_AUTH_URL: "https://app.example.test",
 	TOKEN_ENCRYPTION_KEY: "ZGV2LW9ubHktbm90LWEtc2VjcmV0LWtleS0wMTIzNDU=",
+	LEGAL_OPERATOR_NAME: "Example Operator",
+	LEGAL_CONTACT_EMAIL: "contact@example.com",
 	MEDIA: r2,
 	HEARTBEAT_KV: kv,
 	NOOP_WORKFLOW: { create: () => null, get: () => null },

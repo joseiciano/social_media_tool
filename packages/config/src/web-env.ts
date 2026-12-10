@@ -22,6 +22,10 @@ export const webEnvSchema = z.object({
 	TOKEN_ENCRYPTION_KEY: encryptionKey(),
 	/** The key before a rotation. Reads only. */
 	TOKEN_ENCRYPTION_KEY_PREVIOUS: optionalEncryptionKey(),
+	/** Shown on the Privacy Policy and Terms: the person or company that runs the tool. Public, not a secret. */
+	LEGAL_OPERATOR_NAME: secret(),
+	/** Shown on the home page, the footer and both legal pages. Public, not a secret. */
+	LEGAL_CONTACT_EMAIL: secret(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),

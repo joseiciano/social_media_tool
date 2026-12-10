@@ -16,6 +16,8 @@ const webEnv = (): Record<string, unknown> => ({
 	BETTER_AUTH_SECRET: SECRET_VALUE,
 	BETTER_AUTH_URL: "https://app.example.test",
 	TOKEN_ENCRYPTION_KEY: KEY,
+	LEGAL_OPERATOR_NAME: "Example Operator",
+	LEGAL_CONTACT_EMAIL: "contact@example.com",
 	MEDIA: r2,
 	HEARTBEAT_KV: kv,
 	NOOP_WORKFLOW: workflow,

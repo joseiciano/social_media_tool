@@ -49,14 +49,14 @@ test("sign up, sign out, sign in, land on the requested page", async ({
 	await expectSignedInAs(page, email);
 });
 
-test("signed-out visitor to / is sent to sign-in and returns to /", async ({
+test("signed-out visitor to /channels is sent to sign-in and returns to /channels", async ({
 	page,
 }) => {
 	const email = uniqueEmail();
 	await signUp(page, email);
 	await signOut(page);
-	await page.goto("/");
-	await expect(page).toHaveURL(/\/sign-in\?redirect=%2F$/);
+	await page.goto("/channels");
+	await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fchannels$/);
 	await signIn(page, email);
 	await expect(page).toHaveURL("/channels");
 });

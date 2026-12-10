@@ -1,12 +1,14 @@
 import { expectNoSeriousAxeViolations } from "./axe";
 import { expect, expectSignedInAs, test } from "./fixtures";
 
-test("root page sends a signed-out visitor to sign-in", async ({ page }) => {
+test("root page shows the home page to a signed-out visitor", async ({
+	page,
+}) => {
 	const response = await page.goto("/");
 	expect(response?.status()).toBe(200);
-	await expect(page).toHaveURL(/\/sign-in\?redirect=%2F$/);
+	await expect(page).toHaveURL("/");
 	await expect(
-		page.getByRole("heading", { level: 1, name: "Sign in" }),
+		page.getByRole("heading", { level: 1, name: "Social Media Tool" }),
 	).toBeVisible();
 });
 

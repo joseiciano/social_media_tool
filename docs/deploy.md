@@ -21,6 +21,9 @@ Check without changing anything: `DEPLOY_DRY_RUN=1 pnpm run deploy`. It builds, 
    - `pnpm exec wrangler secret put BETTER_AUTH_SECRET --name app-web` (and `--name app-jobs`): the same value on both Workers
    - `pnpm exec wrangler secret put BETTER_AUTH_URL --name app-web` (and `--name app-jobs`): the public origin, for example `https://app.example.com`, the same value on both Workers
    - `pnpm exec wrangler secret put TOKEN_ENCRYPTION_KEY --name app-web` (and `--name app-jobs`): the same value on both Workers. Make it with `openssl rand -base64 32`. For a rotation, put the old value in `TOKEN_ENCRYPTION_KEY_PREVIOUS` on both Workers.
+   - `pnpm exec wrangler secret put LEGAL_OPERATOR_NAME --name app-web`: the person or company that runs the tool, shown on `/privacy` and `/terms`. Web Worker only. A missing value stops the Worker.
+   - `pnpm exec wrangler secret put LEGAL_CONTACT_EMAIL --name app-web`: the contact email shown in the footer and on both legal pages. Web Worker only.
+   - Before launch, replace `NEON_RESTORE_WINDOW` in `apps/web/src/legal/effective-dates.ts` with the production Neon project's restore window, and update the effective date.
 7. Export `DIRECT_DATABASE_URL` in the shell that runs the deploy. Do not store it in a file the deploy reads.
 
 Never set `DEV_ROUTES` on either Worker. `wrangler deploy` does not upload `.dev.vars`.

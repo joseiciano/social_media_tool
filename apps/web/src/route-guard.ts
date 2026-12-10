@@ -12,3 +12,14 @@ export async function requireSignedIn(location: { href: string }) {
 		throw error;
 	}
 }
+
+/** True when a session exists. Public pages use it to send signed-in visitors on. */
+export async function isSignedIn(): Promise<boolean> {
+	try {
+		await getMySession();
+		return true;
+	} catch (error) {
+		if (error instanceof Response && error.status === 401) return false;
+		throw error;
+	}
+}
