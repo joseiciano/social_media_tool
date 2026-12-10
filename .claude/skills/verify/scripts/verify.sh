@@ -449,12 +449,34 @@ channels)
   sed 's/<!-- -->//g' "$EV/channels-expiry-page.html" | grep -Eiq "@$eh: sign-in expires on <time datetime=\"[^\"]+\">[^<]+</time>\. " || fail channels-expiry "the Channels banner does not say '@$eh: sign-in expires on <date>' (refresh_expires_at is 3 days ahead)"
   echo "PASS channels-expiry: connecting with a refresh token that ends in 10 days started credential-expiry-<credential>-v$eversion and showed no banner line; with the end set 3 days ahead the banner says sign-in expires on <date>"
 
+  # account deletion: the confirmation counts the connected accounts, and the AccountDeletion Workflow revokes each credential
+  sfn="$(curl -fs "$BASE/src/server/account-deletion.ts" | grep '^export const getAccountDeletionSummary' | grep -o 'createClientRpc("[^"]*")' | head -1 | sed 's/createClientRpc("//; s/")//' || true)"
+  rfn="$(curl -fs "$BASE/src/server/account-deletion.ts" | grep '^export const requestAccountDeletion' | grep -o 'createClientRpc("[^"]*")' | head -1 | sed 's/createClientRpc("//; s/")//' || true)"
+  [ -n "$sfn" ] && [ -n "$rfn" ] || fail channels-deletion "no getAccountDeletionSummary or requestAccountDeletion server function id in $BASE/src/server/account-deletion.ts"
+  nch="$(psqlq "SELECT count(*) FROM channel WHERE workspace_id = '$wid'")"
+  [ "$nch" -ge 2 ] || fail channels-deletion "expected 2 or more channels before the deletion, found $nch"
+  credlist="$(psqlq "SELECT id FROM provider_credential WHERE workspace_id = '$wid'")"
+  curl -s -o "$EV/channels-deletion-summary.json" -H 'x-tsr-serverFn: true' -H "cookie: $cookie" -H "origin: $BASE" "$BASE/_serverFn/$sfn" || fail channels-deletion "GET /_serverFn/<getAccountDeletionSummary> failed"
+  want="$nch connected accounts are disconnected, and our access to each one is removed."
+  [ "${VERIFY_CHANNELS_BREAK:-}" = deletiontext ] && want="$want."
+  grep -qF "$want" "$EV/channels-deletion-summary.json" || fail channels-deletion "the deletion summary does not say: $want (see $EV/channels-deletion-summary.json)"
+  ! grep -q 'have no way for us to remove our access' "$EV/channels-deletion-summary.json" || fail channels-deletion "the summary has the no-revoke line although only Fake accounts are connected"
+  [ "$(curl -s -o "$EV/channels-deletion-request.json" -w '%{http_code}' -XPOST "$BASE/_serverFn/$rfn" -H 'x-tsr-serverFn: true' -H 'content-type: application/json' -H "origin: $BASE" -H "cookie: $cookie" \
+    -d "{\"t\":{\"t\":10,\"i\":0,\"p\":{\"k\":[\"data\",\"context\"],\"v\":[{\"t\":10,\"i\":1,\"p\":{\"k\":[\"email\",\"password\"],\"v\":[{\"t\":1,\"s\":\"$email\"},{\"t\":1,\"s\":\"$pw\"}]},\"o\":0},{\"t\":10,\"i\":2,\"p\":{\"k\":[],\"v\":[]},\"o\":0}]},\"o\":0},\"f\":127,\"m\":[]}")" = 200 ] || fail channels-deletion "requestAccountDeletion did not answer 200"
+  for _ in $(seq 1 60); do [ "$(psqlq "SELECT count(*) FROM workspace WHERE id = '$wid'")" = 0 ] && break; sleep 1; done
+  [ "$(psqlq "SELECT count(*) FROM workspace WHERE id = '$wid'")" = 0 ] || fail channels-deletion "the workspace is still there 60s after the request (the AccountDeletion Workflow did not finish)"
+  for c in $credlist; do
+    curl -fs "$BASE/__dev/fake-platform/calls?credentialId=$c" > "$EV/channels-deletion-calls.json" || fail channels-deletion "GET /__dev/fake-platform/calls?credentialId=$c failed"
+    python3 -c 'import json,sys;sys.exit(0 if any(x["call"]=="revoke" for x in json.load(open(sys.argv[1]))["calls"]) else 1)' "$EV/channels-deletion-calls.json" || fail channels-deletion "no revoke call for credential $c at /__dev/fake-platform/calls"
+  done
+  echo "PASS channels-deletion: the confirmation said \"$want\" with no no-revoke line; after the request the Workflow removed the workspace and the Fake calls list a revoke for each of the $(echo "$credlist" | wc -l | tr -d ' ') credentials"
+
   tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/channels-log.txt"
   ! grep -Eq 'fake-[ar]t-|"accessToken"|"refreshToken"|code_verifier' "$EV/channels-log.txt" || fail channels-logs "a token, verifier or secret field appears in the dev server log"
-  for ev in channel_created credential_reconnect_needed channel_changed channel_disconnected organization_selected; do
+  for ev in channel_created credential_reconnect_needed channel_changed channel_disconnected organization_selected revoke_succeeded; do
     grep -q "\"msg\":\"$ev\"" "$EV/channels-log.txt" || fail channels-logs "no $ev line in the dev server log"
   done
-  echo "PASS channels-logs: channel_created, credential_reconnect_needed, channel_changed, channel_disconnected and organization_selected logged; no token in the log"
+  echo "PASS channels-logs: channel_created, credential_reconnect_needed, channel_changed, channel_disconnected, organization_selected and revoke_succeeded logged; no token in the log"
   echo "PASS channels" ;;
 cleanup)
   if [ -f "$STATE/pid" ]; then
