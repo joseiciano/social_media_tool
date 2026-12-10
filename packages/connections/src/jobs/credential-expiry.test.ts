@@ -447,18 +447,53 @@ describe("starting the expiry check on a token write", () => {
 			const stored = await newCredential(ctx, {
 				refreshExpiresInMs: 6 * DAY,
 				accessExpiresInMs: 60_000,
-				lifetimeDays: 30,
 			});
 			const channel = await addChannel(ctx, stored.id, stored.handle);
-			await getDb().query(
-				"UPDATE provider_credential SET version = version + 1 WHERE id = $1",
-				[stored.id],
+			await withChannelCredential(
+				{ env: on, keyRing: ctx.keyRing },
+				channel.id,
+				ctx.alice.workspaceId,
+				async () => "ok",
 			);
+			expect((await expiryOf(stored.id))?.version).toBe(stored.version + 1);
+			expect(await refreshCalls(stored.id)).toHaveLength(1);
 			expect(await runJob(ctx, stored.id, stored.version)).toEqual({
 				ran: true,
 			});
+			expect(await refreshCalls(stored.id)).toHaveLength(2);
+			expect((await expiryOf(stored.id))?.version).toBe(stored.version + 2);
+			expect(
+				startedExpiry()
+					.filter((line) => String(line.jobId).includes(stored.id))
+					.map((line) => line.jobId),
+			).toEqual([credentialExpiryJobId(stored.id, stored.version)]);
+		});
+	});
+
+	it("the check for an older version exits when a refresh on use moved the end later", async () => {
+		const ctx = await setup();
+		await users.inRequest(async () => {
+			const stored = await newCredential(ctx, {
+				refreshExpiresInMs: 6 * DAY,
+				accessExpiresInMs: 60_000,
+				lifetimeDays: 30,
+			});
+			const channel = await addChannel(ctx, stored.id, stored.handle);
+			await withChannelCredential(
+				{ env: on, keyRing: ctx.keyRing },
+				channel.id,
+				ctx.alice.workspaceId,
+				async () => "ok",
+			);
+			expect(
+				startedExpiry()
+					.filter((line) => String(line.jobId).includes(stored.id))
+					.map((line) => line.jobId),
+			).toEqual([credentialExpiryJobId(stored.id, stored.version + 1)]);
+			expect(await runJob(ctx, stored.id, stored.version)).toEqual({
+				ran: false,
+			});
 			expect(await refreshCalls(stored.id)).toHaveLength(1);
-			expect(channel.id).toBeDefined();
 		});
 	});
 
