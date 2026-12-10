@@ -35,7 +35,7 @@ type RefreshOutcome =
 
 /**
  * Refresh now through the locked refresh path. It writes the new tokens (the vendor may rotate the
- * refresh token), and that write starts the next check only when it moved the end later.
+ * refresh token), and that write starts the next check for the new version (nothing starts when the end is within 7 days).
  * A sign-in that ended or a refusal for good leaves the credential as the refresh path marked it.
  */
 export async function refreshForExpiry(

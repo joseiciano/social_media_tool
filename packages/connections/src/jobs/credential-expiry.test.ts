@@ -418,7 +418,7 @@ describe("starting the expiry check on a token write", () => {
 		});
 	});
 
-	it("starts nothing after a refresh on use that leaves the end unchanged", async () => {
+	it("starts one instance for the new version after a refresh on use that leaves the end unchanged", async () => {
 		const ctx = await setup();
 		await users.inRequest(async () => {
 			const stored = await newCredential(ctx, {
@@ -434,10 +434,10 @@ describe("starting the expiry check on a token write", () => {
 			);
 			expect((await expiryOf(stored.id))?.version).toBe(stored.version + 1);
 			expect(
-				startedExpiry().filter((line) =>
-					String(line.jobId).includes(stored.id),
-				),
-			).toHaveLength(0);
+				startedExpiry()
+					.filter((line) => String(line.jobId).includes(stored.id))
+					.map((line) => line.jobId),
+			).toEqual([credentialExpiryJobId(stored.id, stored.version + 1)]);
 		});
 	});
 

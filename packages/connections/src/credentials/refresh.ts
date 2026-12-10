@@ -119,7 +119,6 @@ export async function refreshCredential(
 	const workspaceId = channel.workspaceId;
 	let vendorRefreshed = false;
 	let writtenVersion = 0;
-	const before: { end: Date | null } = { end: null };
 	let reconnect: ReconnectNeededError | undefined;
 	let result: Cred<unknown> | undefined;
 	let afterCommit: (() => void) | undefined;
@@ -182,7 +181,6 @@ export async function refreshCredential(
 				throw error;
 			}
 			vendorRefreshed = true;
-			before.end = locked.cred.refreshExpiresAt;
 			writtenVersion = await writeRefreshedCredential(tx, {
 				keyRing,
 				workspaceId,
@@ -212,24 +210,18 @@ export async function refreshCredential(
 	if (!result) throw new ReconnectNeededError({ message: "No credential" });
 	if (vendorRefreshed) {
 		logConnectEvent("refresh_succeeded", fieldsFor(input));
-		// Only a refresh that moved the end later starts the next check: one pending instance per end.
-		const movedLater =
-			result.refreshExpiresAt !== null &&
-			(before.end === null ||
-				result.refreshExpiresAt.getTime() > before.end.getTime());
-		if (movedLater) {
-			await startCredentialExpiryCheck({
-				workspaceId,
-				credentialId,
-				version: writtenVersion,
-				provider: channel.provider,
-				accessExpiresAt: result.accessExpiresAt,
-				refreshExpiresAt: result.refreshExpiresAt,
-				canRefresh: true,
-				...input.logIds,
-				now: input.ctx.now,
-			});
-		}
+		// The version moved, so the pending check for the old version is stale: start one for the new version.
+		await startCredentialExpiryCheck({
+			workspaceId,
+			credentialId,
+			version: writtenVersion,
+			provider: channel.provider,
+			accessExpiresAt: result.accessExpiresAt,
+			refreshExpiresAt: result.refreshExpiresAt,
+			canRefresh: true,
+			...input.logIds,
+			now: input.ctx.now,
+		});
 	}
 	return result;
 }
