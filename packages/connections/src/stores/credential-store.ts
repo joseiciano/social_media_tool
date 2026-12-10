@@ -447,15 +447,27 @@ export async function writePlanLimits(
 export async function getCredentialVersionStatus(
 	workspaceId: string,
 	credentialId: string,
-): Promise<{ status: StoredCredential["status"]; version: number } | null> {
+): Promise<{
+	status: StoredCredential["status"];
+	version: number;
+	refreshExpiresAt: Date | null;
+} | null> {
 	const result = await getDb().query<{
 		status: StoredCredential["status"];
 		version: number;
+		refresh_expires_at: Date | null;
 	}>(
-		`SELECT status, version FROM provider_credential WHERE id = $1 AND workspace_id = $2`,
+		`SELECT status, version, refresh_expires_at FROM provider_credential WHERE id = $1 AND workspace_id = $2`,
 		[credentialId, workspaceId],
 	);
-	return result.rows[0] ?? null;
+	const row = result.rows[0];
+	return row
+		? {
+				status: row.status,
+				version: row.version,
+				refreshExpiresAt: row.refresh_expires_at,
+			}
+		: null;
 }
 
 /** The credential's current `version`. */

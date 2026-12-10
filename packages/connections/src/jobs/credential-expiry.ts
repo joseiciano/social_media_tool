@@ -2,6 +2,7 @@ import { withStepDb } from "@app/db";
 import { defineJob, type JobContext } from "@app/jobs";
 import type { AdapterCtx } from "../contract/types";
 import { REFRESH_TIMEOUT_MS, refreshCredential } from "../credentials/refresh";
+import { expiresWithinWarning } from "../credentials/sign-in-expiry";
 import { createKeyRing } from "../crypto/key-ring";
 import { PermanentError, ReconnectNeededError } from "../errors";
 import { logConnectEvent } from "../oauth/log";
@@ -34,8 +35,32 @@ type RefreshOutcome =
 	| "refused";
 
 /**
+ * The version to refresh, or null when this check is stale. The payload's version is current, or
+ * older while the end has not moved (a refresh on use bumps the version but starts no new check):
+ * then this check is still the one for that end, and it runs when the end is within 7 days.
+ */
+async function versionToRefresh(
+	payload: CredentialExpiryPayload,
+	now: Date,
+): Promise<number | null> {
+	const current = await getCredentialVersionStatus(
+		payload.workspaceId,
+		payload.credentialId,
+	);
+	if (current?.status !== "active") return null;
+	if (current.version === payload.version) return current.version;
+	if (
+		current.version > payload.version &&
+		expiresWithinWarning(current.refreshExpiresAt, now)
+	) {
+		return current.version;
+	}
+	return null;
+}
+
+/**
  * Refresh now through the locked refresh path. It writes the new tokens (the vendor may rotate the
- * refresh token), and that write starts the next check for the new version (nothing starts when the end is within 7 days).
+ * refresh token), and that write starts the next check only when it moved the end later.
  * A sign-in that ended or a refusal for good leaves the credential as the refresh path marked it.
  */
 export async function refreshForExpiry(
@@ -44,6 +69,8 @@ export async function refreshForExpiry(
 	adapterOf: typeof getAdapter = getAdapter,
 ): Promise<{ outcome: RefreshOutcome }> {
 	const { env } = ctx;
+	const version = await versionToRefresh(payload, new Date());
+	if (version === null) return { outcome: "stale" };
 	const provider = await getCredentialProvider(
 		payload.workspaceId,
 		payload.credentialId,
@@ -75,7 +102,7 @@ export async function refreshForExpiry(
 			credentialId: payload.credentialId,
 			timeoutMs: REFRESH_TIMEOUT_MS,
 			logIds: { jobId: ctx.jobId },
-			force: { version: payload.version },
+			force: { version },
 		});
 		return { outcome: "done" };
 	} catch (error) {
@@ -106,17 +133,10 @@ export const credentialExpiryJob = defineJob({
 	schema: CredentialExpiryPayload,
 	workspaceIdOf: (payload) => payload.workspaceId,
 	isCurrent: (payload, ctx) =>
-		withStepDb(dbConfig(ctx.env), async () => {
-			const current = await getCredentialVersionStatus(
-				payload.workspaceId,
-				payload.credentialId,
-			);
-			return (
-				current !== null &&
-				current.status === "active" &&
-				current.version === payload.version
-			);
-		}),
+		withStepDb(
+			dbConfig(ctx.env),
+			async () => (await versionToRefresh(payload, new Date())) !== null,
+		),
 	run: async (payload, ctx) => {
 		const result = await ctx.step("refresh", () =>
 			withStepDb(dbConfig(ctx.env), () => refreshForExpiry(payload, ctx)),
