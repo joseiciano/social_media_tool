@@ -9,10 +9,12 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
+		"@app/connections": "workspace:*",
 		"@app/workspace": "workspace:*"
 	},
 	"devDependencies": {
 		"@app/db": "workspace:*",
+		"@app/jobs": "workspace:*",
 		"@app/testing": "workspace:*"
 	}
 }

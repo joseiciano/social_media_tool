@@ -1,4 +1,9 @@
 export {
+	type AccountDeletionDeps,
+	cleanupConnections,
+	summarizeConnections,
+} from "./account-deletion";
+export {
 	type BufferMatch,
 	findBufferMatches,
 } from "./buffer/find-buffer-matches";

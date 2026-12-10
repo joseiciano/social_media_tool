@@ -151,6 +151,9 @@ importers:
 
   packages/account-cleanups:
     dependencies:
+      '@app/connections':
+        specifier: workspace:*
+        version: link:../connections
       '@app/workspace':
         specifier: workspace:*
         version: link:../workspace
@@ -158,6 +161,9 @@ importers:
       '@app/db':
         specifier: workspace:*
         version: link:../db
+      '@app/jobs':
+        specifier: workspace:*
+        version: link:../jobs
       '@app/testing':
         specifier: workspace:*
         version: link:../testing
