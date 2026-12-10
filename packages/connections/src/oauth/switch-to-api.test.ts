@@ -252,6 +252,52 @@ describe("switch_to_api", () => {
 		});
 	}, 30_000);
 
+	it("starts the expiry check for the stored credential's version", async () => {
+		const ctx = await setup();
+		await users.inRequest(async () => {
+			const { channel } = await bufferChannel(ctx, ctx.alice);
+			logs = [];
+			const started = await run(ctx, ctx.alice, "fake", {
+				intent: "switch_to_api",
+				channel: channel.id,
+			});
+			if (started.kind !== "redirect") throw new Error("expected a sign-in");
+			await finish(
+				ctx,
+				ctx.alice,
+				"fake",
+				started.location,
+				makeFakeAuthorizationCode({
+					handle: "ada",
+					accounts: 1,
+					refreshDays: 60,
+				}),
+			);
+			const credentialId = z
+				.string()
+				.parse((await rowOf(channel.id))?.credential_id);
+			const version = z
+				.number()
+				.parse(
+					(
+						await getDb().query<{ version: number }>(
+							"SELECT version FROM provider_credential WHERE id = $1",
+							[credentialId],
+						)
+					).rows[0]?.version,
+				);
+			const lines = logs.filter(
+				(line) =>
+					line.includes('"job_started"') &&
+					line.includes('"type":"credential-expiry"'),
+			);
+			expect(lines).toHaveLength(1);
+			expect(lines[0]).toContain(
+				`credential-expiry-${credentialId}-v${version}`,
+			);
+		});
+	}, 30_000);
+
 	it("a different account changes nothing and drops the new authorization", async () => {
 		const ctx = await setup();
 		await users.inRequest(async () => {

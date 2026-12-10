@@ -283,7 +283,7 @@ channels)
     case "$loc" in "$BASE/__dev/fake-oauth/authorize?"*) ;; *) echo "start gave: ${loc%%\?*}"; return 1 ;; esac
     ru="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["redirect_uri"][0])' "$loc")"
     st="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["state"][0])' "$loc")"
-    cb="$(curl -s -o /dev/null -w '%{redirect_url}' -XPOST "$loc" --data-urlencode "redirect_uri=$ru" --data-urlencode "state=$st" --data-urlencode "handle=$handle" --data-urlencode accounts=1 --data-urlencode decision=allow)"
+    cb="$(curl -s -o /dev/null -w '%{redirect_url}' -XPOST "$loc" --data-urlencode "redirect_uri=$ru" --data-urlencode "state=$st" --data-urlencode "handle=$handle" --data-urlencode accounts=1 --data-urlencode "refreshDays=${REFRESH_DAYS:-}" --data-urlencode decision=allow)"
     case "$cb" in "$BASE/connect/fake/callback?"*) ;; *) echo "authorize gave: ${cb%%\?*}"; return 1 ;; esac
     back="$(curl -s -o /dev/null -w '%{redirect_url}' -H "cookie: $cookie" "$cb")"
     case "$back" in "$BASE/channels?"*) ;; *) echo "callback gave: ${back%%\?*}"; return 1 ;; esac
@@ -432,6 +432,22 @@ channels)
   [ "$(mup back)" = 404 ] || fail channels-method "updateChannel to Buffer without a Buffer credential did not answer 404"
   [ "$(mrow)" = "api,fake-channel-$bh-o2-1" ] || fail channels-method "the refused switch to Buffer changed the channel"
   echo "PASS channels-method: switch_to_api as another account gave wrong_account and changed nothing; as the channel's own account it gave switched_to_api (publish_via api, platform channel id, Fake credential), the unused Buffer credential was released, and updateChannel to Buffer with no Buffer credential answered 404 with the row unchanged"
+
+  # a connected Fake account whose refresh token ends in 10 days has a credential-expiry check 3 days away; an end 3 days away shows the banner line
+  eh="exp$RANDOM"
+  r="$(handle="$eh" REFRESH_DAYS=10 connect "intent=connect&profile=$pid")" || fail channels-expiry "$r (GET /connect/fake/start?intent=connect&profile=<id>)"
+  [ "$r" = connected ] || fail channels-expiry "result code was $r, expected connected"
+  ecred="$(psqlq "SELECT pc.id FROM provider_credential pc WHERE pc.workspace_id = '$wid' AND pc.external_account_id = '$eh'")"
+  [ -n "$ecred" ] || fail channels-expiry "no credential row for $eh"
+  eversion="$(psqlq "SELECT version FROM provider_credential WHERE id = '$ecred'")"
+  tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/channels-expiry-log.txt"
+  grep -q "\"msg\":\"job_started\".*\"jobId\":\"credential-expiry-$ecred-v$eversion\"" "$EV/channels-expiry-log.txt" || fail channels-expiry "no job_started line for credential-expiry-$ecred-v$eversion in the dev server log"
+  curl -fs -o "$EV/channels-expiry-before.html" -H "cookie: $cookie" "$BASE/channels" || fail channels-expiry "GET /channels failed"
+  ! grep -q 'sign-in expires on' "$EV/channels-expiry-before.html" || fail channels-expiry "the banner shows an expiry line while the sign-in ends in 10 days"
+  psqlq "UPDATE provider_credential SET refresh_expires_at = now() + interval '3 days' WHERE id = '$ecred'" > /dev/null
+  curl -fs -o "$EV/channels-expiry-page.html" -H "cookie: $cookie" "$BASE/channels" || fail channels-expiry "GET /channels failed"
+  sed 's/<!-- -->//g' "$EV/channels-expiry-page.html" | grep -Eiq "@$eh: sign-in expires on <time datetime=\"[^\"]+\">[^<]+</time>\. " || fail channels-expiry "the Channels banner does not say '@$eh: sign-in expires on <date>' (refresh_expires_at is 3 days ahead)"
+  echo "PASS channels-expiry: connecting with a refresh token that ends in 10 days started credential-expiry-<credential>-v$eversion and showed no banner line; with the end set 3 days ahead the banner says sign-in expires on <date>"
 
   tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/channels-log.txt"
   ! grep -Eq 'fake-[ar]t-|"accessToken"|"refreshToken"|code_verifier' "$EV/channels-log.txt" || fail channels-logs "a token, verifier or secret field appears in the dev server log"

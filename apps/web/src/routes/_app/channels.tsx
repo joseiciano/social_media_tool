@@ -138,7 +138,9 @@ function ChannelsPage() {
 	// With only the first profile and nothing connected, the page shows the empty state; a second profile shows groups.
 	const noChannels = !selected && channels.length === 0 && profiles.length <= 1;
 	const defaultProfileId = selected?.id ?? profiles[0]?.id;
-	const attention = channels.filter((channel) => channel.status !== "active");
+	const attention = channels.filter(
+		(channel) => channel.status !== "active" || channel.signInExpiresAt,
+	);
 
 	return (
 		<>

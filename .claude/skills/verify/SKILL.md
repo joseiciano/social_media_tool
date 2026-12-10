@@ -49,7 +49,7 @@ Read-only. Checks that the recorded PID is alive, the port is listening, the `po
 .claude/skills/verify/scripts/verify.sh deletion-request # requestAccountDeletion over HTTP: 401, wrong password 400, wrong email 400, right request ends the session, sign-in 403 while pending
 .claude/skills/verify/scripts/verify.sh ratelimit  # 5 wrong sign-ins then 429 with the message, another email unaffected
 .claude/skills/verify/scripts/verify.sh health     # /health 503 or 200 by heartbeat age, pnpm timer heartbeat, ?deep=1
-.claude/skills/verify/scripts/verify.sh channels   # Fake connect, secret not plaintext, token use, reconnect fault, reconnect, move, disconnect, revoke in the Fake calls, Fake Buffer connect with two organizations
+.claude/skills/verify/scripts/verify.sh channels   # Fake connect, secret not plaintext, token use, reconnect fault, reconnect, move, disconnect, revoke in the Fake calls, Fake Buffer connect with two organizations, switch method, sign-in expiry banner line
 ```
 
 Each prints `PASS ...` or fails with a non-zero exit. For anything beyond these, use the Chrome MCP tools against `http://localhost:5199` and prefer ARIA roles and accessible names.

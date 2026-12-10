@@ -2,6 +2,7 @@ import { readPlanLimits } from "../buffer/plan-limits";
 import type { Cred, PlatformId, ProviderId } from "../contract/types";
 import type { KeyRing } from "../crypto/key-ring";
 import { isTypedError } from "../errors";
+import { startCredentialExpiryCheck } from "../jobs/credential-expiry-start";
 import { getAdapter, UnknownProviderError } from "../registry";
 import { upsertCredential } from "../stores/credential-store";
 import { releaseAbandonedLater } from "./abandoned-release";
@@ -171,6 +172,16 @@ export async function completeCallback(input: {
 			credential,
 		});
 		credentialId = stored.id;
+		await startCredentialExpiryCheck({
+			workspaceId: session.workspaceId,
+			credentialId,
+			version: stored.version,
+			provider: adapter.id,
+			accessExpiresAt: credential.accessExpiresAt,
+			refreshExpiresAt: credential.refreshExpiresAt,
+			canRefresh: adapter.capabilities.refresh,
+			requestId,
+		});
 		logConnectEvent("authorization_completed", {
 			provider: adapter.id,
 			credentialId,

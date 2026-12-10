@@ -17,6 +17,7 @@ interface __BaseEnv_Env {
 	NOOP_WORKFLOW: Workflow /* NoopWorkflow from app-jobs */;
 	ACCOUNT_DELETION_WORKFLOW: Workflow /* AccountDeletionWorkflow from app-jobs */;
 	CREDENTIAL_RELEASE_WORKFLOW: Workflow /* CredentialReleaseWorkflow from app-jobs */;
+	CREDENTIAL_EXPIRY_WORKFLOW: Workflow /* CredentialExpiryWorkflow from app-jobs */;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {

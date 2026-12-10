@@ -37,6 +37,7 @@ describe("provider registry", () => {
 				platforms: ["fake"],
 				configured: true,
 				revokes: true,
+				refreshes: true,
 			},
 			{
 				id: "buffer",
@@ -44,6 +45,7 @@ describe("provider registry", () => {
 				platforms: ["fake"],
 				configured: true,
 				revokes: false,
+				refreshes: true,
 			},
 		]);
 	});

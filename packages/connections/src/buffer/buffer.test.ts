@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getDb, withTransaction } from "@app/db";
 import { createTestUsers } from "@app/testing";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { chooseAccounts } from "../channels/choose-accounts";
 import { chooseOrganization } from "../channels/choose-organization";
@@ -337,6 +337,56 @@ describe("organization choice", () => {
 					choiceIdOf(done),
 				),
 			).toBeNull();
+		});
+	});
+
+	it("starts the expiry check for the version the organization pick writes", async () => {
+		const ctx = await setup();
+		await users.inRequest(async () => {
+			const done = await signInToBuffer(ctx, ctx.alice, "ada", 2);
+			const credentialId = z
+				.string()
+				.parse((await getActiveBufferCredential(ctx.alice.workspaceId))?.id);
+			await getDb().query(
+				"UPDATE provider_credential SET refresh_expires_at = now() + interval '60 days' WHERE id = $1",
+				[credentialId],
+			);
+			const logs: string[] = [];
+			const spy = vi
+				.spyOn(console, "log")
+				.mockImplementation((line: unknown) => {
+					logs.push(String(line));
+				});
+			try {
+				await chooseOrganization({
+					deps: deps(ctx),
+					workspaceId: ctx.alice.workspaceId,
+					userId: ctx.alice.userId,
+					choiceId: choiceIdOf(done),
+					organizationId: "ada-org-2",
+				});
+			} finally {
+				spy.mockRestore();
+			}
+			const version = z
+				.number()
+				.parse(
+					(
+						await getDb().query<{ version: number }>(
+							"SELECT version FROM provider_credential WHERE id = $1",
+							[credentialId],
+						)
+					).rows[0]?.version,
+				);
+			const lines = logs.filter(
+				(line) =>
+					line.includes('"job_started"') &&
+					line.includes('"type":"credential-expiry"'),
+			);
+			expect(lines).toHaveLength(1);
+			expect(lines[0]).toContain(
+				`credential-expiry-${credentialId}-v${version}`,
+			);
 		});
 	});
 

@@ -16,6 +16,10 @@ export default defineConfig({
 						name: "credential-release",
 						className: "CredentialReleaseWorkflow",
 					},
+					CREDENTIAL_EXPIRY_WORKFLOW: {
+						name: "credential-expiry",
+						className: "CredentialExpiryWorkflow",
+					},
 					TEST_JOB_WORKFLOW: { name: "test-job", className: "TestJobWorkflow" },
 					ROW_JOB_WORKFLOW: { name: "row-job", className: "RowJobWorkflow" },
 					LOOSE_JOB_WORKFLOW: {

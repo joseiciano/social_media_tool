@@ -7,6 +7,7 @@ import type {
 } from "../contract/types";
 import type { KeyRing } from "../crypto/key-ring";
 import { isTypedError } from "../errors";
+import { startCredentialExpiryCheck } from "../jobs/credential-expiry-start";
 import { releaseCredentialLater } from "../jobs/credential-release";
 import { getChannel } from "../stores/channel-store";
 import {
@@ -99,6 +100,16 @@ export async function completeReconnect(input: {
 				workspaceId: session.workspaceId,
 				provider: adapter.id,
 				credential,
+			});
+			await startCredentialExpiryCheck({
+				workspaceId: session.workspaceId,
+				credentialId: stored.id,
+				version: stored.version,
+				provider: adapter.id,
+				accessExpiresAt: credential.accessExpiresAt,
+				refreshExpiresAt: credential.refreshExpiresAt,
+				canRefresh: adapter.capabilities.refresh,
+				requestId,
 			});
 			logConnectEvent("authorization_completed", {
 				...base,

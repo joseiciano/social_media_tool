@@ -41,6 +41,12 @@ export function expiryFrom(now: Date): Date {
 	return new Date(now.getTime() + ACCESS_TOKEN_SECONDS * 1000);
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function refreshEndFrom(now: Date, days: number | undefined): Date | null {
+	return days === undefined ? null : new Date(now.getTime() + days * DAY_MS);
+}
+
 type Outcome = FakeCall["outcome"];
 
 /** Thrown inside a call body to record an outcome and fail with a typed error. */
@@ -186,9 +192,12 @@ export const fakeAdapter = {
 					...issueFakeTokens(),
 					handle: signIn.handle,
 					accountCount: signIn.accounts,
+					...(signIn.refreshDays === undefined
+						? {}
+						: { refreshLifetimeDays: signIn.refreshDays }),
 				},
 				accessExpiresAt: expiryFrom(ctx.now()),
-				refreshExpiresAt: null,
+				refreshExpiresAt: refreshEndFrom(ctx.now(), signIn.refreshDays),
 				scopes: SCOPES,
 			},
 		};
@@ -238,7 +247,10 @@ export const fakeAdapter = {
 				return {
 					secret: { ...cred.secret, ...issueFakeTokens() },
 					accessExpiresAt: expiryFrom(ctx.now()),
-					refreshExpiresAt: null,
+					refreshExpiresAt:
+						cred.secret.refreshLifetimeDays === undefined
+							? cred.refreshExpiresAt
+							: refreshEndFrom(ctx.now(), cred.secret.refreshLifetimeDays),
 					scopes: SCOPES,
 				};
 			},

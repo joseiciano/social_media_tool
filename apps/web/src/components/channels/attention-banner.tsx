@@ -2,8 +2,12 @@ import { providerDisplayName } from "@app/connections/result-codes";
 import type { ChannelCardData } from "../../server/channels";
 import { Icon } from "../icon";
 import { ReconnectButton } from "./reconnect-button";
+import { SignInExpiryDate } from "./sign-in-expiry-date";
 
-/** Lists the visible accounts whose sign-in needs attention, one line each with a Reconnect button. Nothing when there are none. */
+/**
+ * Lists the visible accounts whose sign-in needs attention, one line each with a Reconnect button:
+ * a sign-in that ended, or one that ends within 7 days ("sign-in expires on <date>"). Nothing when there are none.
+ */
 export function AttentionBanner(props: { channels: ChannelCardData[] }) {
 	const { channels } = props;
 	if (channels.length === 0) return null;
@@ -24,7 +28,15 @@ export function AttentionBanner(props: { channels: ChannelCardData[] }) {
 				{channels.map((channel) => (
 					<li key={channel.id}>
 						{providerDisplayName(channel.platform)} {channel.handle}:{" "}
-						{channel.statusReason ?? "sign-in expired"}.{" "}
+						{channel.status === "active" && channel.signInExpiresAt ? (
+							<>
+								sign-in expires on{" "}
+								<SignInExpiryDate iso={channel.signInExpiresAt} />
+							</>
+						) : (
+							(channel.statusReason ?? "sign-in expired")
+						)}
+						.{" "}
 						<ReconnectButton
 							channel={channel}
 							className="font-medium underline hover:no-underline"

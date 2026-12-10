@@ -13,6 +13,7 @@ interface __BaseEnv_Env {
 	NOOP_WORKFLOW: Workflow<Parameters<import("./src/index").NoopWorkflow['run']>[0]['payload']>;
 	ACCOUNT_DELETION_WORKFLOW: Workflow<Parameters<import("./src/index").AccountDeletionWorkflow['run']>[0]['payload']>;
 	CREDENTIAL_RELEASE_WORKFLOW: Workflow<Parameters<import("./src/index").CredentialReleaseWorkflow['run']>[0]['payload']>;
+	CREDENTIAL_EXPIRY_WORKFLOW: Workflow<Parameters<import("./src/index").CredentialExpiryWorkflow['run']>[0]['payload']>;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {

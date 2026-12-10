@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getBufferChannels } from "../buffer/get-buffer-channels";
 import { readPlanLimits } from "../buffer/plan-limits";
 import type { CredentialDeps } from "../credentials/with-channel-credential";
+import { startCredentialExpiryCheck } from "../jobs/credential-expiry-start";
 import { logConnectEvent } from "../oauth/log";
 import { offerAccounts } from "../oauth/offer-accounts";
 import type { ConnectOutcome } from "../oauth/result-codes";
@@ -80,13 +81,29 @@ export async function chooseOrganization(input: {
 			locked.cred,
 			organization.externalAccountId,
 		);
-		await writeCredentialSecret(tx, {
+		const version = await writeCredentialSecret(tx, {
 			keyRing: deps.keyRing,
 			workspaceId,
 			credentialId: choice.credentialId,
 			secret,
 		});
-		return choice;
+		return {
+			...choice,
+			version,
+			accessExpiresAt: locked.cred.accessExpiresAt,
+			refreshExpiresAt: locked.cred.refreshExpiresAt,
+		};
+	});
+	await startCredentialExpiryCheck({
+		workspaceId,
+		credentialId: picked.credentialId,
+		version: picked.version,
+		provider: "buffer",
+		accessExpiresAt: picked.accessExpiresAt,
+		refreshExpiresAt: picked.refreshExpiresAt,
+		canRefresh: adapter.capabilities.refresh,
+		...(deps.requestId ? { requestId: deps.requestId } : {}),
+		now,
 	});
 
 	logConnectEvent("organization_selected", {

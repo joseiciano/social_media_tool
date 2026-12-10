@@ -29,6 +29,7 @@ type CredentialRow = {
 	access_expires_at: Date | null;
 	refresh_expires_at: Date | null;
 	scopes: string[];
+	version?: number;
 };
 
 async function lockExisting(
@@ -206,17 +207,23 @@ export async function lockCredential<S extends z.ZodType>(
 		credentialId: string;
 		secretSchema: S;
 	},
-): Promise<{ cred: Cred<z.infer<S>>; status: StoredCredential["status"] }> {
+): Promise<{
+	cred: Cred<z.infer<S>>;
+	status: StoredCredential["status"];
+	version: number;
+}> {
 	const { keyRing, workspaceId, credentialId, secretSchema } = input;
 	const result = await tx.query<CredentialRow>(
 		`SELECT id, workspace_id, external_account_id, secret, secret_key_id,
-			access_expires_at, refresh_expires_at, scopes, status
+			access_expires_at, refresh_expires_at, scopes, status, version
 		FROM provider_credential WHERE id = $1 AND workspace_id = $2
 		FOR UPDATE`,
 		[credentialId, workspaceId],
 	);
 	const row = result.rows[0];
-	if (!row?.status) throw new CredentialNotFoundError();
+	if (!row?.status || row.version === undefined) {
+		throw new CredentialNotFoundError();
+	}
 	const { plaintext } = await decryptSecret({
 		keyRing,
 		blob: new Uint8Array(row.secret),
@@ -228,10 +235,11 @@ export async function lockCredential<S extends z.ZodType>(
 	return {
 		cred: credentialFromRow(row, plaintext, secretSchema),
 		status: row.status,
+		version: row.version,
 	};
 }
 
-/** Write a refreshed token blob with the current key, bump `version` and set `last_refreshed_at`. */
+/** Write a refreshed token blob with the current key, bump `version` and set `last_refreshed_at`. Returns the new `version`. */
 export async function writeRefreshedCredential<T>(
 	tx: Tx,
 	input: {
@@ -241,7 +249,7 @@ export async function writeRefreshedCredential<T>(
 		refreshed: RefreshedCredential<T>;
 		scopes: string[];
 	},
-): Promise<void> {
+): Promise<number> {
 	const { keyRing, workspaceId, credentialId, refreshed } = input;
 	const { blob, secretKeyId } = await encryptSecret({
 		keyRing,
@@ -250,11 +258,12 @@ export async function writeRefreshedCredential<T>(
 		workspaceId,
 		plaintext: JSON.stringify(refreshed.secret),
 	});
-	const updated = await tx.query(
+	const updated = await tx.query<{ version: number }>(
 		`UPDATE provider_credential
 		SET secret = $3, secret_key_id = $4, access_expires_at = $5, refresh_expires_at = $6,
 			scopes = $7, version = version + 1, last_refreshed_at = now(), updated_at = now()
-		WHERE id = $1 AND workspace_id = $2`,
+		WHERE id = $1 AND workspace_id = $2
+		RETURNING version`,
 		[
 			credentialId,
 			workspaceId,
@@ -265,7 +274,9 @@ export async function writeRefreshedCredential<T>(
 			refreshed.scopes ?? input.scopes,
 		],
 	);
-	if (updated.rowCount !== 1) throw new CredentialNotFoundError();
+	const row = updated.rows[0];
+	if (!row) throw new CredentialNotFoundError();
+	return row.version;
 }
 
 /** Mark a credential `reconnect_needed` with one phrase of the closed set. It never takes free text. */
@@ -432,6 +443,33 @@ export async function writePlanLimits(
 	);
 }
 
+/** The status and `version` of a credential, or null when the row is gone. */
+export async function getCredentialVersionStatus(
+	workspaceId: string,
+	credentialId: string,
+): Promise<{
+	status: StoredCredential["status"];
+	version: number;
+	refreshExpiresAt: Date | null;
+} | null> {
+	const result = await getDb().query<{
+		status: StoredCredential["status"];
+		version: number;
+		refresh_expires_at: Date | null;
+	}>(
+		`SELECT status, version, refresh_expires_at FROM provider_credential WHERE id = $1 AND workspace_id = $2`,
+		[credentialId, workspaceId],
+	);
+	const row = result.rows[0];
+	return row
+		? {
+				status: row.status,
+				version: row.version,
+				refreshExpiresAt: row.refresh_expires_at,
+			}
+		: null;
+}
+
 /** The credential's current `version`. */
 export async function getCredentialVersion(
 	workspaceId: string,
@@ -449,6 +487,7 @@ export async function getCredentialVersion(
 /**
  * Replace the secret of a locked credential (for example after `selectOrganization`) with the
  * current key, bump `version` and drop the cached plan limits, because they belong to the old secret.
+ * Returns the new `version`.
  */
 export async function writeCredentialSecret<T>(
 	tx: Tx,
@@ -458,7 +497,7 @@ export async function writeCredentialSecret<T>(
 		credentialId: string;
 		secret: T;
 	},
-): Promise<void> {
+): Promise<number> {
 	const { blob, secretKeyId } = await encryptSecret({
 		keyRing: input.keyRing,
 		table: TABLE,
@@ -466,14 +505,17 @@ export async function writeCredentialSecret<T>(
 		workspaceId: input.workspaceId,
 		plaintext: JSON.stringify(input.secret),
 	});
-	const updated = await tx.query(
+	const updated = await tx.query<{ version: number }>(
 		`UPDATE provider_credential
 		SET secret = $3, secret_key_id = $4, version = version + 1,
 			plan_limits = NULL, plan_limits_at = NULL, updated_at = now()
-		WHERE id = $1 AND workspace_id = $2`,
+		WHERE id = $1 AND workspace_id = $2
+		RETURNING version`,
 		[input.credentialId, input.workspaceId, blob, secretKeyId],
 	);
-	if (updated.rowCount !== 1) throw new CredentialNotFoundError();
+	const row = updated.rows[0];
+	if (!row) throw new CredentialNotFoundError();
+	return row.version;
 }
 
 /** How many channels of the workspace publish through Buffer. */
