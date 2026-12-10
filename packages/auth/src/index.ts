@@ -29,6 +29,11 @@ export {
 	SIGN_IN_FAILED_MESSAGE,
 } from "./sign-in-errors";
 export {
+	SIGN_UP_BLOCKED_CODE,
+	SIGN_UP_BLOCKED_MESSAGE,
+	type SignUpBlock,
+} from "./sign-up-block";
+export {
 	ALREADY_REGISTERED_MESSAGE,
 	describeSignUpError,
 } from "./sign-up-errors";

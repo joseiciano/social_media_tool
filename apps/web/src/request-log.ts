@@ -1,3 +1,11 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
+const requestIds = new AsyncLocalStorage<string>();
+
+export function currentRequestId(): string | undefined {
+	return requestIds.getStore();
+}
+
 export async function withRequestLog(
 	request: Request,
 	run: (requestId: string) => Promise<Response>,
@@ -6,7 +14,7 @@ export async function withRequestLog(
 	const startedAt = Date.now();
 	let status = 500;
 	try {
-		const response = await run(requestId);
+		const response = await requestIds.run(requestId, () => run(requestId));
 		status = response.status;
 		const tagged = new Response(response.body, response);
 		tagged.headers.set("x-request-id", requestId);

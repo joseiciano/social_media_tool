@@ -59,3 +59,29 @@ for (const theme of ["light", "dark"] as const) {
 		await expectNoSeriousAxeViolations(page, theme);
 	});
 }
+
+for (const theme of ["light", "dark"] as const) {
+	test(`sign-up from a blocked country shows the message in place of the form error in ${theme} theme`, async ({
+		page,
+	}) => {
+		await page.route("**/api/auth/sign-up/email", (route) =>
+			route.fulfill({
+				status: 403,
+				contentType: "application/json",
+				body: JSON.stringify({
+					code: "SIGN_UP_COUNTRY_BLOCKED",
+					message: "Social Media Tool is not available in your country yet.",
+				}),
+			}),
+		);
+		await page.goto("/sign-up");
+		await page.getByLabel("Email").fill(uniqueEmail());
+		await page.getByLabel("Password").fill(PASSWORD);
+		await page.getByRole("button", { name: "Create account" }).click();
+		await expect(page.getByRole("alert")).toHaveText(
+			"Social Media Tool is not available in your country yet.",
+		);
+		await expect(page).toHaveURL(/\/sign-up$/);
+		await expectNoSeriousAxeViolations(page, theme);
+	});
+}

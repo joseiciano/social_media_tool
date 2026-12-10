@@ -41,3 +41,11 @@ describe("describeSignUpError", () => {
 		);
 	});
 });
+
+describe("describeSignUpError for a blocked country", () => {
+	it("shows the not-available message", () => {
+		expect(
+			describeSignUpError({ status: 403, code: "SIGN_UP_COUNTRY_BLOCKED" }),
+		).toBe("Social Media Tool is not available in your country yet.");
+	});
+});
