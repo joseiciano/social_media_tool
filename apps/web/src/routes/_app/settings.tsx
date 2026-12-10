@@ -1,5 +1,5 @@
 import { describeResetError } from "@app/auth";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../../auth-client";
 import { AccountSection } from "../../components/account-section";
@@ -12,6 +12,9 @@ export const Route = createFileRoute("/_app/settings")({
 	loader: () => getResetEnabled(),
 	component: SettingsPage,
 });
+
+const legalLinkClass =
+	"underline underline-offset-2 hover:text-slate-900 dark:hover:text-slate-100";
 
 type ResetMessage = { kind: "ok" | "error"; text: string };
 
@@ -98,6 +101,17 @@ function SettingsPage() {
 				>
 					<DeleteAccount email={email} />
 				</SettingsSection>
+				<nav
+					aria-label="Legal"
+					className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600 dark:text-slate-400"
+				>
+					<Link to="/privacy" className={legalLinkClass}>
+						Privacy Policy
+					</Link>
+					<Link to="/terms" className={legalLinkClass}>
+						Terms of Service
+					</Link>
+				</nav>
 			</div>
 		</>
 	);

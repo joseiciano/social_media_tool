@@ -13,6 +13,8 @@ interface __BaseEnv_Env {
 	BETTER_AUTH_SECRET: string;
 	BETTER_AUTH_URL: string;
 	TOKEN_ENCRYPTION_KEY: string;
+	LEGAL_OPERATOR_NAME: string;
+	LEGAL_CONTACT_EMAIL: string;
 	JOBS: Service /* entrypoint DevTimers from app-jobs */;
 	NOOP_WORKFLOW: Workflow /* NoopWorkflow from app-jobs */;
 	ACCOUNT_DELETION_WORKFLOW: Workflow /* AccountDeletionWorkflow from app-jobs */;
@@ -30,7 +32,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "DEV_ROUTES" | "DATABASE_URL" | "DB_WS_PROXY" | "DIRECT_DATABASE_URL" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "TOKEN_ENCRYPTION_KEY">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "DEV_ROUTES" | "DATABASE_URL" | "DB_WS_PROXY" | "DIRECT_DATABASE_URL" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "TOKEN_ENCRYPTION_KEY" | "LEGAL_OPERATOR_NAME" | "LEGAL_CONTACT_EMAIL">> {}
 }
 declare module "*.txt" {
 	const value: string;

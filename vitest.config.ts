@@ -54,6 +54,8 @@ export default defineConfig({
 					BETTER_AUTH_URL: "http://localhost:5173",
 					DEV_ROUTES: "1",
 					TOKEN_ENCRYPTION_KEY: "ZGV2LW9ubHktbm90LWEtc2VjcmV0LWtleS0wMTIzNDU=",
+					LEGAL_OPERATOR_NAME: "Example Operator",
+					LEGAL_CONTACT_EMAIL: "contact@example.com",
 				},
 			},
 		}),

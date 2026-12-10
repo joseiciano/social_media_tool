@@ -38,14 +38,40 @@ doctor)
   curl -fsL "$BASE/" | grep -q "Social Media Tool" || { echo "page title missing" >&2; exit 1; }
   echo "doctor ok: pid $pid, port $PORT" ;;
 home)
-  curl -fs "$BASE/sign-in" > "$EV/home.html"
-  grep -q '<h1[^>]*>Sign in' "$EV/home.html"
+  op="$(grep '^LEGAL_OPERATOR_NAME=' "$ROOT/apps/web/.dev.vars" | cut -d= -f2-)"
+  mail="$(grep '^LEGAL_CONTACT_EMAIL=' "$ROOT/apps/web/.dev.vars" | cut -d= -f2-)"
+  [ -n "$op" ] && [ -n "$mail" ] || { echo "apps/web/.dev.vars needs LEGAL_OPERATOR_NAME and LEGAL_CONTACT_EMAIL (copy them from .dev.vars.example)" >&2; exit 1; }
+  # Signed out: / is the home page itself, not a redirect.
+  [ "$(curl -s -o "$EV/home.html" -w '%{http_code} %{redirect_url}' "$BASE/")" = "200 " ] || { echo "signed-out / did not answer 200 without a redirect" >&2; exit 1; }
+  grep -q '<h1[^>]*>Social Media Tool' "$EV/home.html"
+  grep -q 'Schedule your videos to LinkedIn, X, TikTok, Bluesky and YouTube from one place, and see how each post does.' "$EV/home.html"
+  grep -q 'You choose the account, the video, the caption and the post settings. The tool posts only what you schedule, at the time you set.' "$EV/home.html"
+  grep -Eq '<a [^>]*href="/sign-up"[^>]*>Sign up</a>' "$EV/home.html"
+  grep -Eq '<a [^>]*href="/sign-in"[^>]*>Sign in</a>' "$EV/home.html"
+  ! grep -q '<input' "$EV/home.html" || { echo "the home page has a form field" >&2; exit 1; }
+  footer() { grep -Eq '<a [^>]*href="/privacy"[^>]*>Privacy Policy</a>' "$1" && grep -Eq '<a [^>]*href="/terms"[^>]*>Terms of Service</a>' "$1" && grep -q "href=\"mailto:$mail\"" "$1"; }
+  footer "$EV/home.html" || { echo "home footer is missing a link" >&2; exit 1; }
   curl -fs "$BASE/src/styles.css" > "$EV/styles.css.js"
   grep -q 'text-xl' "$EV/styles.css.js"
-  "$CHROME" --headless=new --disable-gpu --window-size=1280,800 --virtual-time-budget=5000 \
-    --screenshot="$EV/home-light.png" "$BASE/sign-in" >/dev/null 2>&1
-  [ -s "$EV/home-light.png" ]
-  echo "PASS home: sign-in h1 present, Tailwind utilities compiled, screenshot $EV/home-light.png" ;;
+  # Public legal pages: no session, every section heading, the configured operator and email.
+  curl -fs "$BASE/privacy" > "$EV/privacy.html"
+  curl -fs "$BASE/terms" > "$EV/terms.html"
+  [ "$(grep -o '<h2 ' "$EV/privacy.html" | wc -l | tr -d ' ')" = 11 ] || { echo "/privacy does not have 11 sections" >&2; exit 1; }
+  [ "$(grep -o '<h2 ' "$EV/terms.html" | wc -l | tr -d ' ')" = 10 ] || { echo "/terms does not have 10 sections" >&2; exit 1; }
+  grep -q "$op" "$EV/privacy.html"
+  grep -q "$op" "$EV/terms.html"
+  grep -q "href=\"mailto:$mail\"" "$EV/privacy.html"
+  grep -q 'laws of the State of Illinois' "$EV/terms.html"
+  # Footer on each auth page, agreement line on sign-up.
+  for page in sign-in sign-up forgot-password "reset-password?token=x"; do
+    curl -fs "$BASE/$page" > "$EV/home-auth.html"
+    footer "$EV/home-auth.html" || { echo "$page has no footer links" >&2; exit 1; }
+  done
+  curl -fs "$BASE/sign-up" | sed 's/<!-- -->//g' | grep -q 'By signing up, you agree to the <a [^>]*href="/terms"'
+  # Screenshots: 390 and 1280 wide, light and dark, full page (the script also fails on sideways scroll).
+  node "$ROOT/.claude/skills/verify/scripts/shots.cjs" "$BASE" "$EV" home "" privacy terms sign-up
+  [ "$(ls "$EV"/home-*-*-*.png | wc -l | tr -d ' ')" -ge 16 ] || { echo "fewer than 16 screenshots" >&2; exit 1; }
+  echo "PASS home: signed-out / is the home page (title, sentence, Sign up and Sign in links, no form, footer), /privacy has 11 sections and /terms 10 with the configured operator and email, the four auth pages have the footer, sign-up has the agreement line, Tailwind compiled; 16 screenshots $EV/home-*.png" ;;
 workflow)
   curl -fs -XPOST "$BASE/__dev/workflows" -d '{}' | tee "$EV/workflow-create.json" > /dev/null
   id="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$EV/workflow-create.json")"

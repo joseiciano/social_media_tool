@@ -13,9 +13,11 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as HealthRouteImport } from './routes/health'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as SignUpRouteImport } from './routes/sign-up'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as Char91__devChar93DbRouteImport } from './routes/[__dev].db'
 import { Route as Char91__devChar93MailRouteImport } from './routes/[__dev].mail'
 import { Route as Char91__devChar93WorkflowsRouteImport } from './routes/[__dev].workflows'
@@ -53,6 +55,11 @@ const HealthRoute = HealthRouteImport.update({
   path: '/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
@@ -66,6 +73,11 @@ const SignInRoute = SignInRouteImport.update({
 const SignUpRoute = SignUpRouteImport.update({
   id: '/sign-up',
   path: '/sign-up',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const Char91__devChar93DbRoute = Char91__devChar93DbRouteImport.update({
@@ -165,9 +177,11 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/terms': typeof TermsRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/mail': typeof Char91__devChar93MailRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
@@ -190,9 +204,11 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/terms': typeof TermsRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/mail': typeof Char91__devChar93MailRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
@@ -217,9 +233,11 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/forgot-password': typeof ForgotPasswordRoute
   '/health': typeof HealthRoute
+  '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sign-in': typeof SignInRoute
   '/sign-up': typeof SignUpRoute
+  '/terms': typeof TermsRoute
   '/__dev/db': typeof Char91__devChar93DbRoute
   '/__dev/mail': typeof Char91__devChar93MailRoute
   '/__dev/workflows': typeof Char91__devChar93WorkflowsRouteWithChildren
@@ -244,9 +262,11 @@ export interface FileRouteTypes {
     | '/'
     | '/forgot-password'
     | '/health'
+    | '/privacy'
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
+    | '/terms'
     | '/__dev/db'
     | '/__dev/mail'
     | '/__dev/workflows'
@@ -269,9 +289,11 @@ export interface FileRouteTypes {
     | '/'
     | '/forgot-password'
     | '/health'
+    | '/privacy'
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
+    | '/terms'
     | '/__dev/db'
     | '/__dev/mail'
     | '/__dev/workflows'
@@ -295,9 +317,11 @@ export interface FileRouteTypes {
     | '/_app'
     | '/forgot-password'
     | '/health'
+    | '/privacy'
     | '/reset-password'
     | '/sign-in'
     | '/sign-up'
+    | '/terms'
     | '/__dev/db'
     | '/__dev/mail'
     | '/__dev/workflows'
@@ -322,9 +346,11 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   HealthRoute: typeof HealthRoute
+  PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignInRoute: typeof SignInRoute
   SignUpRoute: typeof SignUpRoute
+  TermsRoute: typeof TermsRoute
   Char91__devChar93DbRoute: typeof Char91__devChar93DbRoute
   Char91__devChar93MailRoute: typeof Char91__devChar93MailRoute
   Char91__devChar93WorkflowsRoute: typeof Char91__devChar93WorkflowsRouteWithChildren
@@ -368,6 +394,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/reset-password': {
       id: '/reset-password'
       path: '/reset-password'
@@ -387,6 +420,13 @@ declare module '@tanstack/react-router' {
       path: '/sign-up'
       fullPath: '/sign-up'
       preLoaderRoute: typeof SignUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/__dev/db': {
@@ -548,9 +588,11 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   ForgotPasswordRoute: ForgotPasswordRoute,
   HealthRoute: HealthRoute,
+  PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignInRoute: SignInRoute,
   SignUpRoute: SignUpRoute,
+  TermsRoute: TermsRoute,
   Char91__devChar93DbRoute: Char91__devChar93DbRoute,
   Char91__devChar93MailRoute: Char91__devChar93MailRoute,
   Char91__devChar93WorkflowsRoute: Char91__devChar93WorkflowsRouteWithChildren,

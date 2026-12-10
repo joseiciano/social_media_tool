@@ -10,3 +10,6 @@ BETTER_AUTH_SECRET=dev-only-secret-replace-me-0123456789abcdef
 BETTER_AUTH_URL=http://localhost:5173
 # Fixed dev-only value, NOT a secret. Make a real one with: openssl rand -base64 32
 TOKEN_ENCRYPTION_KEY=ZGV2LW9ubHktbm90LWEtc2VjcmV0LWtleS0wMTIzNDU=
+# Shown on /privacy, /terms and the footer. Fake placeholders: the operator sets the real values per deployment.
+LEGAL_OPERATOR_NAME=Example Operator
+LEGAL_CONTACT_EMAIL=contact@example.com

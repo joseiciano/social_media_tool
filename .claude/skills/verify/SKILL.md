@@ -36,7 +36,7 @@ Read-only. Checks that the recorded PID is alive, the port is listening, the `po
 ## Drive
 
 ```
-.claude/skills/verify/scripts/verify.sh home       # page, Tailwind, screenshot
+.claude/skills/verify/scripts/verify.sh home       # home page, legal pages, auth footers, Tailwind, 16 screenshots
 .claude/skills/verify/scripts/verify.sh workflow   # web Worker starts and reads a Jobs Worker job (its step queries Postgres)
 .claude/skills/verify/scripts/verify.sh jobs       # start with runAt, duplicate id 409, bad id 400, status, cancel, not_found, job id in logs
 .claude/skills/verify/scripts/verify.sh db         # web Worker queries Postgres with getDb(); one request log line
@@ -56,7 +56,7 @@ Each prints `PASS ...` or fails with a non-zero exit. For anything beyond these,
 
 ## Evidence
 
-Written to `.claude/skills/verify/evidence/<run id>/` (gitignored): `dev-server.log`, `home.html`, `styles.css.js`, `home-light.png`, `workflow-create.json`, `workflow-status.json`, `db-setup.log`, `db-query.json`, `request-log-line.json`, `signup-ok.json`, `signup-headers.txt`, `signup-db.txt`, `signup-dup.json`, `signin-*.txt|json|html`, `signout-*`, `health-before.json`, `health-after.json`, `health-deep.json`, `timer.json`.
+Written to `.claude/skills/verify/evidence/<run id>/` (gitignored): `dev-server.log`, `home.html`, `styles.css.js`, `privacy.html`, `terms.html`, `home-*.png`, `workflow-create.json`, `workflow-status.json`, `db-setup.log`, `db-query.json`, `request-log-line.json`, `signup-ok.json`, `signup-headers.txt`, `signup-db.txt`, `signup-dup.json`, `signin-*.txt|json|html`, `signout-*`, `health-before.json`, `health-after.json`, `health-deep.json`, `timer.json`.
 
 - Drive the real routes. `/__dev/workflows` is the shipped dev route (needs `DEV_ROUTES=1`, set by `.dev.vars.example`), not a test-only hook.
 - Report the PASS lines plus the evidence path. Look at the screenshot; a PASS line alone does not show the page is styled.

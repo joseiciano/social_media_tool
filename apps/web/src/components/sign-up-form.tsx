@@ -14,6 +14,9 @@ type SignUpFormProps = {
 const inputClass =
 	"mt-1 w-full rounded-lg border px-3 py-2 text-sm bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100";
 
+const linkClass =
+	"text-indigo-700 underline underline-offset-2 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200";
+
 export function SignUpForm(props: SignUpFormProps) {
 	const { errors } = props;
 	return (
@@ -89,10 +92,33 @@ export function SignUpForm(props: SignUpFormProps) {
 					</p>
 				)}
 			</div>
+			<p className="mt-6 text-sm text-slate-700 dark:text-slate-300">
+				By signing up, you agree to the{" "}
+				<a
+					href="/terms"
+					target="_blank"
+					rel="noopener noreferrer"
+					className={linkClass}
+				>
+					Terms of Service
+					<span className="sr-only"> (opens in a new tab)</span>
+				</a>{" "}
+				and the{" "}
+				<a
+					href="/privacy"
+					target="_blank"
+					rel="noopener noreferrer"
+					className={linkClass}
+				>
+					Privacy Policy
+					<span className="sr-only"> (opens in a new tab)</span>
+				</a>
+				.
+			</p>
 			<button
 				type="submit"
 				disabled={props.pending}
-				className="mt-6 inline-flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50"
+				className="mt-3 inline-flex w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-50"
 			>
 				{props.pending ? "Creating account..." : "Create account"}
 			</button>
