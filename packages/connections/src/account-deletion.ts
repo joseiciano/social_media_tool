@@ -1,5 +1,6 @@
 import { env as workerEnv } from "cloudflare:workers";
 import { getDb, withStepDb } from "@app/db";
+import { ZodError } from "zod";
 import type { ProviderAdapter } from "./contract/adapter";
 import type { AdapterCtx } from "./contract/types";
 import { SecretDecryptionError } from "./crypto/encrypt-secret";
@@ -106,13 +107,23 @@ function failureReason(error: unknown, timedOut: boolean): string {
 
 async function revokeWithTimeout(
 	adapter: ProviderAdapter,
-	ctx: AdapterCtx,
+	baseCtx: AdapterCtx,
 	cred: Parameters<NonNullable<ProviderAdapter["revoke"]>>[1],
 	timeoutMs: number,
 ): Promise<{ timedOut: boolean }> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	const controller = new AbortController();
+	const baseFetch = baseCtx.fetch;
+	const ctx: AdapterCtx = {
+		...baseCtx,
+		fetch: ((input, init) =>
+			baseFetch(input, { ...init, signal: controller.signal })) as typeof fetch,
+	};
 	const timedOut = new Promise<{ timedOut: true }>((resolve) => {
-		timer = setTimeout(() => resolve({ timedOut: true }), timeoutMs);
+		timer = setTimeout(() => {
+			controller.abort();
+			resolve({ timedOut: true });
+		}, timeoutMs);
 	});
 	try {
 		const done = (async () => {
@@ -177,7 +188,9 @@ export async function cleanupConnections(
 					// A row that cannot be read as a credential is not a database error: log it and go on.
 					if (
 						error instanceof CredentialNotFoundError ||
-						error instanceof SecretDecryptionError
+						error instanceof SecretDecryptionError ||
+						error instanceof SyntaxError ||
+						error instanceof ZodError
 					) {
 						logConnectEvent("revoke_failed", {
 							...fields,

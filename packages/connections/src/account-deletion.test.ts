@@ -369,6 +369,52 @@ describe("cleanupConnections", () => {
 		expect(logLines("revoke_succeeded")).toHaveLength(1);
 	});
 
+	it("aborts the vendor request of a revoke that times out", async () => {
+		const ctx = await setup();
+		let aborted = false;
+		const base = stubAdapter("linkedin", "LinkedIn", async () => {});
+		const hanging: ProviderAdapter = {
+			...base,
+			revoke: async (adapterCtx) => {
+				await adapterCtx.fetch("https://vendor.test/revoke");
+			},
+		};
+		await users.inRequest(() => newCredential(ctx, "linkedin", "li"));
+		await cleanupConnections(ctx.alice.workspaceId, {
+			env: on,
+			getAdapter: stubs(hanging),
+			revokeTimeoutMs: 50,
+			fetch: ((_url: unknown, init?: RequestInit) =>
+				new Promise((_resolve, reject) => {
+					init?.signal?.addEventListener("abort", () => {
+						aborted = true;
+						reject(new Error("aborted"));
+					});
+				})) as typeof fetch,
+		});
+		expect(aborted).toBe(true);
+		expect(logLines("revoke_failed")[0]).toMatchObject({ reason: "timeout" });
+	});
+
+	it("logs a stored secret that no longer fits the adapter and goes on", async () => {
+		const ctx = await setup();
+		const strict: ProviderAdapter = {
+			...stubAdapter("linkedin", "LinkedIn", async () => {}),
+			secretSchema: z.object({ nope: z.string() }),
+		} as ProviderAdapter;
+		const li = await users.inRequest(() =>
+			newCredential(ctx, "linkedin", "li"),
+		);
+		await cleanupConnections(ctx.alice.workspaceId, {
+			env: on,
+			getAdapter: stubs(strict),
+		});
+		expect(logLines("revoke_failed")[0]).toMatchObject({
+			credentialId: li,
+			reason: "ZodError",
+		});
+	});
+
 	it("fails the step on a database error", async () => {
 		const ctx = await setup();
 		await users.inRequest(() => newCredential(ctx, "fake", "a"));
