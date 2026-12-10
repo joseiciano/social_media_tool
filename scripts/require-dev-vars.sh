@@ -15,4 +15,10 @@ for app in web jobs; do
     missing=1
   fi
 done
+for key in LEGAL_OPERATOR_NAME LEGAL_CONTACT_EMAIL; do
+  if [ -f "$ROOT/apps/web/.dev.vars" ] && ! grep -q "^$key=." "$ROOT/apps/web/.dev.vars"; then
+    echo "apps/web/.dev.vars has no $key. Copy the line from apps/web/.dev.vars.example" >&2
+    missing=1
+  fi
+done
 exit "$missing"
