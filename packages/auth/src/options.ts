@@ -1,9 +1,11 @@
 import type { MailTransport } from "@app/mail";
 import type { Pool } from "@neondatabase/serverless";
 import type { BetterAuthOptions } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { PostgresDialect } from "kysely";
 import { type AuthRateLimits, createRateLimitHook } from "./rate-limit";
 import { createSignInBlock } from "./sign-in-block";
+import { createSignUpBlockHook, type SignUpBlock } from "./sign-up-block";
 
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 128;
@@ -25,7 +27,19 @@ export type AuthConfig = {
 	mail?: MailTransport | undefined;
 	/** The two Workers Rate Limiting bindings. The web Worker always passes them. */
 	rateLimits?: AuthRateLimits;
+	/** Countries refused at sign-up, with the 403 message. Without it no sign-up is refused. */
+	signUpBlock?: SignUpBlock;
 };
+
+function createBeforeHook(config: AuthConfig) {
+	const hooks = [
+		config.signUpBlock ? createSignUpBlockHook(config.signUpBlock) : undefined,
+		config.rateLimits ? createRateLimitHook(config.rateLimits) : undefined,
+	].filter((hook) => hook !== undefined);
+	return createAuthMiddleware(async (ctx) => {
+		for (const hook of hooks) await hook(ctx);
+	});
+}
 
 export function createAuthOptions(config: AuthConfig) {
 	return {
@@ -63,11 +77,7 @@ export function createAuthOptions(config: AuthConfig) {
 			session: { create: { before: createSignInBlock(config.pool) } },
 		},
 		rateLimit: { enabled: false },
-		hooks: {
-			before: config.rateLimits
-				? createRateLimitHook(config.rateLimits)
-				: async () => {},
-		},
+		hooks: { before: createBeforeHook(config) },
 	} satisfies BetterAuthOptions;
 }
 
