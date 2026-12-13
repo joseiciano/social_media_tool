@@ -13,6 +13,13 @@ export {
 	rulesFor,
 } from "./checks/rules-for";
 export {
+	type ByteRange,
+	parseRange,
+	type RangeRequest,
+	type RangeSource,
+	serveRange,
+} from "./http/range";
+export {
 	type ByteReader,
 	bufferReader,
 	MediaObjectMissingError,
@@ -54,4 +61,5 @@ export {
 	listVideos,
 	type MediaEnv,
 	type VideoRecord,
+	videoKey,
 } from "./store/video-store";
