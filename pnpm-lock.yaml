@@ -90,6 +90,9 @@ importers:
       '@app/mail':
         specifier: workspace:*
         version: link:../../packages/mail
+      '@app/media':
+        specifier: workspace:*
+        version: link:../../packages/media
       '@app/workspace':
         specifier: workspace:*
         version: link:../../packages/workspace
@@ -236,6 +239,8 @@ importers:
         version: link:../testing
 
   packages/mail: {}
+
+  packages/media: {}
 
   packages/testing:
     dependencies:
