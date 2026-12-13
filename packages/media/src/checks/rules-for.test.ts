@@ -1,0 +1,105 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import type { CheckedVideo } from "./check-video";
+import {
+	checkedPlatforms,
+	checkVideoForPlatform,
+	checkVideoOnAllPlatforms,
+	rulesFor,
+} from "./rules-for";
+
+const on = { ...env, DEV_ROUTES: "1" };
+const off = { ...env, DEV_ROUTES: "0" };
+
+const FITS: CheckedVideo = {
+	container: "mp4",
+	videoCodec: "h264",
+	durationSeconds: 30,
+	sizeBytes: 10_000_000,
+	width: 640,
+	height: 360,
+};
+
+describe("rulesFor", () => {
+	it("returns the Fake adapter's rules for the fake platform", () => {
+		expect(rulesFor(on, "fake")).toMatchObject({
+			containers: ["mp4"],
+			codecs: ["h264"],
+			minDurationSeconds: 1,
+			maxDurationSeconds: 600,
+			maxFileSizeBytes: 1024 ** 3,
+		});
+	});
+
+	it("returns nothing for a platform with no adapter, and does not throw", () => {
+		expect(rulesFor(on, "tiktok")).toBeUndefined();
+		expect(rulesFor(off, "fake")).toBeUndefined();
+		expect(rulesFor(off, "fake", "buffer")).toBeUndefined();
+	});
+
+	it("with via buffer reads the buffer adapter's rules for the platform", () => {
+		expect(rulesFor(on, "fake", "buffer")).toEqual(rulesFor(on, "fake"));
+	});
+});
+
+describe("checkVideoForPlatform", () => {
+	it("passes a video that fits", () => {
+		expect(checkVideoForPlatform(on, FITS, "fake")).toEqual({
+			ok: true,
+			problems: [],
+		});
+	});
+
+	it("returns the Fake adapter's problems for a video that is too long, too large and the wrong size", () => {
+		const result = checkVideoForPlatform(
+			on,
+			{
+				...FITS,
+				durationSeconds: 700,
+				sizeBytes: 1024 ** 3 + 1,
+				width: 5000,
+				height: 5000,
+			},
+			"fake",
+		);
+		expect(result?.problems).toEqual([
+			{ code: "too_long", message: "Too long for Fake (max 10:00)" },
+			{ code: "too_large", message: "File too large for Fake (max 1073.7 MB)" },
+			{
+				code: "size_range",
+				message: "Size must be 1 to 4096 pixels on each side for Fake",
+			},
+		]);
+	});
+
+	it("with via buffer returns the problems of the buffer adapter's rules", () => {
+		const long = { ...FITS, durationSeconds: 601 };
+		expect(checkVideoForPlatform(on, long, "fake", "buffer")?.problems).toEqual(
+			[{ code: "too_long", message: "Too long for Fake (max 10:00)" }],
+		);
+		expect(checkVideoForPlatform(off, long, "fake", "buffer")).toBeUndefined();
+	});
+
+	it("matches rule names MP4 and H.264 to a probe's mp4 and h264", () => {
+		expect(rulesFor(on, "fake")?.containers).toEqual(["mp4"]);
+		expect(checkVideoForPlatform(on, FITS, "fake")?.ok).toBe(true);
+		expect(
+			checkVideoForPlatform(on, { ...FITS, container: "mov" }, "fake")
+				?.problems,
+		).toEqual([{ code: "container", message: "Fake accepts MP4 only" }]);
+	});
+
+	it("returns nothing for a platform with no adapter", () => {
+		expect(checkVideoForPlatform(on, FITS, "x")).toBeUndefined();
+	});
+});
+
+describe("checks on every registered platform", () => {
+	it("has one check per registered platform and none when the Fake platform is off", () => {
+		expect(checkedPlatforms(on)).toEqual(["fake"]);
+		expect(checkVideoOnAllPlatforms(on, FITS)).toEqual([
+			{ platform: "fake", name: "Fake", ok: true, problems: [] },
+		]);
+		expect(checkVideoOnAllPlatforms(off, FITS)).toEqual([]);
+	});
+});

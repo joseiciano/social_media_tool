@@ -12,6 +12,8 @@ const users = createTestUsers({
 	DB_WS_PROXY: env.DB_WS_PROXY,
 });
 
+const on = { ...env, DEV_ROUTES: "1" };
+
 afterAll(() => users.cleanup());
 
 async function addVideo(
@@ -79,6 +81,7 @@ describe("buildMediaPage", () => {
 			);
 
 			const all = await buildMediaPage({
+				env: on,
 				workspaceId: alice.workspaceId,
 				profile: undefined,
 			});
@@ -91,24 +94,49 @@ describe("buildMediaPage", () => {
 				height: 360,
 				durationSeconds: 7,
 			});
+			expect(all.videos[0]?.checks).toEqual([
+				{ platform: "fake", name: "Fake", ok: true, problems: [] },
+			]);
 
 			const one = await buildMediaPage({
+				env: on,
 				workspaceId: alice.workspaceId,
 				profile: cooking.id,
 			});
 			expect(one.videos.map((video) => video.id)).toEqual([newer]);
 
 			const foreign = await buildMediaPage({
+				env: on,
 				workspaceId: alice.workspaceId,
 				profile: bobProfile.rows[0]?.id as string,
 			});
 			expect(foreign.videos.map((video) => video.id)).toEqual([newer, older]);
 
 			const theirs = await buildMediaPage({
+				env: on,
 				workspaceId: bob.workspaceId,
 				profile: "all",
 			});
 			expect(theirs.videos.map((video) => video.name)).toEqual(["bob.mp4"]);
+		});
+	});
+
+	it("has no chips when no platform is registered, and checks a long video against the rules now", async () => {
+		const { alice } = await users.pair();
+		await users.inRequest(async () => {
+			const first = await getDb().query<{ id: string }>(
+				"SELECT id FROM profile WHERE workspace_id = $1",
+				[alice.workspaceId],
+			);
+			await addVideo(alice.workspaceId, first.rows[0]?.id as string, "a.mp4", {
+				finish: true,
+			});
+			const off = await buildMediaPage({
+				env: { ...env, DEV_ROUTES: "0" },
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+			});
+			expect(off.videos[0]?.checks).toEqual([]);
 		});
 	});
 });

@@ -1,4 +1,9 @@
-import { listVideos, type VideoRecord } from "@app/media";
+import {
+	checkVideoOnAllPlatforms,
+	listVideos,
+	type PlatformCheck,
+	type VideoRecord,
+} from "@app/media";
 import { listProfiles, type Profile } from "@app/workspace";
 import { ALL_PROFILES } from "./lib/search-schema";
 
@@ -14,9 +19,11 @@ export type ReadyVideo = Pick<
 	durationSeconds: number;
 	width: number;
 	height: number;
+	/** One check per registered platform, from the platform's rules as they are now. */
+	checks: PlatformCheck[];
 };
 
-function toReadyVideo(video: VideoRecord): ReadyVideo[] {
+function toReadyVideo(env: Env, video: VideoRecord): ReadyVideo[] {
 	if (
 		video.status !== "ready" ||
 		video.durationSeconds === null ||
@@ -35,6 +42,14 @@ function toReadyVideo(video: VideoRecord): ReadyVideo[] {
 			durationSeconds: video.durationSeconds,
 			width: video.width,
 			height: video.height,
+			checks: checkVideoOnAllPlatforms(env, {
+				container: video.container,
+				videoCodec: video.videoCodec,
+				durationSeconds: video.durationSeconds,
+				sizeBytes: video.sizeBytes,
+				width: video.width,
+				height: video.height,
+			}),
 		},
 	];
 }
@@ -45,6 +60,7 @@ function toReadyVideo(video: VideoRecord): ReadyVideo[] {
  * still uploading are not listed: they live in the browser that started them.
  */
 export async function buildMediaPage(input: {
+	env: Env;
 	workspaceId: string;
 	profile: string | undefined;
 }): Promise<MediaPageData> {
@@ -59,5 +75,8 @@ export async function buildMediaPage(input: {
 		input.workspaceId,
 		wanted ? { profileId: wanted } : {},
 	);
-	return { profiles, videos: videos.flatMap(toReadyVideo) };
+	return {
+		profiles,
+		videos: videos.flatMap((video) => toReadyVideo(input.env, video)),
+	};
 }

@@ -2,6 +2,7 @@ import type { Profile } from "@app/workspace";
 import type { ReadyVideo } from "../../server/media";
 import { Icon } from "../icon";
 import { formatDuration, formatResolution, formatSize } from "./format";
+import { PlatformChips } from "./platform-chips";
 import { DOT_CLASS, GRADIENT_CLASS } from "./profile-color";
 
 /** A ready video: gradient preview with a play icon and the duration, name, details and, in the all-profiles view, the profile tag. */
@@ -42,6 +43,7 @@ export function VideoCard(props: {
 					{duration} · {formatResolution(video.width, video.height)} ·{" "}
 					{formatSize(video.sizeBytes)}
 				</p>
+				<PlatformChips checks={video.checks} />
 			</div>
 		</li>
 	);
