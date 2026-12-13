@@ -1,3 +1,4 @@
+export { webm as realWebm } from "../src/probe/real-fixtures";
 export {
 	type BuildMp4Options,
 	type BuildWebmOptions,

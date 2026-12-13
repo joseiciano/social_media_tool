@@ -35,6 +35,7 @@ import { Route as Char91__devChar93WorkflowsIdRouteImport } from './routes/[__de
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ConnectProviderCallbackRouteImport } from './routes/connect.$provider.callback'
 import { Route as ConnectProviderStartRouteImport } from './routes/connect.$provider.start'
+import { Route as FilesVideosVideoIdRouteImport } from './routes/files.videos.$videoId'
 import { Route as FilesUploadsVideoIdPartsPartNumberRouteImport } from './routes/files.uploads.$videoId.parts.$partNumber'
 
 const IndexRoute = IndexRouteImport.update({
@@ -173,6 +174,11 @@ const ConnectProviderStartRoute = ConnectProviderStartRouteImport.update({
   path: '/connect/$provider/start',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FilesVideosVideoIdRoute = FilesVideosVideoIdRouteImport.update({
+  id: '/files/videos/$videoId',
+  path: '/files/videos/$videoId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FilesUploadsVideoIdPartsPartNumberRoute =
   FilesUploadsVideoIdPartsPartNumberRouteImport.update({
     id: '/files/uploads/$videoId/parts/$partNumber',
@@ -206,6 +212,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/connect/$provider/callback': typeof ConnectProviderCallbackRoute
   '/connect/$provider/start': typeof ConnectProviderStartRoute
+  '/files/videos/$videoId': typeof FilesVideosVideoIdRoute
   '/files/uploads/$videoId/parts/$partNumber': typeof FilesUploadsVideoIdPartsPartNumberRoute
 }
 export interface FileRoutesByTo {
@@ -234,6 +241,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/connect/$provider/callback': typeof ConnectProviderCallbackRoute
   '/connect/$provider/start': typeof ConnectProviderStartRoute
+  '/files/videos/$videoId': typeof FilesVideosVideoIdRoute
   '/files/uploads/$videoId/parts/$partNumber': typeof FilesUploadsVideoIdPartsPartNumberRoute
 }
 export interface FileRoutesById {
@@ -264,6 +272,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/connect/$provider/callback': typeof ConnectProviderCallbackRoute
   '/connect/$provider/start': typeof ConnectProviderStartRoute
+  '/files/videos/$videoId': typeof FilesVideosVideoIdRoute
   '/files/uploads/$videoId/parts/$partNumber': typeof FilesUploadsVideoIdPartsPartNumberRoute
 }
 export interface FileRouteTypes {
@@ -294,6 +303,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/connect/$provider/callback'
     | '/connect/$provider/start'
+    | '/files/videos/$videoId'
     | '/files/uploads/$videoId/parts/$partNumber'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -322,6 +332,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/connect/$provider/callback'
     | '/connect/$provider/start'
+    | '/files/videos/$videoId'
     | '/files/uploads/$videoId/parts/$partNumber'
   id:
     | '__root__'
@@ -351,6 +362,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/connect/$provider/callback'
     | '/connect/$provider/start'
+    | '/files/videos/$videoId'
     | '/files/uploads/$videoId/parts/$partNumber'
   fileRoutesById: FileRoutesById
 }
@@ -375,6 +387,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ConnectProviderCallbackRoute: typeof ConnectProviderCallbackRoute
   ConnectProviderStartRoute: typeof ConnectProviderStartRoute
+  FilesVideosVideoIdRoute: typeof FilesVideosVideoIdRoute
   FilesUploadsVideoIdPartsPartNumberRoute: typeof FilesUploadsVideoIdPartsPartNumberRoute
 }
 
@@ -562,6 +575,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnectProviderStartRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/files/videos/$videoId': {
+      id: '/files/videos/$videoId'
+      path: '/files/videos/$videoId'
+      fullPath: '/files/videos/$videoId'
+      preLoaderRoute: typeof FilesVideosVideoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/files/uploads/$videoId/parts/$partNumber': {
       id: '/files/uploads/$videoId/parts/$partNumber'
       path: '/files/uploads/$videoId/parts/$partNumber'
@@ -628,6 +648,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ConnectProviderCallbackRoute: ConnectProviderCallbackRoute,
   ConnectProviderStartRoute: ConnectProviderStartRoute,
+  FilesVideosVideoIdRoute: FilesVideosVideoIdRoute,
   FilesUploadsVideoIdPartsPartNumberRoute:
     FilesUploadsVideoIdPartsPartNumberRoute,
 }
