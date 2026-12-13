@@ -240,7 +240,21 @@ importers:
 
   packages/mail: {}
 
-  packages/media: {}
+  packages/media:
+    dependencies:
+      '@app/db':
+        specifier: workspace:*
+        version: link:../db
+      '@app/workspace':
+        specifier: workspace:*
+        version: link:../workspace
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@app/testing':
+        specifier: workspace:*
+        version: link:../testing
 
   packages/testing:
     dependencies:
