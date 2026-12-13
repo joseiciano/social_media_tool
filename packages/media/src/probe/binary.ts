@@ -1,7 +1,14 @@
 import { UnreadableVideoError } from "./errors";
 
+const views = new WeakMap<Uint8Array, DataView>();
+
 function view(bytes: Uint8Array): DataView {
-	return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	let cached = views.get(bytes);
+	if (!cached) {
+		cached = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+		views.set(bytes, cached);
+	}
+	return cached;
 }
 
 function check(bytes: Uint8Array, offset: number, length: number): void {

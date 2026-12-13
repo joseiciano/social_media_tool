@@ -1,13 +1,27 @@
 import { ascii, i32, u32, u64 } from "./binary";
 import { type ByteReader, readExact } from "./byte-reader";
 import { UnreadableVideoError } from "./errors";
-import { MAX_FTYP_BYTES, MAX_MOOV_BYTES, MAX_TOP_LEVEL_BOXES } from "./limits";
+import {
+	MAX_CHILD_BOXES,
+	MAX_FTYP_BYTES,
+	MAX_MOOV_BYTES,
+	MAX_TOP_LEVEL_BOXES,
+} from "./limits";
 import type {
 	AudioCodec,
 	VideoCodec,
 	VideoContainer,
 	VideoProbe,
 } from "./types";
+
+const LEGACY_QUICKTIME_FIRST_BOXES = new Set([
+	"moov",
+	"mdat",
+	"wide",
+	"free",
+	"skip",
+	"pnot",
+]);
 
 type BoxHeader = { type: string; headerSize: number; size: number };
 type Box = { type: string; dataStart: number; end: number };
@@ -41,6 +55,9 @@ function childBoxes(buf: Uint8Array, start: number, end: number): Box[] {
 	const boxes: Box[] = [];
 	let offset = start;
 	while (end - offset >= 8) {
+		if (boxes.length >= MAX_CHILD_BOXES) {
+			throw bad("too many child boxes");
+		}
 		const header = parseBoxHeader(
 			buf.subarray(offset, Math.min(offset + 16, end)),
 			end - offset,
@@ -274,15 +291,20 @@ export async function probeMp4(
 				? firstBytes
 				: await readExact(reader, offset, Math.min(16, remaining));
 		const box = parseBoxHeader(head, remaining);
-		if (index === 0) {
-			if (box.type !== "ftyp" || box.size > MAX_FTYP_BYTES || box.size < 16) {
-				throw bad("file does not start with ftyp");
+		if (index === 0 && box.type === "ftyp") {
+			if (box.size > MAX_FTYP_BYTES || box.size < 16) {
+				throw bad("invalid ftyp box");
 			}
 			const ftyp = await readExact(reader, offset, box.size);
 			if (ascii(ftyp, box.headerSize, 4) === "qt  ") {
 				container = "mov";
 			}
-		} else if (box.type === "moov") {
+		} else if (index === 0 && !LEGACY_QUICKTIME_FIRST_BOXES.has(box.type)) {
+			throw bad("file does not start with ftyp");
+		} else if (index === 0) {
+			container = "mov";
+		}
+		if (box.type === "moov") {
 			if (box.size > MAX_MOOV_BYTES) {
 				throw new UnreadableVideoError("header_too_large");
 			}

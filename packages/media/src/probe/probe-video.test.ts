@@ -101,6 +101,23 @@ describe("MP4 and MOV", () => {
 	});
 });
 
+describe("legacy QuickTime", () => {
+	it("reads a file with no ftyp that starts with moov as mov", async () => {
+		const bytes = buildMp4({ moovFirst: true });
+		const ftypSize = new DataView(bytes.buffer).getUint32(0);
+		expect(await probe(bytes.slice(ftypSize))).toMatchObject({
+			container: "mov",
+			width: 1920,
+		});
+	});
+
+	it("rejects a file that starts with an unknown box", async () => {
+		const bytes = buildMp4();
+		bytes.set(new TextEncoder().encode("abcd"), 4);
+		expect(await reasonOf(bytes)).toBe("not_a_video");
+	});
+});
+
 describe("WebM", () => {
 	it("reads every field", async () => {
 		expect(await probe(buildWebm())).toEqual({

@@ -74,12 +74,15 @@ function readElements(
 
 function uint(buf: Uint8Array, element: Element): number {
 	const length = element.end - element.dataStart;
-	if (length < 1 || length > 7) {
+	if (length > 8) {
 		throw bad("unsupported integer size");
 	}
 	let value = 0;
 	for (let i = 0; i < length; i++) {
 		value = value * 256 + u8(buf, element.dataStart + i);
+	}
+	if (!Number.isSafeInteger(value)) {
+		throw bad("integer too large");
 	}
 	return value;
 }
