@@ -6,7 +6,9 @@ import {
 } from "@app/media";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { ALL_PROFILES } from "../lib/search-schema";
 import { withMediaErrors } from "../media-errors";
+import { buildMediaPage } from "../media-page";
 import { currentRequestId } from "../request-log";
 import { sessionMiddleware } from "../session-fn";
 
@@ -80,3 +82,20 @@ export const cancelUpload = createServerFn({ method: "POST" })
 			}),
 		),
 	);
+
+const ListMediaInput = z.object({
+	profile: z.union([z.literal(ALL_PROFILES), z.uuid()]).optional(),
+});
+
+/** The Media page data for the session workspace. Takes no workspace id. */
+export const listMediaPage = createServerFn({ method: "GET" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => ListMediaInput.parse(data ?? {}))
+	.handler(({ context, data }) =>
+		buildMediaPage({
+			workspaceId: context.session.workspaceId,
+			profile: data.profile,
+		}),
+	);
+
+export type { MediaPageData, ReadyVideo } from "../media-page";

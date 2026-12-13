@@ -1,0 +1,114 @@
+import { env } from "cloudflare:workers";
+import { getDb } from "@app/db";
+import { beginUpload, completeUpload, uploadPart } from "@app/media";
+import { buildMp4 } from "@app/media/testing";
+import { createTestUsers } from "@app/testing";
+import { createProfile } from "@app/workspace";
+import { afterAll, describe, expect, it } from "vitest";
+import { buildMediaPage } from "./media-page";
+
+const users = createTestUsers({
+	DATABASE_URL: env.DATABASE_URL,
+	DB_WS_PROXY: env.DB_WS_PROXY,
+});
+
+afterAll(() => users.cleanup());
+
+async function addVideo(
+	workspaceId: string,
+	profileId: string,
+	fileName: string,
+	options: { finish: boolean },
+) {
+	const bytes = buildMp4({ width: 640, height: 360, durationSeconds: 7 });
+	const begun = await beginUpload({
+		env,
+		workspaceId,
+		profileId,
+		fileName,
+		sizeBytes: bytes.length,
+	});
+	if (!options.finish) return begun.videoId;
+	const { etag } = await uploadPart({
+		env,
+		workspaceId,
+		videoId: begun.videoId,
+		partNumber: 1,
+		contentLength: bytes.length,
+		body: new Blob([bytes as BlobPart]).stream(),
+	});
+	await completeUpload({
+		env,
+		workspaceId,
+		videoId: begun.videoId,
+		parts: [{ partNumber: 1, etag }],
+	});
+	return begun.videoId;
+}
+
+describe("buildMediaPage", () => {
+	it("lists ready videos newest first, by profile or all, and never another workspace's", async () => {
+		const { alice, bob } = await users.pair();
+		await users.inRequest(async () => {
+			const first = await getDb().query<{ id: string }>(
+				"SELECT id FROM profile WHERE workspace_id = $1",
+				[alice.workspaceId],
+			);
+			const firstId = first.rows[0]?.id as string;
+			const cooking = await createProfile(alice.workspaceId, {
+				name: "Cooking",
+			});
+			const bobProfile = await getDb().query<{ id: string }>(
+				"SELECT id FROM profile WHERE workspace_id = $1",
+				[bob.workspaceId],
+			);
+			const older = await addVideo(alice.workspaceId, firstId, "old.mp4", {
+				finish: true,
+			});
+			const newer = await addVideo(alice.workspaceId, cooking.id, "new.mp4", {
+				finish: true,
+			});
+			await addVideo(alice.workspaceId, firstId, "half.mp4", {
+				finish: false,
+			});
+			await addVideo(
+				bob.workspaceId,
+				bobProfile.rows[0]?.id as string,
+				"bob.mp4",
+				{ finish: true },
+			);
+
+			const all = await buildMediaPage({
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+			});
+			expect(all.profiles.map((profile) => profile.name)).toContain("Cooking");
+			expect(all.videos.map((video) => video.id)).toEqual([newer, older]);
+			expect(all.videos[0]).toMatchObject({
+				name: "new.mp4",
+				profileId: cooking.id,
+				width: 640,
+				height: 360,
+				durationSeconds: 7,
+			});
+
+			const one = await buildMediaPage({
+				workspaceId: alice.workspaceId,
+				profile: cooking.id,
+			});
+			expect(one.videos.map((video) => video.id)).toEqual([newer]);
+
+			const foreign = await buildMediaPage({
+				workspaceId: alice.workspaceId,
+				profile: bobProfile.rows[0]?.id as string,
+			});
+			expect(foreign.videos.map((video) => video.id)).toEqual([newer, older]);
+
+			const theirs = await buildMediaPage({
+				workspaceId: bob.workspaceId,
+				profile: "all",
+			});
+			expect(theirs.videos.map((video) => video.name)).toEqual(["bob.mp4"]);
+		});
+	});
+});
