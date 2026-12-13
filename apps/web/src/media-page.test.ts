@@ -20,9 +20,13 @@ async function addVideo(
 	workspaceId: string,
 	profileId: string,
 	fileName: string,
-	options: { finish: boolean },
+	options: { finish: boolean; durationSeconds?: number },
 ) {
-	const bytes = buildMp4({ width: 640, height: 360, durationSeconds: 7 });
+	const bytes = buildMp4({
+		width: 640,
+		height: 360,
+		durationSeconds: options.durationSeconds ?? 7,
+	});
 	const begun = await beginUpload({
 		env,
 		workspaceId,
@@ -121,7 +125,7 @@ describe("buildMediaPage", () => {
 		});
 	});
 
-	it("has no chips when no platform is registered, and checks a long video against the rules now", async () => {
+	it("has no chips when no platform is registered, and a too-long video fails the Fake rules", async () => {
 		const { alice } = await users.pair();
 		await users.inRequest(async () => {
 			const first = await getDb().query<{ id: string }>(
@@ -137,6 +141,25 @@ describe("buildMediaPage", () => {
 				profile: undefined,
 			});
 			expect(off.videos[0]?.checks).toEqual([]);
+			await addVideo(alice.workspaceId, first.rows[0]?.id as string, "b.mp4", {
+				finish: true,
+				durationSeconds: 700,
+			});
+			const long = await buildMediaPage({
+				env: on,
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+			});
+			expect(long.videos[0]?.checks).toEqual([
+				{
+					platform: "fake",
+					name: "Fake",
+					ok: false,
+					problems: [
+						{ code: "too_long", message: "Too long for Fake (max 10:00)" },
+					],
+				},
+			]);
 		});
 	});
 });

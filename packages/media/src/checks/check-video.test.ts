@@ -121,6 +121,37 @@ describe("checkVideo against each platform's limits", () => {
 		});
 	}
 
+	for (const [platform, rules] of Object.entries(RULES)) {
+		it(`${platform}: every listed container and codec passes and an unlisted one fails`, () => {
+			for (const container of rules.containers) {
+				expect(
+					codes(platform as PlatformId, rules, {
+						container: container.toLowerCase(),
+					}),
+				).toEqual([]);
+			}
+			expect(
+				codes(platform as PlatformId, rules, { container: "avi" }).map(
+					(p) => p.code,
+				),
+			).toEqual(["container"]);
+			for (const codec of rules.codecs) {
+				expect(
+					codes(platform as PlatformId, rules, {
+						videoCodec: codec.replace(".", "").toLowerCase(),
+					}),
+				).toEqual([]);
+			}
+			if (rules.codecs.length > 0) {
+				expect(
+					codes(platform as PlatformId, rules, { videoCodec: "av1" }).map(
+						(p) => p.code,
+					),
+				).toEqual(["codec"]);
+			}
+		});
+	}
+
 	it("tiktok: the pixel range passes at 360 and 4096 and fails one pixel outside", () => {
 		const rules = RULES.tiktok;
 		expect(codes("tiktok", rules, { width: 360, height: 4096 })).toEqual([]);
@@ -282,6 +313,7 @@ describe("messages and problem order", () => {
 	it("formats durations as m:ss and sizes in decimal MB", () => {
 		expect(formatLimitDuration(1200)).toBe("20:00");
 		expect(formatLimitDuration(0.5)).toBe("0:00.5");
+		expect(formatLimitDuration(59.96)).toBe("1:00");
 		expect(formatLimitDuration(43_200)).toBe("720:00");
 		expect(formatLimitSize(300_000_000)).toBe("300 MB");
 		expect(formatLimitSize(1024 ** 3)).toBe("1073.7 MB");

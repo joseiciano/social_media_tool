@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CheckedVideo } from "./check-video";
 import {
 	checkedPlatforms,
@@ -7,6 +7,11 @@ import {
 	checkVideoOnAllPlatforms,
 	rulesFor,
 } from "./rules-for";
+
+vi.mock("@app/connections", async (importOriginal) => {
+	const original = await importOriginal<typeof import("@app/connections")>();
+	return { ...original, getAdapter: vi.fn(original.getAdapter) };
+});
 
 const on = { ...env, DEV_ROUTES: "1" };
 const off = { ...env, DEV_ROUTES: "0" };
@@ -37,8 +42,34 @@ describe("rulesFor", () => {
 		expect(rulesFor(off, "fake", "buffer")).toBeUndefined();
 	});
 
-	it("with via buffer reads the buffer adapter's rules for the platform", () => {
-		expect(rulesFor(on, "fake", "buffer")).toEqual(rulesFor(on, "fake"));
+	it("with via buffer reads the buffer adapter's rules for the platform, not the platform's own", async () => {
+		const connections = await import("@app/connections");
+		const { getAdapter: original } =
+			await vi.importActual<typeof import("@app/connections")>(
+				"@app/connections",
+			);
+		const own = rulesFor(on, "fake");
+		if (!own) throw new Error("fake rules missing");
+		const bufferRules = { ...own, maxDurationSeconds: 60 };
+		vi.mocked(connections.getAdapter).mockImplementation((id, e) => {
+			const adapter = original(id, e);
+			return id === "buffer"
+				? { ...adapter, videoRules: () => bufferRules }
+				: adapter;
+		});
+		try {
+			expect(rulesFor(on, "fake", "buffer")).toEqual(bufferRules);
+			expect(rulesFor(on, "fake", "api")).toEqual(own);
+			const video = { ...FITS, durationSeconds: 61 };
+			expect(
+				checkVideoForPlatform(on, video, "fake", "buffer")?.problems.map(
+					(p) => p.code,
+				),
+			).toEqual(["too_long"]);
+			expect(checkVideoForPlatform(on, video, "fake", "api")?.ok).toBe(true);
+		} finally {
+			vi.mocked(connections.getAdapter).mockImplementation(original);
+		}
 	});
 });
 

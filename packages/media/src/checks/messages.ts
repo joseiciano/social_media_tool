@@ -1,11 +1,11 @@
 /** `m:ss`; a fraction of a second shows after the seconds, for example `0:00.5`. Minutes do not roll into hours. */
 export function formatLimitDuration(totalSeconds: number): string {
-	const whole = Math.floor(totalSeconds);
-	const fraction = totalSeconds - whole;
+	const tenths = Math.round(totalSeconds * 10);
+	const whole = Math.floor(tenths / 10);
+	const fraction = tenths % 10;
 	const minutes = Math.floor(whole / 60);
 	const seconds = String(whole % 60).padStart(2, "0");
-	const tail = fraction > 0 ? `.${Math.round(fraction * 10)}` : "";
-	return `${minutes}:${seconds}${tail}`;
+	return `${minutes}:${seconds}${fraction > 0 ? `.${fraction}` : ""}`;
 }
 
 /** Decimal megabytes: `300 MB`, `1073.7 MB`. */
