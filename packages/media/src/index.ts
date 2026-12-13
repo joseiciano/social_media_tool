@@ -36,6 +36,9 @@ export type {
 	VideoContainer,
 	VideoProbe,
 } from "./probe/types";
+export { VideoGoneError, VideoRangeError } from "./source/errors";
+export { openVideoBytes } from "./source/open-video-bytes";
+export type { ReadRange, VideoBytes } from "./source/video-source";
 export { beginUpload } from "./store/begin-upload";
 export { cancelUpload } from "./store/cancel-upload";
 export { completeUpload } from "./store/complete-upload";
