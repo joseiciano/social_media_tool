@@ -158,3 +158,24 @@ export async function addUnswitchableChannelsFor(email: string): Promise<void> {
 		}
 	});
 }
+
+/** The names and statuses of the videos in the workspace of the user with this email. */
+export async function videosFor(
+	email: string,
+): Promise<{ name: string; status: string }[]> {
+	return withStepDb(dbConfig, async () => {
+		const result = await getDb().query(
+			`SELECT v.name, v.status
+			FROM video v
+			JOIN workspace w ON w.id = v.workspace_id
+			JOIN "user" u ON u.id = w.owner_user_id
+			WHERE u.email = $1
+			ORDER BY v.created_at`,
+			[email],
+		);
+		return result.rows.map((row) => ({
+			name: String(row.name),
+			status: String(row.status),
+		}));
+	});
+}
