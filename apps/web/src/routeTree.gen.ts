@@ -36,6 +36,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ConnectProviderCallbackRouteImport } from './routes/connect.$provider.callback'
 import { Route as ConnectProviderStartRouteImport } from './routes/connect.$provider.start'
 import { Route as FilesVideosVideoIdRouteImport } from './routes/files.videos.$videoId'
+import { Route as FilesPublicLinkNameRouteImport } from './routes/files.public.$link.$name'
 import { Route as FilesUploadsVideoIdPartsPartNumberRouteImport } from './routes/files.uploads.$videoId.parts.$partNumber'
 
 const IndexRoute = IndexRouteImport.update({
@@ -179,6 +180,11 @@ const FilesVideosVideoIdRoute = FilesVideosVideoIdRouteImport.update({
   path: '/files/videos/$videoId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FilesPublicLinkNameRoute = FilesPublicLinkNameRouteImport.update({
+  id: '/files/public/$link/$name',
+  path: '/files/public/$link/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FilesUploadsVideoIdPartsPartNumberRoute =
   FilesUploadsVideoIdPartsPartNumberRouteImport.update({
     id: '/files/uploads/$videoId/parts/$partNumber',
@@ -213,6 +219,7 @@ export interface FileRoutesByFullPath {
   '/connect/$provider/callback': typeof ConnectProviderCallbackRoute
   '/connect/$provider/start': typeof ConnectProviderStartRoute
   '/files/videos/$videoId': typeof FilesVideosVideoIdRoute
+  '/files/public/$link/$name': typeof FilesPublicLinkNameRoute
   '/files/uploads/$videoId/parts/$partNumber': typeof FilesUploadsVideoIdPartsPartNumberRoute
 }
 export interface FileRoutesByTo {
@@ -242,6 +249,7 @@ export interface FileRoutesByTo {
   '/connect/$provider/callback': typeof ConnectProviderCallbackRoute
   '/connect/$provider/start': typeof ConnectProviderStartRoute
   '/files/videos/$videoId': typeof FilesVideosVideoIdRoute
+  '/files/public/$link/$name': typeof FilesPublicLinkNameRoute
   '/files/uploads/$videoId/parts/$partNumber': typeof FilesUploadsVideoIdPartsPartNumberRoute
 }
 export interface FileRoutesById {
@@ -273,6 +281,7 @@ export interface FileRoutesById {
   '/connect/$provider/callback': typeof ConnectProviderCallbackRoute
   '/connect/$provider/start': typeof ConnectProviderStartRoute
   '/files/videos/$videoId': typeof FilesVideosVideoIdRoute
+  '/files/public/$link/$name': typeof FilesPublicLinkNameRoute
   '/files/uploads/$videoId/parts/$partNumber': typeof FilesUploadsVideoIdPartsPartNumberRoute
 }
 export interface FileRouteTypes {
@@ -304,6 +313,7 @@ export interface FileRouteTypes {
     | '/connect/$provider/callback'
     | '/connect/$provider/start'
     | '/files/videos/$videoId'
+    | '/files/public/$link/$name'
     | '/files/uploads/$videoId/parts/$partNumber'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -333,6 +343,7 @@ export interface FileRouteTypes {
     | '/connect/$provider/callback'
     | '/connect/$provider/start'
     | '/files/videos/$videoId'
+    | '/files/public/$link/$name'
     | '/files/uploads/$videoId/parts/$partNumber'
   id:
     | '__root__'
@@ -363,6 +374,7 @@ export interface FileRouteTypes {
     | '/connect/$provider/callback'
     | '/connect/$provider/start'
     | '/files/videos/$videoId'
+    | '/files/public/$link/$name'
     | '/files/uploads/$videoId/parts/$partNumber'
   fileRoutesById: FileRoutesById
 }
@@ -388,6 +400,7 @@ export interface RootRouteChildren {
   ConnectProviderCallbackRoute: typeof ConnectProviderCallbackRoute
   ConnectProviderStartRoute: typeof ConnectProviderStartRoute
   FilesVideosVideoIdRoute: typeof FilesVideosVideoIdRoute
+  FilesPublicLinkNameRoute: typeof FilesPublicLinkNameRoute
   FilesUploadsVideoIdPartsPartNumberRoute: typeof FilesUploadsVideoIdPartsPartNumberRoute
 }
 
@@ -582,6 +595,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FilesVideosVideoIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/files/public/$link/$name': {
+      id: '/files/public/$link/$name'
+      path: '/files/public/$link/$name'
+      fullPath: '/files/public/$link/$name'
+      preLoaderRoute: typeof FilesPublicLinkNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/files/uploads/$videoId/parts/$partNumber': {
       id: '/files/uploads/$videoId/parts/$partNumber'
       path: '/files/uploads/$videoId/parts/$partNumber'
@@ -649,6 +669,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConnectProviderCallbackRoute: ConnectProviderCallbackRoute,
   ConnectProviderStartRoute: ConnectProviderStartRoute,
   FilesVideosVideoIdRoute: FilesVideosVideoIdRoute,
+  FilesPublicLinkNameRoute: FilesPublicLinkNameRoute,
   FilesUploadsVideoIdPartsPartNumberRoute:
     FilesUploadsVideoIdPartsPartNumberRoute,
 }

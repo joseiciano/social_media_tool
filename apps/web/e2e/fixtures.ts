@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { getDb, withStepDb } from "@app/db";
 import { createProfile } from "@app/workspace";
 import { test as base, expect, type Page } from "@playwright/test";
@@ -177,5 +179,45 @@ export async function videosFor(
 			name: String(row.name),
 			status: String(row.status),
 		}));
+	});
+}
+
+/**
+ * A public link for the first video of the user with this email, made the way `publicUrl()`
+ * makes it: a row in `video_public_link` and a URL signed with `MEDIA_LINK_KEY` from `.dev.vars`.
+ */
+export async function publicLinkFor(
+	email: string,
+	origin: string,
+	owner: string,
+): Promise<string> {
+	const vars = readFileSync(new URL("../.dev.vars", import.meta.url), "utf8");
+	const key = /^MEDIA_LINK_KEY=(.+)$/m.exec(vars)?.[1];
+	if (!key) throw new Error("MEDIA_LINK_KEY is missing in apps/web/.dev.vars");
+	return withStepDb(dbConfig, async () => {
+		const result = await getDb().query(
+			`INSERT INTO video_public_link (workspace_id, video_id, owner_key, label, expires_at)
+			SELECT v.workspace_id, v.id, $2, 'e2e', now() + interval '1 hour'
+			FROM video v
+			JOIN workspace w ON w.id = v.workspace_id
+			JOIN "user" u ON u.id = w.owner_user_id
+			WHERE u.email = $1 AND v.status = 'ready'
+			ORDER BY v.created_at LIMIT 1
+			RETURNING id`,
+			[email, owner],
+		);
+		const id = String(result.rows[0]?.id);
+		const mac = createHmac("sha256", Buffer.from(key, "base64"))
+			.update(id)
+			.digest("base64url");
+		return `${origin}/files/public/${id}.${mac}/clip.webm`;
+	});
+}
+
+export async function deletePublicLinks(owner: string): Promise<void> {
+	await withStepDb(dbConfig, async () => {
+		await getDb().query("DELETE FROM video_public_link WHERE owner_key = $1", [
+			owner,
+		]);
 	});
 }
