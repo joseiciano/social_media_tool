@@ -7,8 +7,3 @@ export {
 	buildWebm,
 	type Mp4Parts,
 } from "../src/probe/test-builders";
-export {
-	createFakeVideoSource,
-	FAKE_PUBLIC_URL,
-} from "./fake-video-source";
-export { checkVideoSourceRanges, collect } from "./video-source-cases";

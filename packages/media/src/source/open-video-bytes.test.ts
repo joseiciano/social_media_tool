@@ -6,7 +6,7 @@ import {
 	checkVideoSourceRanges,
 	collect,
 	createFakeVideoSource,
-} from "../../testing";
+} from "../../testing/source";
 import { buildMp4 } from "../probe/test-builders";
 import { beginUpload } from "../store/begin-upload";
 import { completeUpload } from "../store/complete-upload";
