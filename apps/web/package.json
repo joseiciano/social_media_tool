@@ -19,6 +19,7 @@
 		"@app/db": "workspace:*",
 		"@app/jobs": "workspace:*",
 		"@app/mail": "workspace:*",
+		"@app/media": "workspace:*",
 		"@app/workspace": "workspace:*",
 		"@tanstack/react-query": "5.108.4",
 		"@tanstack/react-router": "1.170.46",
