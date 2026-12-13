@@ -1,4 +1,18 @@
 export {
+	type CheckedVideo,
+	type CheckResult,
+	checkVideo,
+	type Problem,
+	type ProblemCode,
+} from "./checks/check-video";
+export {
+	type CheckVia,
+	checkVideoForPlatform,
+	checkVideoOnAllPlatforms,
+	type PlatformCheck,
+	rulesFor,
+} from "./checks/rules-for";
+export {
 	type ByteReader,
 	bufferReader,
 	MediaObjectMissingError,

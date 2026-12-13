@@ -8,6 +8,7 @@ const PATHS = {
 	insights: "M3 3v18h18M8 16v-5M13 16V8M18 16V7",
 	menu: "M4 6h16M4 12h16M4 18h16",
 	close: "M6 6l12 12M18 6 6 18",
+	check: "M5 13l4 4L19 7",
 	plus: "M12 5v14M5 12h14",
 	warn: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
 	chevron: "m6 9 6 6 6-6",

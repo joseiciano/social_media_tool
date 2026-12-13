@@ -242,6 +242,9 @@ importers:
 
   packages/media:
     dependencies:
+      '@app/connections':
+        specifier: workspace:*
+        version: link:../connections
       '@app/db':
         specifier: workspace:*
         version: link:../db

@@ -93,6 +93,7 @@ export const listMediaPage = createServerFn({ method: "GET" })
 	.validator((data: unknown) => ListMediaInput.parse(data ?? {}))
 	.handler(({ context, data }) =>
 		buildMediaPage({
+			env,
 			workspaceId: context.session.workspaceId,
 			profile: data.profile,
 		}),
