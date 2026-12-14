@@ -17,6 +17,7 @@ const full = {
 	ACCOUNT_DELETION_WORKFLOW: { create: () => null, get: () => null },
 	CREDENTIAL_RELEASE_WORKFLOW: { create: () => null, get: () => null },
 	CREDENTIAL_EXPIRY_WORKFLOW: { create: () => null, get: () => null },
+	PUBLISH_POST_WORKFLOW: { create: () => null, get: () => null },
 	JOBS: { fetch: () => null },
 	AUTH_IP_LIMIT: { limit: () => null },
 	SIGNIN_EMAIL_LIMIT: { limit: () => null },

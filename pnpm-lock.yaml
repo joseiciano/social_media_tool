@@ -53,6 +53,9 @@ importers:
       '@app/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
+      '@app/scheduler':
+        specifier: workspace:*
+        version: link:../../packages/scheduler
       '@app/workspace':
         specifier: workspace:*
         version: link:../../packages/workspace
@@ -254,6 +257,28 @@ importers:
       '@app/workspace':
         specifier: workspace:*
         version: link:../workspace
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@app/testing':
+        specifier: workspace:*
+        version: link:../testing
+
+  packages/scheduler:
+    dependencies:
+      '@app/connections':
+        specifier: workspace:*
+        version: link:../connections
+      '@app/db':
+        specifier: workspace:*
+        version: link:../db
+      '@app/jobs':
+        specifier: workspace:*
+        version: link:../jobs
+      '@app/media':
+        specifier: workspace:*
+        version: link:../media
       zod:
         specifier: 4.6.7
         version: 4.6.7

@@ -25,6 +25,7 @@ const webEnv = (): Record<string, unknown> => ({
 	ACCOUNT_DELETION_WORKFLOW: workflow,
 	CREDENTIAL_RELEASE_WORKFLOW: workflow,
 	CREDENTIAL_EXPIRY_WORKFLOW: workflow,
+	PUBLISH_POST_WORKFLOW: workflow,
 	JOBS: service,
 	AUTH_IP_LIMIT: rateLimit,
 	SIGNIN_EMAIL_LIMIT: rateLimit,
@@ -39,6 +40,7 @@ const jobsEnv = (): Record<string, unknown> => ({
 	ACCOUNT_DELETION_WORKFLOW: workflow,
 	CREDENTIAL_RELEASE_WORKFLOW: workflow,
 	CREDENTIAL_EXPIRY_WORKFLOW: workflow,
+	PUBLISH_POST_WORKFLOW: workflow,
 	MEDIA: r2,
 	HEARTBEAT_KV: kv,
 });

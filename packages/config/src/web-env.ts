@@ -36,6 +36,7 @@ export const webEnvSchema = z.object({
 	ACCOUNT_DELETION_WORKFLOW: workflowBinding(),
 	CREDENTIAL_RELEASE_WORKFLOW: workflowBinding(),
 	CREDENTIAL_EXPIRY_WORKFLOW: workflowBinding(),
+	PUBLISH_POST_WORKFLOW: workflowBinding(),
 	JOBS: serviceBinding(),
 	AUTH_IP_LIMIT: rateLimitBinding(),
 	SIGNIN_EMAIL_LIMIT: rateLimitBinding(),

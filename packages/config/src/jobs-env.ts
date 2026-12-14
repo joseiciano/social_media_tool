@@ -29,4 +29,5 @@ export const jobsEnvSchema = z.object({
 	ACCOUNT_DELETION_WORKFLOW: workflowBinding(),
 	CREDENTIAL_RELEASE_WORKFLOW: workflowBinding(),
 	CREDENTIAL_EXPIRY_WORKFLOW: workflowBinding(),
+	PUBLISH_POST_WORKFLOW: workflowBinding(),
 });

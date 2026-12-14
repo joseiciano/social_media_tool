@@ -21,6 +21,7 @@ interface __BaseEnv_Env {
 	ACCOUNT_DELETION_WORKFLOW: Workflow /* AccountDeletionWorkflow from app-jobs */;
 	CREDENTIAL_RELEASE_WORKFLOW: Workflow /* CredentialReleaseWorkflow from app-jobs */;
 	CREDENTIAL_EXPIRY_WORKFLOW: Workflow /* CredentialExpiryWorkflow from app-jobs */;
+	PUBLISH_POST_WORKFLOW: Workflow /* PublishPostWorkflow from app-jobs */;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
