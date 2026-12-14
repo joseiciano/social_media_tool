@@ -98,8 +98,17 @@ export async function schedulePosts(
 		),
 	);
 	if (existing.every((post) => post !== null)) {
-		return { postIds: existing.map((post) => post?.id ?? "") };
+		return { postIds: existing.flatMap((post) => (post ? [post.id] : [])) };
 	}
+
+	const madeBefore = new Map<string, string>();
+	input.targets.forEach((target, index) => {
+		const post = existing[index];
+		if (post) madeBefore.set(target.channelId, post.id);
+	});
+	const missing = input.targets.filter(
+		(target) => !madeBefore.has(target.channelId),
+	);
 
 	const now = (options.now ?? (() => new Date()))();
 	const lead = input.scheduledAt.getTime() - now.getTime();
@@ -150,7 +159,7 @@ export async function schedulePosts(
 		options: unknown;
 	}[] = [];
 	const failed: FailedTarget[] = [];
-	for (const target of input.targets) {
+	for (const target of missing) {
 		let channel: Awaited<ReturnType<typeof getChannel>>;
 		try {
 			channel = await getChannel(workspaceId, target.channelId);
@@ -215,7 +224,7 @@ export async function schedulePosts(
 		);
 	}
 
-	const postIds: string[] = [];
+	const madeNow = new Map<string, string>();
 	const failedStarts: FailedTarget[] = [];
 	for (const target of validated) {
 		const postId = (options.newPostId ?? (() => crypto.randomUUID()))();
@@ -246,7 +255,7 @@ export async function schedulePosts(
 				},
 				undoRow: () => deleteScheduledPost({ workspaceId, postId, version }),
 			});
-			postIds.push(postId);
+			madeNow.set(target.channelId, postId);
 			logPostEvent("post_scheduled", {
 				workspaceId,
 				postId,
@@ -262,7 +271,14 @@ export async function schedulePosts(
 					submissionId,
 					target.channelId,
 				);
-				if (post) postIds.push(post.id);
+				if (post) {
+					madeNow.set(target.channelId, post.id);
+				} else {
+					failedStarts.push({
+						channelId: target.channelId,
+						code: "schedule_failed",
+					});
+				}
 				continue;
 			}
 			failedStarts.push({
@@ -274,6 +290,11 @@ export async function schedulePosts(
 			});
 		}
 	}
+	const postIds = input.targets.flatMap((target) => {
+		const id =
+			madeBefore.get(target.channelId) ?? madeNow.get(target.channelId);
+		return id ? [id] : [];
+	});
 	if (failedStarts.length > 0) {
 		return refuse(
 			"schedule_failed",
