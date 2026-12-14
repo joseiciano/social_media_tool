@@ -144,12 +144,20 @@ function ComposerForm(props: {
 	);
 
 	const whenProblem = now === null ? null : timeProblem(when, now);
-	const state = scheduleState({
+	const checkFailed = checks.isError && chosenIds.length > 0;
+	const base = scheduleState({
 		videoId,
 		channelIds: chosenIds,
 		lines,
 		timeProblem: whenProblem,
 	});
+	const state = checkFailed
+		? {
+				...base,
+				enabled: false,
+				reason: "Could not check the post. Try again.",
+			}
+		: base;
 
 	const limits = chosen.flatMap((a) =>
 		a.captionMaxLength === null ? [] : [`${a.handle} ${a.captionMaxLength}`],
@@ -164,6 +172,11 @@ function ComposerForm(props: {
 
 	const submit = async () => {
 		const instant = instantOf(when);
+		const late = timeProblem(when, new Date());
+		if (late) {
+			setError(late);
+			return;
+		}
 		if (!state.enabled || submitting || !instant || !profileId || !videoId) {
 			return;
 		}
@@ -216,7 +229,11 @@ function ComposerForm(props: {
 										type="radio"
 										name="profile"
 										value={p.id}
-										checked={(requested ?? composer.data?.profileId) === p.id}
+										checked={
+											(loaded
+												? composer.data?.profileId
+												: (requested ?? composer.data?.profileId)) === p.id
+										}
 										onChange={() => pickProfile(p.id)}
 										className="peer sr-only"
 									/>
@@ -254,6 +271,7 @@ function ComposerForm(props: {
 								id="composer-caption"
 								name="caption"
 								rows={5}
+								maxLength={20000}
 								value={caption}
 								onChange={(event) => setCaption(event.currentTarget.value)}
 								aria-describedby="composer-caption-help"

@@ -29,7 +29,6 @@ export const Route = createFileRoute("/_app/queue")({
 		profile: search.profile,
 		status: search.status,
 		since: search.since,
-		scheduled: search.scheduled,
 	}),
 	loader: async ({ deps, context }) => {
 		const data = await listPosts({ data: deps });
