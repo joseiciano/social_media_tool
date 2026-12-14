@@ -1,7 +1,11 @@
+import type { PostOptionField } from "@app/connections";
+import { EMPTY_OPTIONS_CHECK } from "@app/scheduler/post-options-model";
 import { describe, expect, it } from "vitest";
 import {
+	type AccountOptionsInput,
 	defaultWhen,
 	instantOf,
+	optionsSummary,
 	scheduledMessage,
 	scheduleState,
 	timeProblem,
@@ -146,6 +150,123 @@ describe("scheduleState", () => {
 				timeProblem: null,
 			}),
 		).toEqual({ enabled: true, reason: "", problems: 0 });
+	});
+});
+
+describe("scheduleState with options", () => {
+	const base = {
+		videoId: "v",
+		channelIds: ["a"],
+		lines: [{ channelId: "a", ok: true, text: "Fits" }],
+		timeProblem: null,
+	};
+	it("waits while the options load, before counting any problem", () => {
+		expect(
+			scheduleState({ ...base, options: { loading: true, problems: 4 } }),
+		).toEqual({
+			enabled: false,
+			reason: "Loading the platform options.",
+			problems: 0,
+		});
+	});
+	it("adds option problems to the other problems", () => {
+		expect(
+			scheduleState({
+				...base,
+				lines: [{ channelId: "a", ok: false, text: "No" }],
+				timeProblem: "x",
+				options: { loading: false, problems: 2 },
+			}),
+		).toMatchObject({
+			enabled: false,
+			problems: 4,
+			reason: "Fix 4 problems to schedule.",
+		});
+		expect(
+			scheduleState({ ...base, options: { loading: false, problems: 1 } }),
+		).toMatchObject({ problems: 1, reason: "Fix 1 problem to schedule." });
+	});
+	it("stays on when there are no option problems", () => {
+		expect(
+			scheduleState({ ...base, options: { loading: false, problems: 0 } })
+				.enabled,
+		).toBe(true);
+	});
+	it("still asks for a video first while options load", () => {
+		expect(
+			scheduleState({
+				...base,
+				videoId: null,
+				options: { loading: true, problems: 0 },
+			}).reason,
+		).toBe("Pick a video and at least one account.");
+	});
+});
+
+describe("optionsSummary", () => {
+	const required: PostOptionField = {
+		type: "text",
+		id: "title",
+		label: "Title",
+		required: true,
+	};
+	const ok = (
+		values: AccountOptionsInput["values"],
+		check: AccountOptionsInput["check"] = EMPTY_OPTIONS_CHECK,
+	): AccountOptionsInput => ({
+		load: { state: "ok", fields: [required] },
+		values,
+		check,
+	});
+	it("is quiet with no accounts", () => {
+		expect(optionsSummary([])).toEqual({ loading: false, problems: 0 });
+	});
+	it("is loading while any account's options or check are pending", () => {
+		expect(
+			optionsSummary([
+				ok({ title: "x" }),
+				{ load: null, values: {}, check: null },
+			]),
+		).toMatchObject({ loading: true });
+		expect(optionsSummary([ok({ title: "x" }, null)])).toMatchObject({
+			loading: true,
+		});
+	});
+	it("counts one problem for each account whose options did not load", () => {
+		const blocked: AccountOptionsInput = {
+			load: { state: "blocked", message: "No." },
+			values: {},
+			check: null,
+		};
+		expect(
+			optionsSummary([
+				blocked,
+				{ load: "failed", values: {}, check: null },
+				{ load: { state: "retry", message: "r" }, values: {}, check: null },
+				{ load: { state: "reconnect", message: "r" }, values: {}, check: null },
+			]),
+		).toEqual({ loading: false, problems: 4 });
+	});
+	it("adds the problems of every loaded account", () => {
+		expect(
+			optionsSummary([
+				ok({}),
+				ok({ title: "fine" }),
+				ok({ title: "fine" }, { ...EMPTY_OPTIONS_CHECK, general: ["a", "b"] }),
+			]),
+		).toEqual({ loading: false, problems: 3 });
+	});
+	it("feeds Schedule: a missing required value turns it into one problem", () => {
+		const summary = optionsSummary([ok({})]);
+		expect(
+			scheduleState({
+				videoId: "v",
+				channelIds: ["a"],
+				lines: [{ channelId: "a", ok: true, text: "Fits" }],
+				timeProblem: null,
+				options: summary,
+			}).reason,
+		).toBe("Fix 1 problem to schedule.");
 	});
 });
 

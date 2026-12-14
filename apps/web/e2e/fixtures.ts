@@ -367,3 +367,25 @@ export async function publishPostFor(postId: string): Promise<void> {
 		);
 	});
 }
+
+/** The stored options of every post of the user with this email, oldest first, with the account handle. */
+export async function postOptionsFor(
+	email: string,
+): Promise<{ handle: string; options: Record<string, unknown> }[]> {
+	return withStepDb(dbConfig, async () => {
+		const result = await getDb().query(
+			`SELECT c.handle, p.options
+			FROM post p
+			JOIN channel c ON c.id = p.channel_id
+			JOIN workspace w ON w.id = p.workspace_id
+			JOIN "user" u ON u.id = w.owner_user_id
+			WHERE u.email = $1
+			ORDER BY p.created_at, c.handle`,
+			[email],
+		);
+		return result.rows.map((row) => ({
+			handle: String(row.handle),
+			options: row.options as Record<string, unknown>,
+		}));
+	});
+}

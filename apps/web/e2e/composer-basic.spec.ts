@@ -159,7 +159,7 @@ test("check lines, the Schedule rules and a past time", async ({ page }) => {
 	await expect(checks).toContainText("Fits Fake · 0/500");
 	await expect(checks).toContainText("Reconnect TikTok (@tt) first.");
 	await expect(schedule).toBeDisabled();
-	await expect(dialog.getByText("Fix 1 problem to schedule.")).toBeVisible();
+	await expect(dialog.getByText("Fix 2 problems to schedule.")).toBeVisible();
 
 	await dialog.getByRole("checkbox", { name: /@tt/ }).uncheck();
 	await expect(schedule).toBeEnabled();
