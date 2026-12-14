@@ -5,7 +5,7 @@ import { PlatformBadge } from "../channels/platform-badge";
 import { Icon } from "../icon";
 import { DOT_CLASS, GRADIENT_CLASS } from "../media/profile-color";
 import { ClientTime } from "./client-time";
-import { warningOf } from "./queue-model";
+import { rowLinkText, warningOf } from "./queue-model";
 import { StatusPill } from "./status-pill";
 
 /**
@@ -36,7 +36,7 @@ export function PostRow(props: { post: QueuePost; showProfile: boolean }) {
 						search={(previous) => ({ ...previous, post: post.id })}
 						className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-indigo-600"
 					>
-						{post.caption}
+						{rowLinkText(post)}
 					</Link>
 				</p>
 				<p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
