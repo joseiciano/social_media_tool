@@ -20,6 +20,8 @@ export const webEnvSchema = z.object({
 	BETTER_AUTH_URL: originVar(),
 	/** AES-256-GCM key for platform tokens: base64 of 32 bytes. */
 	TOKEN_ENCRYPTION_KEY: encryptionKey(),
+	/** HMAC key for temporary public video links: base64 of 32 bytes. */
+	MEDIA_LINK_KEY: encryptionKey(),
 	/** The key before a rotation. Reads only. */
 	TOKEN_ENCRYPTION_KEY_PREVIOUS: optionalEncryptionKey(),
 	/** Shown on the Privacy Policy and Terms: the person or company that runs the tool. Public, not a secret. */

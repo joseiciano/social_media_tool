@@ -37,7 +37,12 @@ export type {
 	VideoProbe,
 } from "./probe/types";
 export { VideoGoneError, VideoRangeError } from "./source/errors";
+export { MediaLinkKeyError } from "./source/link-mac";
 export { openVideoBytes } from "./source/open-video-bytes";
+export { openVideoSource } from "./source/open-video-source";
+export { type LinkEnv, safeFileName } from "./source/public-link";
+export { releasePublicLinks } from "./source/release-public-links";
+export { servePublicLink } from "./source/serve-public-link";
 export type { ReadRange, VideoBytes } from "./source/video-source";
 export { beginUpload } from "./store/begin-upload";
 export { cancelUpload } from "./store/cancel-upload";

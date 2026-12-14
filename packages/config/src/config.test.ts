@@ -16,6 +16,7 @@ const webEnv = (): Record<string, unknown> => ({
 	BETTER_AUTH_SECRET: SECRET_VALUE,
 	BETTER_AUTH_URL: "https://app.example.test",
 	TOKEN_ENCRYPTION_KEY: KEY,
+	MEDIA_LINK_KEY: OTHER_KEY,
 	LEGAL_OPERATOR_NAME: "Example Operator",
 	LEGAL_CONTACT_EMAIL: "contact@example.com",
 	MEDIA: r2,
@@ -34,6 +35,7 @@ const jobsEnv = (): Record<string, unknown> => ({
 	BETTER_AUTH_SECRET: SECRET_VALUE,
 	BETTER_AUTH_URL: "https://app.example.test",
 	TOKEN_ENCRYPTION_KEY: KEY,
+	MEDIA_LINK_KEY: OTHER_KEY,
 	ACCOUNT_DELETION_WORKFLOW: workflow,
 	CREDENTIAL_RELEASE_WORKFLOW: workflow,
 	CREDENTIAL_EXPIRY_WORKFLOW: workflow,
@@ -219,5 +221,31 @@ describe("provider secret groups", () => {
 			expect((error as Error).message).toContain("SAMPLE_CLIENT_ID");
 			expect((error as Error).message).not.toContain(SECRET_VALUE);
 		}
+	});
+});
+
+describe.each([
+	["web", webEnvSchema, webEnv],
+	["jobs", jobsEnvSchema, jobsEnv],
+] as const)("%s media link key", (worker, schema, makeEnv) => {
+	it.each([
+		["missing", undefined],
+		["not base64", "not base64 !!"],
+		["31 bytes", btoa("a".repeat(31))],
+		["33 bytes", btoa("a".repeat(33))],
+		["empty", ""],
+	])("rejects a %s MEDIA_LINK_KEY and names it only", (_label, value) => {
+		const env = { ...makeEnv(), MEDIA_LINK_KEY: value };
+		const error = (() => {
+			try {
+				checkEnv(worker, schema, env);
+			} catch (cause) {
+				return cause;
+			}
+			return null;
+		})();
+		expect(error).toBeInstanceOf(ConfigError);
+		expect(String(error)).toContain("MEDIA_LINK_KEY");
+		expect(String(error)).not.toContain(String(value || "\u0000"));
 	});
 });

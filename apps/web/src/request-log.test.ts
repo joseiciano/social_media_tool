@@ -33,4 +33,19 @@ describe("withRequestLog", () => {
 		expect(log).toHaveBeenCalledTimes(1);
 		expect(JSON.parse(String(log.mock.calls[0]?.[0])).status).toBe(500);
 	});
+
+	it("never logs the id or mac of a public link path", async () => {
+		const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+		const mac = "A".repeat(43);
+		await withRequestLog(
+			new Request(
+				`https://app.test/files/public/11111111-1111-4111-8111-111111111111.${mac}/clip.mp4`,
+			),
+			async () => new Response("", { status: 404 }),
+		);
+		const line = String(log.mock.calls[0]?.[0]);
+		expect(line).not.toContain(mac);
+		expect(line).not.toContain("11111111");
+		expect(JSON.parse(line).path).toBe("/files/public/[redacted]");
+	});
 });
