@@ -99,6 +99,12 @@ async function urlFor(
 	});
 }
 
+function tamperMac(mac: string): string {
+	const middle = Math.floor(mac.length / 2);
+	const swapped = mac[middle] === "A" ? "B" : "A";
+	return `${mac.slice(0, middle)}${swapped}${mac.slice(middle + 1)}`;
+}
+
 describe("publicUrl and the public route", () => {
 	it("gives the same URL per (video, owner), another per owner, and serves bytes with no cookies", () =>
 		users.inRequest(async () => {
@@ -154,7 +160,7 @@ describe("publicUrl and the public route", () => {
 			const withSegment = (segment: string) =>
 				`${base.origin}/files/public/${segment}/clip.mp4`;
 
-			const flipped = `${macA.slice(0, -1)}${macA.endsWith("A") ? "B" : "A"}`;
+			const flipped = tamperMac(macA);
 			const bad = [
 				withSegment(`${idA}.${flipped}`),
 				withSegment(`${idA.slice(0, -1)}0.${macA}`),
@@ -344,9 +350,7 @@ describe("publicUrl and the public route", () => {
 			const seg = linkSegment(url);
 			const [id = "", mac = ""] = seg.split(".");
 			await get(url);
-			await get(
-				url.replace(mac, `${mac.slice(0, -1)}${mac.endsWith("A") ? "B" : "A"}`),
-			);
+			await get(url.replace(mac, tamperMac(mac)));
 			await releasePublicLinks({
 				workspaceId: alice.workspaceId,
 				linkOwner: "post-log",
