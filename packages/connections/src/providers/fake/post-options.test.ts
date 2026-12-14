@@ -159,4 +159,75 @@ describe("FakePostOptions", () => {
 			privacy: "Friends posts are not available yet.",
 		});
 	});
+
+	describe("tiktok set", () => {
+		const base = {
+			privacy: "PUBLIC_TO_EVERYONE",
+			allowComments: false,
+			allowDuet: false,
+			allowStitch: false,
+			commercialContent: false,
+		};
+
+		it("accepts the values the composer sends with the disclosure off", () => {
+			expect(issues(base)).toEqual({});
+		});
+
+		it("asks for a privacy choice and applies no kitchen-sink rule", () => {
+			expect(issues({ ...base, privacy: undefined })).toEqual({
+				privacy: "Choose who can see this.",
+			});
+		});
+
+		it("needs your brand or branded content once the disclosure is on", () => {
+			expect(issues({ ...base, commercialContent: true })).toEqual({
+				commercialContent:
+					"You need to indicate if your content promotes yourself, a third party, or both.",
+			});
+			expect(
+				issues({ ...base, commercialContent: true, ownBrand: true }),
+			).toEqual({});
+		});
+
+		it("refuses only me with branded content, and accepts only me with your brand", () => {
+			expect(
+				issues({
+					...base,
+					privacy: "SELF_ONLY",
+					commercialContent: true,
+					brandedContent: true,
+				}),
+			).toEqual({ privacy: "Branded content cannot be private." });
+			expect(
+				issues({
+					...base,
+					privacy: "SELF_ONLY",
+					commercialContent: true,
+					ownBrand: true,
+				}),
+			).toEqual({});
+		});
+
+		it("the tiktok-blocked set throws the creator-cannot-post error, the tiktok set lists the rule fields", async () => {
+			await setFakeFaults(devEnv, { postOptions: "tiktok-blocked" });
+			await expect(describeOptions()).rejects.toBeInstanceOf(PermanentError);
+			await setFakeFaults(devEnv, { postOptions: "tiktok" });
+			const fields = await describeOptions();
+			expect(fields[0]).toMatchObject({ text: "Posting to Fake Creator" });
+			expect(fields.map((f) => f.id)).toEqual([
+				"creator",
+				"maxDuration",
+				"privacy",
+				"allowComments",
+				"allowDuet",
+				"allowStitch",
+				"commercialContent",
+				"ownBrand",
+				"brandedContent",
+				"processing",
+				"consentMusic",
+				"consentBranded",
+			]);
+		});
+	});
 });
