@@ -96,10 +96,19 @@ it("the confirmation counts videos and the workflow leaves nothing under the wor
 
 	const lines = await users.inRequest(() => summarizeAccountDeletion(w));
 	expect(lines).toContain("2 videos are deleted from storage.");
-	expect(uploading).toBeTruthy();
+	const row = await sql<{ upload_id: string }>(
+		"SELECT upload_id FROM video WHERE id = $1",
+		[uploading],
+	);
+	const uploadId = String(row[0]?.upload_id);
+	const uploadKey = `${w}/videos/${uploading}`;
+	await env.MEDIA.resumeMultipartUpload(uploadKey, uploadId).uploadPart(1, "x");
 
 	await runDeletion(user);
 	expect(await keysUnder(`${w}/`)).toEqual([]);
+	await expect(
+		env.MEDIA.resumeMultipartUpload(uploadKey, uploadId).uploadPart(1, "x"),
+	).rejects.toThrow();
 	expect(await keysUnder(`${other.workspaceId}/`)).toEqual([
 		`${other.workspaceId}/videos/${otherVideo}`,
 	]);

@@ -45,9 +45,10 @@ export async function cleanupMedia(
 		},
 	);
 	for (const upload of uploads) {
-		await env.MEDIA.resumeMultipartUpload(upload.r2_key, upload.upload_id)
-			.abort()
-			.catch(() => undefined);
+		await env.MEDIA.resumeMultipartUpload(
+			upload.r2_key,
+			upload.upload_id,
+		).abort();
 	}
 
 	let deleted = 0;

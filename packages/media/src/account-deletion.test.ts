@@ -81,15 +81,22 @@ describe("cleanupMedia", () => {
 			});
 			await env.MEDIA.put(`${w}/videos/${crypto.randomUUID()}`, "orphan");
 			const bobId = await readyVideo(bob.workspaceId);
+			const uploadKey = `${w}/videos/${upload.videoId}`;
+			const row = await getDb().query(
+				"SELECT upload_id FROM video WHERE id = $1",
+				[upload.videoId],
+			);
+			const uploadId = String(row.rows[0]?.upload_id);
+			await env.MEDIA.resumeMultipartUpload(uploadKey, uploadId).uploadPart(
+				1,
+				"x",
+			);
 			const log = vi.spyOn(console, "log").mockImplementation(() => {});
 
 			await cleanupMedia(w);
 			expect(await keysUnder(`${w}/`)).toEqual([]);
 			await expect(
-				env.MEDIA.resumeMultipartUpload(
-					`${w}/videos/${upload.videoId}`,
-					"gone",
-				).abort(),
+				env.MEDIA.resumeMultipartUpload(uploadKey, uploadId).uploadPart(1, "x"),
 			).rejects.toThrow();
 			expect(await keysUnder(`${bob.workspaceId}/`)).toEqual([
 				`${bob.workspaceId}/videos/${bobId}`,
