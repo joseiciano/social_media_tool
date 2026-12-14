@@ -19,7 +19,12 @@ export const FAKE_FAULT_RESULTS = [
 ] as const;
 export type FakeFaultResult = (typeof FAKE_FAULT_RESULTS)[number];
 
-export const FAKE_POST_OPTION_SETS = ["default", "kitchen-sink"] as const;
+export const FAKE_POST_OPTION_SETS = [
+	"default",
+	"kitchen-sink",
+	"tiktok",
+	"tiktok-blocked",
+] as const;
 export type FakePostOptionSet = (typeof FAKE_POST_OPTION_SETS)[number];
 
 const CredentialId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);

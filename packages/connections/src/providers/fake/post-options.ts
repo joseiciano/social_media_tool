@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { PostOptionField } from "../../contract/types";
+import { PermanentError } from "../../errors";
 import type { FakePostOptionSet } from "./faults";
 
 const DEFAULT_FIELDS: PostOptionField[] = [
@@ -88,9 +89,129 @@ const KITCHEN_SINK_FIELDS: PostOptionField[] = [
 	},
 ];
 
+const TIKTOK_PRIVACY = [
+	"PUBLIC_TO_EVERYONE",
+	"MUTUAL_FOLLOW_FRIENDS",
+	"SELF_ONLY",
+] as const;
+
+const TIKTOK_ONLY_KEYS = [
+	"allowDuet",
+	"allowStitch",
+	"commercialContent",
+	"ownBrand",
+	"brandedContent",
+];
+
+const TIKTOK_FIELDS: PostOptionField[] = [
+	{
+		type: "notice",
+		id: "creator",
+		label: "Account",
+		text: "Posting to Fake Creator",
+		placement: "section",
+	},
+	{
+		type: "notice",
+		id: "maxDuration",
+		label: "Length",
+		text: "Your TikTok account can post videos up to 3:00.",
+		placement: "section",
+	},
+	{
+		type: "select",
+		id: "privacy",
+		label: "Who can watch this video",
+		required: true,
+		choices: [
+			{ value: "PUBLIC_TO_EVERYONE", label: "Everyone" },
+			{ value: "MUTUAL_FOLLOW_FRIENDS", label: "Friends" },
+			{ value: "SELF_ONLY", label: "Only me" },
+		],
+	},
+	{ type: "boolean", id: "allowComments", label: "Allow comments" },
+	{
+		type: "boolean",
+		id: "allowDuet",
+		label: "Allow Duet",
+		disabled: true,
+		disabledReason: "Turned off in your TikTok settings.",
+	},
+	{ type: "boolean", id: "allowStitch", label: "Allow Stitch" },
+	{
+		type: "boolean",
+		id: "commercialContent",
+		label: "Content disclosure setting",
+		help: "Indicate whether this content promotes yourself, a brand, product or service.",
+	},
+	{
+		type: "boolean",
+		id: "ownBrand",
+		label: "Your brand",
+		help: "You are promoting yourself or your own business. Your video will be labeled as 'Promotional content'.",
+		showWhen: { field: "commercialContent", equals: true },
+	},
+	{
+		type: "boolean",
+		id: "brandedContent",
+		label: "Branded content",
+		help: "You are promoting another brand or a third party. Your video will be labeled as 'Paid partnership'.",
+		showWhen: { field: "commercialContent", equals: true },
+	},
+	{
+		type: "notice",
+		id: "processing",
+		label: "Processing",
+		text: "After you publish, it may take a few minutes for your video to process and be visible on your profile.",
+		placement: "section",
+	},
+	{
+		type: "notice",
+		id: "consentMusic",
+		label: "Consent",
+		text: "By posting, you agree to TikTok's",
+		links: [
+			{
+				text: "Music Usage Confirmation",
+				href: "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en",
+			},
+		],
+		placement: "beforeSubmit",
+		showWhen: { field: "brandedContent", equals: false },
+	},
+	{
+		type: "notice",
+		id: "consentBranded",
+		label: "Consent",
+		text: "By posting, you agree to TikTok's",
+		links: [
+			{
+				text: "Branded Content Policy",
+				href: "https://www.tiktok.com/legal/page/global/bc-policy/en",
+			},
+			{
+				text: "Music Usage Confirmation",
+				href: "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en",
+			},
+		],
+		placement: "beforeSubmit",
+		showWhen: { field: "brandedContent", equals: true },
+	},
+];
+
+export const TIKTOK_BLOCKED_MESSAGE =
+	"TikTok has restricted posting for this account.";
+
 export function fakePostOptionFields(
 	set: FakePostOptionSet,
 ): PostOptionField[] {
+	if (set === "tiktok-blocked") {
+		throw new PermanentError({
+			message: "fake tiktok creator cannot post",
+			userMessage: TIKTOK_BLOCKED_MESSAGE,
+		});
+	}
+	if (set === "tiktok") return TIKTOK_FIELDS;
 	return set === "kitchen-sink" ? KITCHEN_SINK_FIELDS : DEFAULT_FIELDS;
 }
 
@@ -111,14 +232,58 @@ export const FakePostOptions = z
 	.object({
 		visibility: z.enum(["public", "private"]).default("public"),
 		title: z.string().max(100).optional(),
-		privacy: z.enum(["public", "friends", "only-me"]).optional(),
+		privacy: z
+			.enum(["public", "friends", "only-me", ...TIKTOK_PRIVACY])
+			.optional(),
 		allowComments: z.boolean().optional(),
 		duet: z.boolean().optional(),
 		commercial: z.boolean().optional(),
 		brand: z.string().max(100).optional(),
+		allowDuet: z.boolean().optional(),
+		allowStitch: z.boolean().optional(),
+		commercialContent: z.boolean().optional(),
+		ownBrand: z.boolean().optional(),
+		brandedContent: z.boolean().optional(),
 	})
 	.superRefine((value, ctx) => {
 		const record: Record<string, unknown> = value;
+		const tiktok =
+			TIKTOK_ONLY_KEYS.some((key) => record[key] !== undefined) ||
+			(value.privacy !== undefined &&
+				(TIKTOK_PRIVACY as readonly string[]).includes(value.privacy));
+		if (tiktok) {
+			if (
+				value.commercialContent === true &&
+				value.ownBrand !== true &&
+				value.brandedContent !== true
+			) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["commercialContent"],
+					message:
+						"You need to indicate if your content promotes yourself, a third party, or both.",
+				});
+			}
+			if (value.privacy === undefined) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["privacy"],
+					message: "Choose who can see this.",
+				});
+			}
+			if (
+				value.commercialContent === true &&
+				value.brandedContent === true &&
+				value.privacy === "SELF_ONLY"
+			) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["privacy"],
+					message: "Branded content cannot be private.",
+				});
+			}
+			return;
+		}
 		if (!KITCHEN_SINK_KEYS.some((key) => record[key] !== undefined)) return;
 		if (value.title === undefined || value.title.trim() === "") {
 			ctx.addIssue({

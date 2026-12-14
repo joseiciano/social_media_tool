@@ -389,3 +389,25 @@ export async function postOptionsFor(
 		}));
 	});
 }
+
+/** The stored caption of every post of the user with this email, oldest first, with the account handle. */
+export async function postCaptionsFor(
+	email: string,
+): Promise<{ handle: string; caption: string }[]> {
+	return withStepDb(dbConfig, async () => {
+		const result = await getDb().query(
+			`SELECT c.handle, p.caption
+			FROM post p
+			JOIN channel c ON c.id = p.channel_id
+			JOIN workspace w ON w.id = p.workspace_id
+			JOIN "user" u ON u.id = w.owner_user_id
+			WHERE u.email = $1
+			ORDER BY p.created_at, c.handle`,
+			[email],
+		);
+		return result.rows.map((row) => ({
+			handle: String(row.handle),
+			caption: String(row.caption),
+		}));
+	});
+}
