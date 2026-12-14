@@ -1,10 +1,16 @@
 import { env } from "cloudflare:workers";
 import { getDb } from "@app/db";
-import { beginUpload, completeUpload, uploadPart } from "@app/media";
+import {
+	beginUpload,
+	clearVideoUsage,
+	completeUpload,
+	registerVideoUsage,
+	uploadPart,
+} from "@app/media";
 import { buildMp4 } from "@app/media/testing";
 import { createTestUsers } from "@app/testing";
 import { createProfile } from "@app/workspace";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { buildMediaPage } from "./media-page";
 
 const users = createTestUsers({
@@ -15,6 +21,7 @@ const users = createTestUsers({
 const on = { ...env, DEV_ROUTES: "1" };
 
 afterAll(() => users.cleanup());
+afterEach(clearVideoUsage);
 
 async function addVideo(
 	workspaceId: string,
@@ -235,6 +242,42 @@ describe("buildMediaPage", () => {
 				profile: undefined,
 			});
 			expect(bobPage.videos[0]?.link?.label).toBe("Bob post");
+		});
+	});
+
+	it("shows usedBy only while a usage source is registered", async () => {
+		const alice = await users.create("alice");
+		await users.inRequest(async () => {
+			const profile = await getDb().query<{ id: string }>(
+				"SELECT id FROM profile WHERE workspace_id = $1",
+				[alice.workspaceId],
+			);
+			const used = await addVideo(
+				alice.workspaceId,
+				profile.rows[0]?.id as string,
+				"used.mp4",
+				{ finish: true },
+			);
+			const free = await addVideo(
+				alice.workspaceId,
+				profile.rows[0]?.id as string,
+				"free.mp4",
+				{ finish: true },
+			);
+			const page = () =>
+				buildMediaPage({
+					env,
+					workspaceId: alice.workspaceId,
+					profile: undefined,
+				});
+			expect((await page()).videos.map((v) => v.usedBy)).toEqual([null, null]);
+			registerVideoUsage({
+				name: "scheduler",
+				countActivePosts: async () => new Map([[used, 2]]),
+			});
+			const byId = new Map((await page()).videos.map((v) => [v.id, v]));
+			expect(byId.get(used)?.usedBy).toBe(2);
+			expect(byId.get(free)?.usedBy).toBe(0);
 		});
 	});
 });

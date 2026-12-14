@@ -6,8 +6,10 @@ import {
 	UnsupportedVideoTypeError,
 	UploadIncompleteError,
 	UploadPartSizeError,
+	VideoInUseError,
 	VideoNotFoundError,
 	VideoNotUploadingError,
+	VideoStillUploadingError,
 	VideoTooLargeError,
 	WorkspaceDeletingError,
 } from "@app/media";
@@ -51,6 +53,8 @@ function map(error: unknown): Mapped | null {
 	if (
 		error instanceof StorageFullError ||
 		error instanceof VideoNotUploadingError ||
+		error instanceof VideoInUseError ||
+		error instanceof VideoStillUploadingError ||
 		error instanceof WorkspaceDeletingError
 	) {
 		return { status: 409, code: error.code, message: error.message };

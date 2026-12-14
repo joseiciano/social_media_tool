@@ -1,6 +1,8 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "../../components/empty-state";
+import { deleteFailureMessage } from "../../components/media/delete-failure";
+import { DeleteVideoDialog } from "../../components/media/delete-video-dialog";
 import { checkFile } from "../../components/media/file-check";
 import { MediaHeader } from "../../components/media/media-header";
 import { UploadControl } from "../../components/media/upload-control";
@@ -20,7 +22,9 @@ import {
 	beginUpload,
 	cancelUpload,
 	completeUpload,
+	deleteVideo,
 	listMediaPage,
+	type ReadyVideo,
 } from "../../server/media";
 
 export const Route = createFileRoute("/_app/media")({
@@ -44,6 +48,10 @@ function MediaPage() {
 	const [uploads, setUploads] = useState<UploadingVideo[]>([]);
 	const [message, setMessage] = useState<PageMessage | null>(null);
 	const controllers = useRef(new Map<string, AbortController>());
+	const headingRef = useRef<HTMLHeadingElement | null>(null);
+	const [deleting, setDeleting] = useState<ReadyVideo | null>(null);
+	const [deletePending, setDeletePending] = useState(false);
+	const [deleteError, setDeleteError] = useState<string | null>(null);
 
 	useEffect(() => {
 		const running = controllers.current;
@@ -105,12 +113,32 @@ function MediaPage() {
 		}
 	}
 
+	async function confirmDelete() {
+		if (!deleting) return;
+		setDeleteError(null);
+		setDeletePending(true);
+		const failure = await deleteVideo({ data: { videoId: deleting.id } }).then(
+			() => null,
+			(reason: unknown) => reason,
+		);
+		if (failure === null) {
+			setDeleting(null);
+			setDeletePending(false);
+			await router.invalidate().catch(() => undefined);
+			setMessage({ kind: "ok", text: "Video deleted." });
+			headingRef.current?.focus();
+			return;
+		}
+		setDeleteError(await deleteFailureMessage(failure));
+		setDeletePending(false);
+	}
+
 	const profileLabel = selected ? selected.name : "All profiles";
 	const empty = videos.length === 0 && visibleUploads.length === 0;
 
 	return (
 		<>
-			<MediaHeader profileLabel={profileLabel}>
+			<MediaHeader profileLabel={profileLabel} headingRef={headingRef}>
 				<UploadControl
 					profiles={profiles}
 					selected={selected}
@@ -141,10 +169,23 @@ function MediaPage() {
 							video={video}
 							profile={profileOf(video.profileId)}
 							showProfile={!selected}
+							onDelete={(target) => {
+								setDeleteError(null);
+								setDeleting(target);
+							}}
 						/>
 					))}
 				</ul>
 			)}
+			{deleting ? (
+				<DeleteVideoDialog
+					name={deleting.name}
+					pending={deletePending}
+					error={deleteError}
+					onConfirm={() => void confirmDelete()}
+					onCancel={() => setDeleting(null)}
+				/>
+			) : null}
 		</>
 	);
 }
