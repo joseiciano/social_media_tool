@@ -6,8 +6,10 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { AccountMenu } from "../components/account-menu";
+import { ComposerDialog } from "../components/composer/composer-dialog";
 import { Icon } from "../components/icon";
 import { Logo } from "../components/logo";
+import { NewPostLink } from "../components/new-post-link";
 import { ProfileList } from "../components/profile-list";
 import { Sidebar } from "../components/sidebar";
 import { ALL_PROFILES, ProfileSearch } from "../lib/search-schema";
@@ -43,6 +45,9 @@ export const Route = createFileRoute("/_app")({
 function AppShell() {
 	const { email, profiles } = Route.useRouteContext();
 	const profile = Route.useSearch({ select: (s) => s.profile ?? ALL_PROFILES });
+	const composing = Route.useSearch({ select: (s) => s.compose === true });
+	const navigate = Route.useNavigate();
+	const hasAccounts = profiles.some((p) => p.accountCount > 0);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const menuButtonRef = useRef<HTMLButtonElement>(null);
 	const mainRef = useRef<HTMLElement>(null);
@@ -97,6 +102,14 @@ function AppShell() {
 				id={SIDEBAR_ID}
 				open={menuOpen}
 				profile={profile}
+				primaryAction={
+					hasAccounts ? (
+						<NewPostLink
+							onOpen={() => setMenuOpen(false)}
+							className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+						/>
+					) : null
+				}
 				profiles={
 					profiles.length > 0 ? (
 						<ProfileList profiles={profiles} selected={profile} />
@@ -112,6 +125,26 @@ function AppShell() {
 			>
 				<Outlet />
 			</main>
+			{hasAccounts ? (
+				<ComposerDialog
+					open={composing}
+					initialProfile={profile === ALL_PROFILES ? undefined : profile}
+					onClose={() =>
+						void navigate({
+							search: (prev: Record<string, unknown>) => ({
+								...prev,
+								compose: undefined,
+							}),
+						})
+					}
+					onScheduled={(count, profileId) =>
+						void navigate({
+							to: "/queue",
+							search: { profile: profileId, scheduled: count },
+						})
+					}
+				/>
+			) : null}
 		</div>
 	);
 }

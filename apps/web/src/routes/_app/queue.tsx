@@ -7,7 +7,9 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { scheduledMessage } from "../../components/composer/composer-model";
 import { EmptyState } from "../../components/empty-state";
+import { NewPostLink } from "../../components/new-post-link";
 import { DayList } from "../../components/queue/day-list";
 import { PostDetailsDialog } from "../../components/queue/post-details";
 import {
@@ -73,6 +75,15 @@ function QueuePage() {
 	const widened = useRef(false);
 
 	useEffect(() => {
+		if (search.scheduled === undefined) return;
+		setMessage({ kind: "ok", text: scheduledMessage(search.scheduled) });
+		void navigate({
+			search: (prev) => ({ ...prev, scheduled: undefined }),
+			replace: true,
+		});
+	}, [search.scheduled, navigate]);
+
+	useEffect(() => {
 		const text = statusChanges(previous.current, data.posts);
 		previous.current = data.posts;
 		if (text) setMessage({ kind: "ok", text });
@@ -134,6 +145,11 @@ function QueuePage() {
 					icon="queue"
 					title="Nothing scheduled"
 					description="Your scheduled and published posts show here. Connect a channel and upload a video to schedule your first post."
+					action={
+						profiles.some((p) => p.accountCount > 0) ? (
+							<NewPostLink className="inline-flex items-center gap-2 rounded-lg bg-indigo-700 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600" />
+						) : null
+					}
 				/>
 			) : (
 				<>

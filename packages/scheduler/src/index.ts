@@ -5,6 +5,15 @@ export {
 	type PostProblem,
 } from "./checks";
 export {
+	type CheckComposerInput,
+	type ComposerAccount,
+	type ComposerCheckLine,
+	type ComposerProfileData,
+	type ComposerVideo,
+	checkComposer,
+	getComposerData,
+} from "./composer-data";
+export {
 	DuplicatePostError,
 	type FailedTarget,
 	PostChangedError,
@@ -55,13 +64,11 @@ export {
 	type QueueStatusFilter,
 } from "./queue-window";
 export {
-	MAX_LEAD_MS,
-	MAX_TARGETS,
-	MIN_LEAD_MS,
 	type SchedulePostsInput,
 	type SchedulePostsOptions,
 	schedulePosts,
 } from "./schedule";
+export { MAX_LEAD_MS, MAX_TARGETS, MIN_LEAD_MS } from "./schedule-window";
 export { MAX_STUCK_CHECKS, markStuckPosts } from "./stuck";
 export {
 	createVideoProxy,

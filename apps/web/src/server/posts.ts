@@ -1,8 +1,19 @@
-import { getPostDetails, listPosts as listPostsFor } from "@app/scheduler";
+import { env } from "cloudflare:workers";
+import {
+	checkComposer as checkComposerFor,
+	getComposerData as getComposerDataFor,
+	getPostDetails,
+	listPosts as listPostsFor,
+	MAX_TARGETS,
+	ScheduleRefusedError,
+	schedulePosts as schedulePostsFor,
+} from "@app/scheduler";
 import { QUEUE_STATUS_FILTERS, QueueSince } from "@app/scheduler/queue-window";
+import { listProfiles as listProfilesFor } from "@app/workspace";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { ALL_PROFILES } from "../lib/search-schema";
+import { currentRequestId } from "../request-log";
 import { sessionMiddleware } from "../session-fn";
 
 export type { ListPostsResult, QueuePost } from "@app/scheduler";
@@ -70,3 +81,122 @@ export const getPost = createServerFn({ method: "GET" })
 	.handler(({ context, data }) =>
 		getPostDetails(context.session.workspaceId, data.postId),
 	);
+
+function invalid(code: string, message: string): never {
+	throw Response.json({ error: { code, message } }, { status: 400 });
+}
+
+const ComposerDataInput = z.object({ profile: z.uuid().optional() });
+
+/**
+ * What the composer shows: the workspace's profiles, the chosen one (the asked profile when it is the
+ * workspace's, else the first) with its ready videos and its accounts. Takes no workspace id: the session decides.
+ */
+export const getComposerData = createServerFn({ method: "GET" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => {
+		const parsed = ComposerDataInput.safeParse(data ?? {});
+		if (parsed.success) return parsed.data;
+		return invalid("INVALID_COMPOSER", "This profile is not valid.");
+	})
+	.handler(async ({ context, data }) => {
+		const { workspaceId } = context.session;
+		const profiles = await listProfilesFor(workspaceId);
+		const chosen =
+			profiles.find((profile) => profile.id === data.profile) ?? profiles[0];
+		const content = chosen
+			? await getComposerDataFor({ env, workspaceId, profileId: chosen.id })
+			: null;
+		return {
+			profiles,
+			profileId: chosen?.id ?? null,
+			videos: content?.videos ?? [],
+			accounts: content?.accounts ?? [],
+		};
+	});
+
+export type {
+	ComposerAccount,
+	ComposerCheckLine,
+	ComposerVideo,
+} from "@app/scheduler";
+
+const CheckComposerInput = z.object({
+	profileId: z.uuid(),
+	videoId: z.uuid().nullable(),
+	channelIds: z.array(z.uuid()).max(MAX_TARGETS),
+	caption: z.string().max(20_000),
+});
+
+/** One check line for each chosen account. Takes no workspace id: the session decides. */
+export const checkComposer = createServerFn({ method: "POST" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => {
+		const parsed = CheckComposerInput.safeParse(data);
+		if (parsed.success) return parsed.data;
+		return invalid("INVALID_COMPOSER", "These post details are not valid.");
+	})
+	.handler(({ context, data }) =>
+		checkComposerFor(
+			{ ...data, workspaceId: context.session.workspaceId },
+			{ env },
+		),
+	);
+
+const SchedulePostsInput = z.object({
+	submissionId: z.uuid(),
+	profileId: z.uuid(),
+	videoId: z.uuid(),
+	channelIds: z.array(z.uuid()).min(1).max(MAX_TARGETS),
+	caption: z.string().max(20_000),
+	scheduledAt: z.iso.datetime(),
+});
+
+const REFUSAL_STATUS: Partial<Record<ScheduleRefusedError["code"], number>> = {
+	target_changed: 409,
+	checks_failed: 422,
+	schedule_failed: 500,
+	workspace_deleting: 409,
+};
+
+function refusalResponse(error: ScheduleRefusedError): Response {
+	const problems = error.failedTargets.flatMap((target) =>
+		(target.problems ?? []).map((problem) => problem.message),
+	);
+	const message =
+		error.code === "checks_failed" && problems.length > 0
+			? Array.from(new Set(problems)).join(" ")
+			: error.message;
+	return Response.json(
+		{ error: { code: error.code.toUpperCase(), message } },
+		{ status: REFUSAL_STATUS[error.code] ?? 400 },
+	);
+}
+
+/** Schedule one video to the chosen accounts of a profile: one post each. Takes no workspace id: the session decides. */
+export const schedulePosts = createServerFn({ method: "POST" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => {
+		const parsed = SchedulePostsInput.safeParse(data);
+		if (parsed.success) return parsed.data;
+		return invalid("INVALID_POST", "These post details are not valid.");
+	})
+	.handler(async ({ context, data }) => {
+		try {
+			return await schedulePostsFor(
+				{
+					workspaceId: context.session.workspaceId,
+					submissionId: data.submissionId,
+					profileId: data.profileId,
+					videoId: data.videoId,
+					caption: data.caption,
+					scheduledAt: new Date(data.scheduledAt),
+					targets: data.channelIds.map((channelId) => ({ channelId })),
+				},
+				{ env, requestId: currentRequestId() },
+			);
+		} catch (error) {
+			if (error instanceof ScheduleRefusedError) throw refusalResponse(error);
+			throw error;
+		}
+	});

@@ -1,9 +1,12 @@
+import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icon";
 
 export type EmptyStateProps = {
 	icon: IconName;
 	title: string;
 	description: string;
+	/** A button or link under the text. */
+	action?: ReactNode;
 };
 
 export function EmptyState(props: EmptyStateProps) {
@@ -16,6 +19,7 @@ export function EmptyState(props: EmptyStateProps) {
 			<p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
 				{props.description}
 			</p>
+			{props.action ? <div className="mt-4">{props.action}</div> : null}
 		</div>
 	);
 }

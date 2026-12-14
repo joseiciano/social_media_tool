@@ -31,7 +31,7 @@ export type CheckPostInput = {
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** Caption length: the adapter's own count when it has one, else graphemes. */
-function captionLength(
+export function captionLength(
 	adapter: ProviderAdapter,
 	platform: PlatformId,
 	caption: string,
