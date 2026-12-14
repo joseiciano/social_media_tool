@@ -1,3 +1,4 @@
+export { cleanupMedia, summarizeMedia } from "./account-deletion";
 export {
 	type CheckedVideo,
 	type CheckResult,

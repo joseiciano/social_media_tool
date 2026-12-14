@@ -1,4 +1,5 @@
 import { cleanupConnections, summarizeConnections } from "@app/connections";
+import { cleanupMedia, summarizeMedia } from "@app/media";
 import { registerAccountCleanup, summarizeProfiles } from "@app/workspace";
 
 /**
@@ -11,4 +12,10 @@ registerAccountCleanup({
 	phase: "revoke",
 	summarize: (workspaceId) => summarizeConnections(workspaceId),
 	cleanup: (workspaceId) => cleanupConnections(workspaceId),
+});
+registerAccountCleanup({
+	name: "media",
+	phase: "storage",
+	summarize: (workspaceId) => summarizeMedia(workspaceId),
+	cleanup: (workspaceId) => cleanupMedia(workspaceId),
 });

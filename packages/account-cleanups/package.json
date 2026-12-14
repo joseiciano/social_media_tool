@@ -10,6 +10,7 @@
 	},
 	"dependencies": {
 		"@app/connections": "workspace:*",
+		"@app/media": "workspace:*",
 		"@app/workspace": "workspace:*"
 	},
 	"devDependencies": {
