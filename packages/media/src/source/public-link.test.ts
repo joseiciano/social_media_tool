@@ -163,7 +163,9 @@ describe("publicUrl and the public route", () => {
 			const flipped = tamperMac(macA);
 			const bad = [
 				withSegment(`${idA}.${flipped}`),
-				withSegment(`${idA.slice(0, -1)}0.${macA}`),
+				withSegment(
+					`${idA.slice(0, -1)}${idA.endsWith("0") ? "1" : "0"}.${macA}`,
+				),
 				withSegment(`${idB}.${macA}`),
 				withSegment("garbage"),
 				withSegment(`${idA}.short`),

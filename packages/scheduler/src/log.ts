@@ -8,6 +8,12 @@ type PostLogFields = {
 	requestId?: string;
 	/** `post_links_released`: how many links the release deleted. */
 	count?: number;
+	/** `post_failed`: the end kind. */
+	errorKind?: string;
+	/** `post_late`: milliseconds between `scheduled_at` and the start. */
+	delayMs?: number;
+	/** `post_stuck`: the status of the publish instance. */
+	jobStatus?: string;
 };
 
 /**
@@ -20,7 +26,10 @@ export function logPostEvent(
 		| "post_published"
 		| "post_links_released"
 		| "post_scheduled"
-		| "post_checked_failed",
+		| "post_checked_failed"
+		| "post_failed"
+		| "post_late"
+		| "post_stuck",
 	fields: PostLogFields,
 ): void {
 	console.log(JSON.stringify({ level: "info", msg, ...fields }));

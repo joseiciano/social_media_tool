@@ -1,9 +1,12 @@
 import {
 	bindPublishCtx,
+	ChannelNotFoundError,
 	createKeyRing,
 	getAdapter,
 	getChannel,
+	type PlatformId,
 	providerDisplayName,
+	ReconnectNeededError,
 	type VendorStepJob,
 	withChannelCredential,
 } from "@app/connections";
@@ -15,16 +18,25 @@ import { checkPost } from "./checks";
 import { PostChangedError } from "./errors";
 import { logPostEvent } from "./log";
 import {
+	type FailedOutcome,
+	outcomeOf,
+	VIDEO_MISSING_OUTCOME,
+} from "./outcome";
+import {
 	claimPost,
 	getPost,
 	isPostCurrent,
 	markFailed,
 	markPublished,
 	type PostErrorKind,
+	type PostRecord,
 } from "./post-store";
 import { createVideoProxy, linkLabelFor } from "./video-proxy";
 
 export const PUBLISH_POST_JOB_TYPE = "publish-post";
+
+/** A job that starts later than this after `scheduled_at` logs `post_late`. */
+const LATE_AFTER_MS = 5 * 60 * 1000;
 
 export const PublishPostPayload = z.object({
 	workspaceId: z.uuid(),
@@ -50,7 +62,9 @@ type Claimed =
 			channelId: string;
 			videoId: string | null;
 			idempotencyKey: string;
-			platform: string;
+			platform: PlatformId;
+			handle: string;
+			delayMs: number;
 	  };
 
 async function keyRingOf(env: Env) {
@@ -62,10 +76,21 @@ async function keyRingOf(env: Env) {
 	});
 }
 
+type Published = { externalPostId: string; url: string | null };
+
+/** What `finish` writes. Plain data: it is a step input and result. */
+type EndState =
+	| ({ kind: "published" } & Published)
+	| ({ kind: "failed" } & FailedOutcome);
+
+/** A failure is typed only when the error leaves a step; the body never trusts a vendor message. */
+type SignIn = { ok: true } | { ok: false; gone: boolean };
+
 /**
  * The publish run. `adapterOf` is injectable so a test can pass a scripted adapter, as
- * `refreshForExpiry` does. Steps: `claim`, `sign-in`, the adapter's own steps, `finish`.
+ * `refreshForExpiry` does. Steps: `claim`, `check`, `sign-in`, the adapter's own steps, `finish`.
  * The credential lives in the job body only: it is never a step result, a payload field or a log field.
+ * Every end goes through one `finish` step: the end state and the release of the public links.
  */
 export async function runPublish(
 	payload: PublishPostPayload,
@@ -89,6 +114,8 @@ export async function runPublish(
 					videoId: post.videoId,
 					idempotencyKey: post.idempotencyKey,
 					platform: channel.platform,
+					handle: channel.handle,
+					delayMs: Date.now() - post.scheduledAt.getTime(),
 				};
 			}),
 	);
@@ -103,6 +130,18 @@ export async function runPublish(
 		jobId,
 	};
 	logPostEvent("post_claimed", logIds);
+	if (claim.delayMs > LATE_AFTER_MS) {
+		logPostEvent("post_late", { ...logIds, delayMs: claim.delayMs });
+	}
+	const platformName = providerDisplayName(claim.platform);
+	const outcomeContext = { platformName, handle: claim.handle };
+	const finish = (end: EndState) =>
+		finishPost(ctx, db, { payload, idempotencyKey, channelId, logIds }, end);
+
+	if (videoId === null) {
+		await finish({ kind: "failed", ...VIDEO_MISSING_OUTCOME });
+		return;
+	}
 
 	const checked = await ctx.step(
 		"check",
@@ -129,86 +168,197 @@ export async function runPublish(
 	const keyRing = await keyRingOf(env);
 	const deps = { env, keyRing, jobId };
 
-	await ctx.step("sign-in", () =>
-		withStepDb(db, () =>
-			withChannelCredential(deps, channelId, workspaceId, async () => ({
-				signedIn: true,
-			})),
-		),
-	);
-
-	const session = await withStepDb(db, () =>
-		withChannelCredential(
-			deps,
-			channelId,
-			workspaceId,
-			async (_adapter, cred, channel, adapterCtx) => ({
-				cred,
-				channel,
-				adapterCtx,
+	const signedIn = await ctx.step(
+		"sign-in",
+		(): Promise<SignIn> =>
+			withStepDb(db, async () => {
+				try {
+					await withChannelCredential(
+						deps,
+						channelId,
+						workspaceId,
+						async () => ({
+							signedIn: true,
+						}),
+					);
+					return { ok: true };
+				} catch (error) {
+					if (error instanceof ReconnectNeededError) {
+						return { ok: false, gone: false };
+					}
+					if (error instanceof ChannelNotFoundError) {
+						return { ok: false, gone: true };
+					}
+					throw error;
+				}
 			}),
-		),
 	);
-	const { cred, channel, adapterCtx } = session;
-	const adapter = adapterOf(channel.provider, env);
+	if (!signedIn.ok) {
+		await finish({
+			kind: "failed",
+			...outcomeOf(
+				signedIn.gone
+					? new Error("channel gone")
+					: new ReconnectNeededError({ message: "sign-in" }),
+				outcomeContext,
+			),
+		});
+		return;
+	}
 
-	const jobWithDb: VendorStepJob = {
-		step: (name, callback, overrides) =>
-			ctx.step(name, () => withStepDb(db, callback), overrides),
-		sleep: ctx.sleep,
-		log: ctx.log,
-	};
-	const platformName = providerDisplayName(channel.platform);
-	const post = await withStepDb(db, () => getPost(workspaceId, postId));
-	if (!post) return;
-	const video = await createVideoProxy({
-		env,
-		db,
-		workspaceId,
-		videoId: requireVideoId(videoId),
-		linkOwner: idempotencyKey,
-		linkLabel: linkLabelFor(platformName, channel.publishVia),
-	});
-	const result = await adapter.publish(
-		bindPublishCtx(adapterCtx, jobWithDb),
-		{
-			channel,
-			video,
-			caption: post.caption,
-			options: post.options,
-			idempotencyKey,
-		},
-		cred,
-	);
+	let end: EndState;
+	try {
+		const session = await withStepDb(db, () =>
+			withChannelCredential(
+				deps,
+				channelId,
+				workspaceId,
+				async (_adapter, cred, channel, adapterCtx) => ({
+					cred,
+					channel,
+					adapterCtx,
+				}),
+			),
+		);
+		const { cred, channel, adapterCtx } = session;
+		const adapter = adapterOf(channel.provider, env);
+		const jobWithDb: VendorStepJob = {
+			step: (name, callback, overrides) =>
+				ctx.step(name, () => withStepDb(db, callback), overrides),
+			sleep: ctx.sleep,
+			log: ctx.log,
+		};
+		const post = await withStepDb(db, () => getPost(workspaceId, postId));
+		if (!post) return;
+		const video = await createVideoProxy({
+			env,
+			db,
+			workspaceId,
+			videoId,
+			linkOwner: idempotencyKey,
+			linkLabel: linkLabelFor(platformName, channel.publishVia),
+		});
+		const result = await adapter.publish(
+			bindPublishCtx(adapterCtx, jobWithDb),
+			{
+				channel,
+				video,
+				caption: post.caption,
+				options: post.options,
+				idempotencyKey,
+			},
+			cred,
+		);
+		end = {
+			kind: "published",
+			externalPostId: result.externalPostId,
+			url: result.url,
+		};
+	} catch (error) {
+		end = { kind: "failed", ...outcomeOf(error, outcomeContext) };
+	}
+	await finish(end);
+}
 
+type FinishInput = {
+	payload: PublishPostPayload;
+	idempotencyKey: string;
+	channelId: string;
+	logIds: Parameters<typeof logPostEvent>[1];
+};
+
+/**
+ * The one end step. Writes the end state, marks the credential on a rejected sign-in, and releases the
+ * public links of the post for every outcome. A rerun changes nothing: the guarded update finds the same
+ * end state, and a delete of no links is a no-op. When the post is gone (its channel was deleted), nothing
+ * is written and only the links are released.
+ */
+async function finishPost(
+	ctx: JobContext,
+	db: DbConfig,
+	input: FinishInput,
+	end: EndState,
+): Promise<void> {
+	const { workspaceId, postId, version } = input.payload;
+	const { logIds, idempotencyKey, channelId } = input;
 	await ctx.step("finish", () =>
 		withStepDb(db, async () => {
-			try {
-				await markPublished({
-					workspaceId,
-					postId,
-					version,
-					externalPostId: result.externalPostId,
-					externalUrl: result.url,
-				});
-			} catch (error) {
-				// A retried step finds the post already published with this id.
-				const current = await getPost(workspaceId, postId);
-				const same =
-					current?.status === "published" &&
-					current.externalPostId === result.externalPostId;
-				if (!(error instanceof PostChangedError) || !same) throw error;
+			if (end.kind === "failed" && end.reconnect) {
+				await markCredentialRejected(ctx, workspaceId, channelId);
 			}
-			logPostEvent("post_published", logIds);
+			try {
+				if (end.kind === "published") {
+					await markPublished({
+						workspaceId,
+						postId,
+						version,
+						externalPostId: end.externalPostId,
+						externalUrl: end.url,
+					});
+				} else {
+					await markFailed({
+						workspaceId,
+						postId,
+						version,
+						errorKind: end.errorKind,
+						errorMessage: end.errorMessage,
+					});
+				}
+				logPostEvent(
+					end.kind === "published" ? "post_published" : "post_failed",
+					end.kind === "published"
+						? logIds
+						: { ...logIds, errorKind: end.errorKind },
+				);
+			} catch (error) {
+				if (!(error instanceof PostChangedError)) throw error;
+				// A retried step finds the post already at this end state; a deleted post has nothing to write.
+				const current = await getPost(workspaceId, postId);
+				if (current && !holdsEndState(current, end)) throw error;
+			}
 			const count = await releasePublicLinks({
 				workspaceId,
 				linkOwner: idempotencyKey,
-				jobId,
+				jobId: ctx.jobId,
 			});
 			logPostEvent("post_links_released", { ...logIds, count });
-			return { outcome: "published" };
+			return { outcome: end.kind };
 		}),
 	);
+}
+
+function holdsEndState(current: PostRecord, end: EndState): boolean {
+	if (end.kind === "published") {
+		return (
+			current.status === "published" &&
+			current.externalPostId === end.externalPostId
+		);
+	}
+	return current.status === "failed" && current.errorKind === end.errorKind;
+}
+
+/** `withChannelCredential` with a callback that throws the vendor's rejection: it marks the credential `reconnect_needed`. */
+async function markCredentialRejected(
+	ctx: JobContext,
+	workspaceId: string,
+	channelId: string,
+): Promise<void> {
+	const deps = {
+		env: ctx.env,
+		keyRing: await keyRingOf(ctx.env),
+		jobId: ctx.jobId,
+	};
+	try {
+		await withChannelCredential(deps, channelId, workspaceId, async () => {
+			throw new ReconnectNeededError({
+				message: "The platform rejected the sign-in.",
+			});
+		});
+	} catch (error) {
+		if (error instanceof ReconnectNeededError) return;
+		if (error instanceof ChannelNotFoundError) return;
+		throw error;
+	}
 }
 
 type CheckStep = { ok: boolean; problems: { code: string; message: string }[] };
@@ -251,13 +401,6 @@ async function failCheck(
 			return { outcome: "failed" };
 		}),
 	);
-}
-
-function requireVideoId(videoId: string | null): string {
-	if (videoId === null) {
-		throw new Error("The post has no video.");
-	}
-	return videoId;
 }
 
 /** Builds a publish job. The real one is `publishPostJob`; tests pass another `type` and a scripted `adapterOf`. */
