@@ -11,9 +11,17 @@ import { type DbConfig, withStepDb } from "@app/db";
 import { defineJob, type JobContext } from "@app/jobs";
 import { releasePublicLinks } from "@app/media";
 import { z } from "zod";
+import { checkPost } from "./checks";
 import { PostChangedError } from "./errors";
 import { logPostEvent } from "./log";
-import { claimPost, getPost, isPostCurrent, markPublished } from "./post-store";
+import {
+	claimPost,
+	getPost,
+	isPostCurrent,
+	markFailed,
+	markPublished,
+	type PostErrorKind,
+} from "./post-store";
 import { createVideoProxy, linkLabelFor } from "./video-proxy";
 
 export const PUBLISH_POST_JOB_TYPE = "publish-post";
@@ -96,6 +104,28 @@ export async function runPublish(
 	};
 	logPostEvent("post_claimed", logIds);
 
+	const checked = await ctx.step(
+		"check",
+		(): Promise<CheckStep> =>
+			withStepDb(db, async () => {
+				const post = await getPost(workspaceId, postId);
+				if (!post || post.videoId === null) return { ok: true, problems: [] };
+				return checkPost({
+					env,
+					workspaceId,
+					channelId,
+					videoId: post.videoId,
+					caption: post.caption,
+					options: post.options,
+					adapterOf,
+				});
+			}),
+	);
+	if (!checked.ok) {
+		await failCheck(ctx, db, payload, logIds, checked.problems);
+		return;
+	}
+
 	const keyRing = await keyRingOf(env);
 	const deps = { env, keyRing, jobId };
 
@@ -177,6 +207,48 @@ export async function runPublish(
 			});
 			logPostEvent("post_links_released", { ...logIds, count });
 			return { outcome: "published" };
+		}),
+	);
+}
+
+type CheckStep = { ok: boolean; problems: { code: string; message: string }[] };
+
+/** Ends the post as `failed` with the problems' sentences. No platform call was made. */
+async function failCheck(
+	ctx: JobContext,
+	db: DbConfig,
+	payload: PublishPostPayload,
+	logIds: Parameters<typeof logPostEvent>[1],
+	problems: CheckStep["problems"],
+): Promise<void> {
+	const { workspaceId, postId, version } = payload;
+	const errorKind: PostErrorKind = problems.some(
+		(problem) => problem.code === "reconnect_needed",
+	)
+		? "reconnect_needed"
+		: "check_failed";
+	const errorMessage = problems.map((problem) => problem.message).join(" ");
+	await ctx.step("finish", () =>
+		withStepDb(db, async () => {
+			try {
+				await markFailed({
+					workspaceId,
+					postId,
+					version,
+					errorKind,
+					errorMessage,
+				});
+			} catch (error) {
+				const current = await getPost(workspaceId, postId);
+				if (
+					!(error instanceof PostChangedError) ||
+					current?.status !== "failed"
+				) {
+					throw error;
+				}
+			}
+			logPostEvent("post_checked_failed", logIds);
+			return { outcome: "failed" };
 		}),
 	);
 }
