@@ -127,6 +127,16 @@ describe("warningOf", () => {
 		);
 	});
 
+	it("shows the processing line of a publishing TikTok post", () => {
+		const publishing = post({ status: "publishing" });
+		publishing.account.platform = "tiktok";
+		expect(warningOf(publishing)).toEqual({
+			kind: "processing",
+			text: "TikTok is processing this video. This can take a few minutes.",
+		});
+		expect(warningOf(post({ status: "publishing" }))).toBeNull();
+	});
+
 	it("shows nothing for other posts", () => {
 		const published = post({ status: "published" });
 		published.account.signIn = "reconnect_needed";

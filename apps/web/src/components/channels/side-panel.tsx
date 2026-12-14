@@ -29,9 +29,16 @@ function trapTab(event: KeyboardEvent<HTMLDialogElement>) {
 	}
 }
 
+const BASE_CLASS =
+	"fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
+const SIDE_CLASS =
+	"md:inset-y-0 md:right-0 md:left-auto md:mr-0 md:h-dvh md:max-h-none md:w-[28rem] md:max-w-none md:rounded-none md:border-y-0 md:border-r-0";
+
 /**
  * A modal panel: a right-hand side panel from 768px, a dialog on a phone. It traps focus, closes on
  * Escape or the Close button and gives focus back to the element that opened it.
+ * `placement="center"` shows a centered dialog on every width (the post details); `fallbackFocus`
+ * names where focus goes when the opener is gone or was the page itself (opened from an address).
  * Tickets 07, 09 and 11 reuse it.
  */
 export function SidePanel(props: {
@@ -39,8 +46,10 @@ export function SidePanel(props: {
 	title: string;
 	onClose: () => void;
 	children: ReactNode;
+	placement?: "side" | "center";
+	fallbackFocus?: () => HTMLElement | null;
 }) {
-	const { open, onClose } = props;
+	const { open, onClose, fallbackFocus } = props;
 	const dialogRef = useRef<HTMLDialogElement | null>(null);
 	const openerRef = useRef<HTMLElement | null>(null);
 	const titleId = useId();
@@ -49,9 +58,10 @@ export function SidePanel(props: {
 		const dialog = dialogRef.current;
 		if (!dialog) return;
 		if (open && !dialog.open) {
+			const active = document.activeElement;
 			openerRef.current =
-				document.activeElement instanceof HTMLElement
-					? document.activeElement
+				active instanceof HTMLElement && active !== document.body
+					? active
 					: null;
 			dialog.showModal();
 		}
@@ -60,8 +70,9 @@ export function SidePanel(props: {
 			const opener = openerRef.current;
 			openerRef.current = null;
 			if (opener?.isConnected) opener.focus();
+			else fallbackFocus?.()?.focus();
 		}
-	}, [open]);
+	}, [open, fallbackFocus]);
 
 	return (
 		<dialog
@@ -72,7 +83,7 @@ export function SidePanel(props: {
 				onClose();
 			}}
 			onKeyDown={trapTab}
-			className="fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 md:inset-y-0 md:right-0 md:left-auto md:mr-0 md:h-dvh md:max-h-none md:w-[28rem] md:max-w-none md:rounded-none md:border-y-0 md:border-r-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+			className={`${BASE_CLASS} ${props.placement === "center" ? "" : SIDE_CLASS}`}
 		>
 			<div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-700">
 				<h2 id={titleId} className="text-base font-semibold">

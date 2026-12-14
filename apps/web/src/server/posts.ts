@@ -1,4 +1,4 @@
-import { listPosts as listPostsFor } from "@app/scheduler";
+import { getPostDetails, listPosts as listPostsFor } from "@app/scheduler";
 import { QUEUE_STATUS_FILTERS, QueueSince } from "@app/scheduler/queue-window";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -42,4 +42,31 @@ export const listPosts = createServerFn({ method: "GET" })
 			status: data.status,
 			since: data.since,
 		}),
+	);
+
+export type { PostDetails } from "@app/scheduler";
+
+const GetPostInput = z.object({ postId: z.uuid() });
+
+/**
+ * One post of the session workspace for the details dialog, or null when it does not exist or
+ * belongs to another workspace. Takes no workspace id: the session decides.
+ */
+export const getPost = createServerFn({ method: "GET" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => {
+		const parsed = GetPostInput.safeParse(data);
+		if (parsed.success) return parsed.data;
+		throw Response.json(
+			{
+				error: {
+					code: "INVALID_POST_ID",
+					message: "This post id is not valid.",
+				},
+			},
+			{ status: 400 },
+		);
+	})
+	.handler(({ context, data }) =>
+		getPostDetails(context.session.workspaceId, data.postId),
 	);
