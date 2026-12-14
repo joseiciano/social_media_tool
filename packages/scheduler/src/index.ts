@@ -13,6 +13,13 @@ export {
 	ScheduleRefusedError,
 } from "./errors";
 export {
+	ListPostsInput,
+	type ListPostsResult,
+	listPosts,
+	type QueueCounts,
+	type QueuePost,
+} from "./list-posts";
+export {
 	cancelPost,
 	claimPost,
 	deleteScheduledPost,
@@ -38,6 +45,14 @@ export {
 	publishPostJobId,
 	runPublish,
 } from "./publish-job";
+export {
+	QUEUE_STATUS_FILTERS,
+	QUEUE_WINDOW_DAYS,
+	QUEUE_WINDOW_MAX_DAYS,
+	QUEUE_WINDOW_STEP_DAYS,
+	QueueSince,
+	type QueueStatusFilter,
+} from "./queue-window";
 export {
 	MAX_LEAD_MS,
 	MAX_TARGETS,

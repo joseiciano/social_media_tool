@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ProfileSearch, profileSearch } from "./search-schema";
+import { ProfileSearch, profileSearch, QueueSearch } from "./search-schema";
 
 const ID = "6f1c1b0e-3b1a-4c53-9c59-0d6f6a3f5a11";
 
@@ -21,5 +21,31 @@ describe("profileSearch", () => {
 	it("clears the parameter for all", () => {
 		expect(profileSearch("all")).toEqual({ profile: undefined });
 		expect(profileSearch(ID)).toEqual({ profile: ID });
+	});
+});
+
+describe("QueueSearch", () => {
+	it("keeps a known status, a post id and a step of 14 days", () => {
+		expect(
+			QueueSearch.parse({ status: "failed", post: ID, since: 28 }),
+		).toEqual({
+			status: "failed",
+			post: ID,
+			since: 28,
+		});
+		expect(QueueSearch.parse({ since: 364 }).since).toBe(364);
+	});
+
+	it("drops an unknown status, so the page shows All", () => {
+		for (const status of ["publishing", "cancelled", "", 3, null]) {
+			expect(QueueSearch.parse({ status }).status).toBeUndefined();
+		}
+	});
+
+	it("drops a since that is not a step of 14 up to 365, and a post that is not an id", () => {
+		for (const since of [0, 7, 15, 378, 400, -14, "14", 14.5]) {
+			expect(QueueSearch.parse({ since }).since).toBeUndefined();
+		}
+		expect(QueueSearch.parse({ post: "nope" }).post).toBeUndefined();
 	});
 });

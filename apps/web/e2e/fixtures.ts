@@ -241,3 +241,125 @@ export async function addLinkNoteFor(
 		);
 	});
 }
+
+/**
+ * A channel with a placeholder sign-in (no provider module reads it) in the profile with this name, or the
+ * first profile. `reconnect` marks its sign-in `reconnect_needed`. The Queue only reads these rows.
+ */
+export async function addChannelFor(
+	email: string,
+	options: {
+		platform: "tiktok" | "linkedin" | "x";
+		handle: string;
+		profile?: string;
+		reconnect?: boolean;
+	},
+): Promise<string> {
+	return withStepDb(dbConfig, async () => {
+		const owner = await getDb().query(
+			`SELECT w.id AS workspace_id,
+				(SELECT p.id FROM profile p WHERE p.workspace_id = w.id
+					AND ($2::text IS NULL OR p.name = $2) ORDER BY p.created_at LIMIT 1) AS profile_id
+			FROM workspace w JOIN "user" u ON u.id = w.owner_user_id WHERE u.email = $1`,
+			[email, options.profile ?? null],
+		);
+		const row = owner.rows[0];
+		if (typeof row?.workspace_id !== "string" || !row.profile_id) {
+			throw new Error(`No workspace or profile for ${email}`);
+		}
+		const credential = await getDb().query(
+			`INSERT INTO provider_credential (id, workspace_id, provider, external_account_id, status, secret, secret_key_id)
+			VALUES (gen_random_uuid(), $1, $2, $3, $4, '\\x00', 'e2e') RETURNING id`,
+			[
+				row.workspace_id,
+				options.platform,
+				options.handle,
+				options.reconnect ? "reconnect_needed" : "active",
+			],
+		);
+		const channel = await getDb().query(
+			`INSERT INTO channel (id, workspace_id, profile_id, platform, external_account_id, handle,
+				display_name, publish_via, credential_id, vendor_channel_id)
+			VALUES (gen_random_uuid(), $1, $2, $3, $4, $4, $4, 'api', $5, $4) RETURNING id`,
+			[
+				row.workspace_id,
+				row.profile_id,
+				options.platform,
+				options.handle,
+				credential.rows[0]?.id,
+			],
+		);
+		return String(channel.rows[0]?.id);
+	});
+}
+
+/** Moves the channel with this handle to the profile with this name, as the Channels settings do. */
+export async function moveChannelFor(
+	email: string,
+	handle: string,
+	profile: string,
+): Promise<void> {
+	await withStepDb(dbConfig, async () => {
+		await getDb().query(
+			`UPDATE channel c SET profile_id = p.id
+			FROM profile p, workspace w, "user" u
+			WHERE u.email = $1 AND w.owner_user_id = u.id AND c.workspace_id = w.id
+				AND p.workspace_id = w.id AND p.name = $3 AND c.handle = $2`,
+			[email, handle, profile],
+		);
+	});
+}
+
+export type PostFixture = {
+	handle: string;
+	caption: string;
+	status: "scheduled" | "publishing" | "published" | "failed" | "cancelled";
+	scheduledAt: Date;
+	errorMessage?: string;
+};
+
+/** A post row for the channel with this handle, as `schedulePosts` and the job leave it. Returns the post id. */
+export async function addPostFor(
+	email: string,
+	post: PostFixture,
+): Promise<string> {
+	return withStepDb(dbConfig, async () => {
+		const result = await getDb().query(
+			`INSERT INTO post (workspace_id, channel_id, video_name, caption, scheduled_at, submission_id,
+				status, error_kind, error_message, external_post_id, published_at)
+			SELECT c.workspace_id, c.id, 'clip.mp4', $3, $4, gen_random_uuid(), $5,
+				CASE WHEN $5 = 'failed' THEN 'permanent' END, $6,
+				CASE WHEN $5 = 'published' THEN 'e2e-ext' END,
+				CASE WHEN $5 = 'published' THEN $4::timestamptz END
+			FROM channel c
+			JOIN workspace w ON w.id = c.workspace_id
+			JOIN "user" u ON u.id = w.owner_user_id
+			WHERE u.email = $1 AND c.handle = $2
+			RETURNING id`,
+			[
+				email,
+				post.handle,
+				post.caption,
+				post.scheduledAt,
+				post.status,
+				post.errorMessage ?? null,
+			],
+		);
+		const id = result.rows[0]?.id;
+		if (typeof id !== "string") {
+			throw new Error(`No channel ${post.handle} for ${email}`);
+		}
+		return id;
+	});
+}
+
+/** What the publish job does at the end: the post is published. */
+export async function publishPostFor(postId: string): Promise<void> {
+	await withStepDb(dbConfig, async () => {
+		await getDb().query(
+			`UPDATE post SET status = 'published', external_post_id = 'e2e-ext', published_at = now(),
+				version = version + 1 WHERE id = $1`,
+			[postId],
+		);
+	});
+}
