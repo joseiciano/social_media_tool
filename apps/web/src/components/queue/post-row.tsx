@@ -63,6 +63,11 @@ export function PostRow(props: { post: QueuePost; showProfile: boolean }) {
 						{warning.text}
 					</p>
 				) : null}
+				{warning?.kind === "processing" ? (
+					<p className="mt-1 text-xs text-amber-900 dark:text-amber-200">
+						{warning.text}
+					</p>
+				) : null}
 				{warning?.kind === "reconnect" ? (
 					<p className="mt-1 text-xs text-amber-900 dark:text-amber-200">
 						<Link

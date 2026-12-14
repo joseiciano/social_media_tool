@@ -1,5 +1,6 @@
 import { providerDisplayName } from "@app/connections/result-codes";
 import type { QueuePost } from "../../server/posts";
+import { processingNoticeOf } from "./processing-notice";
 
 export const DUE_SOON_MS = 60_000;
 export const REFETCH_MS = 10_000;
@@ -64,6 +65,18 @@ export function formatTime(iso: string, timeZone?: string): string {
 	});
 }
 
+/** "Mon, Dec 14, 12:00 PM" in the given time zone (the browser's when absent). */
+export function formatDateTime(iso: string, timeZone?: string): string {
+	return new Date(iso).toLocaleString("en-US", {
+		timeZone,
+		weekday: "short",
+		month: "short",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+	});
+}
+
 /**
  * How often the Queue refetches: every 10 s while the server says a post is `publishing` or a
  * scheduled post is due within a minute (`active`, whatever the tab), never otherwise.
@@ -94,6 +107,7 @@ export function untilNextDueSoon(
 
 export type PostWarning =
 	| { kind: "failed"; text: string }
+	| { kind: "processing"; text: string }
 	| { kind: "reconnect"; lead: string; rest: string };
 
 /** The line under a row: a failed post's reason, or the reconnect warning of a scheduled post. */
@@ -101,6 +115,8 @@ export function warningOf(post: QueuePost): PostWarning | null {
 	if (post.status === "failed" && post.errorMessage) {
 		return { kind: "failed", text: post.errorMessage };
 	}
+	const processing = processingNoticeOf(post.account.platform, post.status);
+	if (processing) return { kind: "processing", text: processing };
 	if (
 		post.status === "scheduled" &&
 		post.account.signIn === "reconnect_needed"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatTime } from "./queue-model";
+import { formatDateTime, formatTime } from "./queue-model";
 
 /** True after the first browser render. Server HTML and the first client render match: no time text. */
 export function useMounted(): boolean {
@@ -17,6 +17,16 @@ export function ClientTime(props: { iso: string; className?: string }) {
 	return (
 		<time dateTime={props.iso} className={props.className}>
 			{mounted ? formatTime(props.iso) : null}
+		</time>
+	);
+}
+
+/** A date and time like "Mon, Dec 14, 12:00 PM" in the browser's zone; empty on the server render. */
+export function ClientDateTime(props: { iso: string }) {
+	const mounted = useMounted();
+	return (
+		<time dateTime={props.iso}>
+			{mounted ? formatDateTime(props.iso) : null}
 		</time>
 	);
 }

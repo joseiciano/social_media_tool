@@ -9,6 +9,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "../../components/empty-state";
 import { DayList } from "../../components/queue/day-list";
+import { PostDetailsDialog } from "../../components/queue/post-details";
 import {
 	queueRefetchInterval,
 	statusChanges,
@@ -112,8 +113,15 @@ function QueuePage() {
 		});
 	};
 
+	const closeDetails = () =>
+		void navigate({
+			search: (prev) => ({ ...prev, post: undefined }),
+			replace: true,
+		});
+
 	return (
 		<>
+			<PostDetailsDialog postId={search.post} onClose={closeDetails} />
 			<h1
 				ref={heading}
 				tabIndex={-1}

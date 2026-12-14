@@ -316,6 +316,8 @@ export type PostFixture = {
 	status: "scheduled" | "publishing" | "published" | "failed" | "cancelled";
 	scheduledAt: Date;
 	errorMessage?: string;
+	/** Stored on a published post only. */
+	externalUrl?: string;
 };
 
 /** A post row for the channel with this handle, as `schedulePosts` and the job leave it. Returns the post id. */
@@ -326,11 +328,12 @@ export async function addPostFor(
 	return withStepDb(dbConfig, async () => {
 		const result = await getDb().query(
 			`INSERT INTO post (workspace_id, channel_id, video_name, caption, scheduled_at, submission_id,
-				status, error_kind, error_message, external_post_id, published_at)
+				status, error_kind, error_message, external_post_id, published_at, external_url)
 			SELECT c.workspace_id, c.id, 'clip.mp4', $3, $4, gen_random_uuid(), $5,
 				CASE WHEN $5 = 'failed' THEN 'permanent' END, $6,
 				CASE WHEN $5 = 'published' THEN 'e2e-ext' END,
-				CASE WHEN $5 = 'published' THEN $4::timestamptz END
+				CASE WHEN $5 = 'published' THEN $4::timestamptz END,
+				CASE WHEN $5 = 'published' THEN $7 END
 			FROM channel c
 			JOIN workspace w ON w.id = c.workspace_id
 			JOIN "user" u ON u.id = w.owner_user_id
@@ -343,6 +346,7 @@ export async function addPostFor(
 				post.scheduledAt,
 				post.status,
 				post.errorMessage ?? null,
+				post.externalUrl ?? null,
 			],
 		);
 		const id = result.rows[0]?.id;

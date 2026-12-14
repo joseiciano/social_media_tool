@@ -12,6 +12,7 @@ export {
 	type ScheduleRefusalCode,
 	ScheduleRefusedError,
 } from "./errors";
+export { getPostDetails, type PostDetails } from "./get-post";
 export {
 	ListPostsInput,
 	type ListPostsResult,

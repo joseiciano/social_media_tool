@@ -9,7 +9,7 @@ import {
 } from "./queue-window";
 import { MAX_STUCK_CHECKS, markStuckPosts } from "./stuck";
 
-const PLATFORM_IDS = [
+export const PLATFORM_IDS = [
 	"linkedin",
 	"x",
 	"tiktok",
@@ -18,7 +18,13 @@ const PLATFORM_IDS = [
 	"fake",
 ] as const satisfies readonly PlatformId[];
 
-const PROFILE_COLORS = ["emerald", "violet", "amber", "sky", "rose"] as const;
+export const PROFILE_COLORS = [
+	"emerald",
+	"violet",
+	"amber",
+	"sky",
+	"rose",
+] as const;
 
 export const ListPostsInput = z.object({
 	workspaceId: z.uuid(),
