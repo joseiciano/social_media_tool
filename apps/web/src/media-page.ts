@@ -1,7 +1,10 @@
 import {
 	checkVideoOnAllPlatforms,
+	cleanupWorkspaceMedia,
+	listVideoLinks,
 	listVideos,
 	type PlatformCheck,
+	type VideoLinkNote,
 	type VideoRecord,
 } from "@app/media";
 import { listProfiles, type Profile } from "@app/workspace";
@@ -21,9 +24,15 @@ export type ReadyVideo = Pick<
 	height: number;
 	/** One check per registered platform, from the platform's rules as they are now. */
 	checks: PlatformCheck[];
+	/** The temporary public link that is active for this video, if any. */
+	link: { label: string; expiresAt: string } | null;
 };
 
-function toReadyVideo(env: Env, video: VideoRecord): ReadyVideo[] {
+function toReadyVideo(
+	env: Env,
+	video: VideoRecord,
+	link: VideoLinkNote | undefined,
+): ReadyVideo[] {
 	if (
 		video.status !== "ready" ||
 		video.durationSeconds === null ||
@@ -50,6 +59,7 @@ function toReadyVideo(env: Env, video: VideoRecord): ReadyVideo[] {
 				width: video.width,
 				height: video.height,
 			}),
+			link: link ? { label: link.label, expiresAt: link.expiresAt } : null,
 		},
 	];
 }
@@ -57,13 +67,18 @@ function toReadyVideo(env: Env, video: VideoRecord): ReadyVideo[] {
 /**
  * The data for the Media page: the workspace's profiles and its `ready` videos, newest first, of one
  * profile or all. A profile id the workspace does not have is ignored and shows all videos. Videos
- * still uploading are not listed: they live in the browser that started them.
+ * still uploading are not listed: they live in the browser that started them. Opening the page first
+ * cleans up the workspace's expired links and abandoned uploads.
  */
 export async function buildMediaPage(input: {
 	env: Env;
 	workspaceId: string;
 	profile: string | undefined;
 }): Promise<MediaPageData> {
+	await cleanupWorkspaceMedia({
+		env: input.env,
+		workspaceId: input.workspaceId,
+	});
 	const profiles = await listProfiles(input.workspaceId);
 	const wanted =
 		input.profile &&
@@ -75,8 +90,16 @@ export async function buildMediaPage(input: {
 		input.workspaceId,
 		wanted ? { profileId: wanted } : {},
 	);
+	const links = new Map(
+		(await listVideoLinks(input.workspaceId)).map((link) => [
+			link.videoId,
+			link,
+		]),
+	);
 	return {
 		profiles,
-		videos: videos.flatMap((video) => toReadyVideo(input.env, video)),
+		videos: videos.flatMap((video) =>
+			toReadyVideo(input.env, video, links.get(video.id)),
+		),
 	};
 }

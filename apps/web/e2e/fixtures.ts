@@ -221,3 +221,23 @@ export async function deletePublicLinks(owner: string): Promise<void> {
 		]);
 	});
 }
+
+/** A link row for the first ready video of the user with this email, ending in an hour. */
+export async function addLinkNoteFor(
+	email: string,
+	owner: string,
+	label: string,
+): Promise<void> {
+	await withStepDb(dbConfig, async () => {
+		await getDb().query(
+			`INSERT INTO video_public_link (workspace_id, video_id, owner_key, label, expires_at)
+			SELECT v.workspace_id, v.id, $2, $3, now() + interval '1 hour'
+			FROM video v
+			JOIN workspace w ON w.id = v.workspace_id
+			JOIN "user" u ON u.id = w.owner_user_id
+			WHERE u.email = $1 AND v.status = 'ready'
+			ORDER BY v.created_at LIMIT 1`,
+			[email, owner, label],
+		);
+	});
+}
