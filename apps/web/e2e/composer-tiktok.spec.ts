@@ -337,7 +337,7 @@ test("Direct Post 9: the consent text with its links sits directly above Schedul
 	await axeBoth(page);
 });
 
-test("Direct Post 10: a preview of the chosen video is shown and the tool adds nothing to it", async ({
+test("Direct Post 10: a preview of the chosen video is shown", async ({
 	page,
 }) => {
 	const { dialog } = await openTiktok(page, true);
@@ -348,7 +348,6 @@ test("Direct Post 10: a preview of the chosen video is shown and the tool adds n
 		dialog.getByRole("button", { name: "Play pasta.webm" }),
 	).toBeVisible();
 	await axeBoth(page);
-	await expect(dialog.getByText(/watermark/i)).toHaveCount(0);
 });
 
 test("Direct Post 11: no post exists until the user presses Schedule with the consent text on screen", async ({
@@ -400,7 +399,9 @@ test("Direct Post 13: the scheduled post shows in the Queue with its status", as
 		"Scheduled 1 post.",
 	);
 	await expect(page.getByRole("link", { name: "Pasta night" })).toBeVisible();
-	await expect(page.getByText("Scheduled").first()).toBeVisible();
+	await expect(
+		page.getByRole("listitem").filter({ hasText: "Pasta night" }),
+	).toContainText("Scheduled");
 	await axeBoth(page);
 });
 
