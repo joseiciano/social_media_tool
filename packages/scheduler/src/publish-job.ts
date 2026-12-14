@@ -84,7 +84,7 @@ type EndState =
 	| ({ kind: "failed" } & FailedOutcome);
 
 /** A failure is typed only when the error leaves a step; the body never trusts a vendor message. */
-type SignIn = { ok: true } | { ok: false };
+type SignIn = { ok: true } | { ok: false; gone: boolean };
 
 /**
  * The publish run. `adapterOf` is injectable so a test can pass a scripted adapter, as
@@ -183,7 +183,12 @@ export async function runPublish(
 					);
 					return { ok: true };
 				} catch (error) {
-					if (error instanceof ReconnectNeededError) return { ok: false };
+					if (error instanceof ReconnectNeededError) {
+						return { ok: false, gone: false };
+					}
+					if (error instanceof ChannelNotFoundError) {
+						return { ok: false, gone: true };
+					}
 					throw error;
 				}
 			}),
@@ -192,7 +197,9 @@ export async function runPublish(
 		await finish({
 			kind: "failed",
 			...outcomeOf(
-				new ReconnectNeededError({ message: "sign-in" }),
+				signedIn.gone
+					? new Error("channel gone")
+					: new ReconnectNeededError({ message: "sign-in" }),
 				outcomeContext,
 			),
 		});

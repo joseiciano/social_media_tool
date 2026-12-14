@@ -1,4 +1,8 @@
-import { getChannel, providerDisplayName } from "@app/connections";
+import {
+	ChannelNotFoundError,
+	getChannel,
+	providerDisplayName,
+} from "@app/connections";
 import { getDb } from "@app/db";
 import { getJobStatus } from "@app/jobs";
 import { releasePublicLinks } from "@app/media";
@@ -46,7 +50,13 @@ export async function markStuckPosts(
 		const jobId = publishPostJobId(row.id, row.version);
 		const { status } = await getJobStatus(PUBLISH_POST_JOB_TYPE, jobId);
 		if (!DEAD_STATUSES.has(status)) continue;
-		const channel = await getChannel(workspaceId, row.channel_id);
+		const channel = await getChannel(workspaceId, row.channel_id).catch(
+			(error: unknown) => {
+				if (error instanceof ChannelNotFoundError) return null;
+				throw error;
+			},
+		);
+		if (!channel) continue;
 		const platformName = providerDisplayName(channel.platform);
 		try {
 			await markFailed({
