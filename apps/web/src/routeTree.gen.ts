@@ -30,6 +30,8 @@ import { Route as Char91__devChar93FakeOauthAuthorizeRouteImport } from './route
 import { Route as Char91__devChar93FakePlatformCallsRouteImport } from './routes/[__dev].fake-platform.calls'
 import { Route as Char91__devChar93FakePlatformFaultsRouteImport } from './routes/[__dev].fake-platform.faults'
 import { Route as Char91__devChar93FakePlatformUseRouteImport } from './routes/[__dev].fake-platform.use'
+import { Route as Char91__devChar93MediaKeysRouteImport } from './routes/[__dev].media.keys'
+import { Route as Char91__devChar93MediaLinkRouteImport } from './routes/[__dev].media.link'
 import { Route as Char91__devChar93TimersNameRouteImport } from './routes/[__dev].timers.$name'
 import { Route as Char91__devChar93WorkflowsIdRouteImport } from './routes/[__dev].workflows.$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -148,6 +150,18 @@ const Char91__devChar93FakePlatformUseRoute =
     path: '/__dev/fake-platform/use',
     getParentRoute: () => rootRouteImport,
   } as any)
+const Char91__devChar93MediaKeysRoute =
+  Char91__devChar93MediaKeysRouteImport.update({
+    id: '/__dev/media/keys',
+    path: '/__dev/media/keys',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const Char91__devChar93MediaLinkRoute =
+  Char91__devChar93MediaLinkRouteImport.update({
+    id: '/__dev/media/link',
+    path: '/__dev/media/link',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const Char91__devChar93TimersNameRoute =
   Char91__devChar93TimersNameRouteImport.update({
     id: '/__dev/timers/$name',
@@ -213,6 +227,8 @@ export interface FileRoutesByFullPath {
   '/__dev/fake-platform/calls': typeof Char91__devChar93FakePlatformCallsRoute
   '/__dev/fake-platform/faults': typeof Char91__devChar93FakePlatformFaultsRoute
   '/__dev/fake-platform/use': typeof Char91__devChar93FakePlatformUseRoute
+  '/__dev/media/keys': typeof Char91__devChar93MediaKeysRoute
+  '/__dev/media/link': typeof Char91__devChar93MediaLinkRoute
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -243,6 +259,8 @@ export interface FileRoutesByTo {
   '/__dev/fake-platform/calls': typeof Char91__devChar93FakePlatformCallsRoute
   '/__dev/fake-platform/faults': typeof Char91__devChar93FakePlatformFaultsRoute
   '/__dev/fake-platform/use': typeof Char91__devChar93FakePlatformUseRoute
+  '/__dev/media/keys': typeof Char91__devChar93MediaKeysRoute
+  '/__dev/media/link': typeof Char91__devChar93MediaLinkRoute
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -275,6 +293,8 @@ export interface FileRoutesById {
   '/__dev/fake-platform/calls': typeof Char91__devChar93FakePlatformCallsRoute
   '/__dev/fake-platform/faults': typeof Char91__devChar93FakePlatformFaultsRoute
   '/__dev/fake-platform/use': typeof Char91__devChar93FakePlatformUseRoute
+  '/__dev/media/keys': typeof Char91__devChar93MediaKeysRoute
+  '/__dev/media/link': typeof Char91__devChar93MediaLinkRoute
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
   '/__dev/workflows/$id': typeof Char91__devChar93WorkflowsIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -307,6 +327,8 @@ export interface FileRouteTypes {
     | '/__dev/fake-platform/calls'
     | '/__dev/fake-platform/faults'
     | '/__dev/fake-platform/use'
+    | '/__dev/media/keys'
+    | '/__dev/media/link'
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
@@ -337,6 +359,8 @@ export interface FileRouteTypes {
     | '/__dev/fake-platform/calls'
     | '/__dev/fake-platform/faults'
     | '/__dev/fake-platform/use'
+    | '/__dev/media/keys'
+    | '/__dev/media/link'
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
@@ -368,6 +392,8 @@ export interface FileRouteTypes {
     | '/__dev/fake-platform/calls'
     | '/__dev/fake-platform/faults'
     | '/__dev/fake-platform/use'
+    | '/__dev/media/keys'
+    | '/__dev/media/link'
     | '/__dev/timers/$name'
     | '/__dev/workflows/$id'
     | '/api/auth/$'
@@ -395,6 +421,8 @@ export interface RootRouteChildren {
   Char91__devChar93FakePlatformCallsRoute: typeof Char91__devChar93FakePlatformCallsRoute
   Char91__devChar93FakePlatformFaultsRoute: typeof Char91__devChar93FakePlatformFaultsRoute
   Char91__devChar93FakePlatformUseRoute: typeof Char91__devChar93FakePlatformUseRoute
+  Char91__devChar93MediaKeysRoute: typeof Char91__devChar93MediaKeysRoute
+  Char91__devChar93MediaLinkRoute: typeof Char91__devChar93MediaLinkRoute
   Char91__devChar93TimersNameRoute: typeof Char91__devChar93TimersNameRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ConnectProviderCallbackRoute: typeof ConnectProviderCallbackRoute
@@ -553,6 +581,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char91__devChar93FakePlatformUseRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/__dev/media/keys': {
+      id: '/__dev/media/keys'
+      path: '/__dev/media/keys'
+      fullPath: '/__dev/media/keys'
+      preLoaderRoute: typeof Char91__devChar93MediaKeysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/__dev/media/link': {
+      id: '/__dev/media/link'
+      path: '/__dev/media/link'
+      fullPath: '/__dev/media/link'
+      preLoaderRoute: typeof Char91__devChar93MediaLinkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/__dev/timers/$name': {
       id: '/__dev/timers/$name'
       path: '/__dev/timers/$name'
@@ -664,6 +706,8 @@ const rootRouteChildren: RootRouteChildren = {
   Char91__devChar93FakePlatformFaultsRoute:
     Char91__devChar93FakePlatformFaultsRoute,
   Char91__devChar93FakePlatformUseRoute: Char91__devChar93FakePlatformUseRoute,
+  Char91__devChar93MediaKeysRoute: Char91__devChar93MediaKeysRoute,
+  Char91__devChar93MediaLinkRoute: Char91__devChar93MediaLinkRoute,
   Char91__devChar93TimersNameRoute: Char91__devChar93TimersNameRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ConnectProviderCallbackRoute: ConnectProviderCallbackRoute,

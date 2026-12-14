@@ -195,7 +195,8 @@ export function PrivacyPolicy({ operatorName, contactEmail }: Props) {
 				</p>
 				<p>
 					When a video needs a temporary public link so a platform can fetch it,
-					we delete the link after the post goes out.
+					we delete the link after the post goes out. A link also ends 24 hours
+					after we last gave it to the platform.
 				</p>
 			</LegalSection>
 
@@ -208,9 +209,9 @@ export function PrivacyPolicy({ operatorName, contactEmail }: Props) {
 				</p>
 				<p>
 					"Delete account" in Settings deletes your workspace and everything in
-					it: your profiles, accounts, posts, settings and sessions. It also
-					removes our access at each platform where the platform allows it. The
-					deletion runs in the background, and you are signed out at once.
+					it: your profiles, accounts, videos, posts, settings and sessions. It
+					also removes our access at each platform where the platform allows it.
+					The deletion runs in the background, and you are signed out at once.
 				</p>
 				<p>
 					Our database provider also makes backups. A backup expires after the

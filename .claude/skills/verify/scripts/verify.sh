@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | deletion | deletion-request | ratelimit | health | channels | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | deletion | deletion-request | ratelimit | health | channels | media | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -504,6 +504,113 @@ channels)
   done
   echo "PASS channels-logs: channel_created, credential_reconnect_needed, channel_changed, channel_disconnected, organization_selected and revoke_succeeded logged; no token in the log"
   echo "PASS channels" ;;
+media)
+  pw="correct horse battery"
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  fail() {
+    echo "FAIL media step $1: $2" >&2
+    exit 1
+  }
+  psqlq() { (cd "$ROOT" && docker compose exec -T postgres psql -U postgres app -At -F, -c "$1") || fail setup "psql failed (is COMPOSE_PROJECT_NAME set and Postgres running?)"; }
+  fnid() { curl -fs "$BASE/src/server/media.ts" | grep "^export const $1 " | grep -o 'createClientRpc("[^"]*")' | head -1 | sed 's/createClientRpc("//; s/")//' || true; }
+  # a server function call; $1 = function id, $2 = the data object as a serialized body fragment, prints the HTTP code and leaves the body in $EV/media-fn.json
+  call() {
+    curl -s -o "$EV/media-fn.json" -w '%{http_code}' -XPOST "$BASE/_serverFn/$1" -H 'x-tsr-serverFn: true' -H 'content-type: application/json' -H "origin: $BASE" -H "cookie: $cookie" \
+      -d "{\"t\":{\"t\":10,\"i\":0,\"p\":{\"k\":[\"data\",\"context\"],\"v\":[$2,{\"t\":10,\"i\":9,\"p\":{\"k\":[],\"v\":[]},\"o\":0}]},\"o\":0},\"f\":127,\"m\":[]}"
+  }
+  putpart() { curl -s -XPUT "$BASE/files/uploads/$1/parts/$2" -H "origin: $BASE" -H "cookie: $cookie" --data-binary "@$3" | python3 -c 'import json,sys;print(json.load(sys.stdin)["etag"])'; }
+  # begin, parts from file $2 (split in 16 MiB parts), complete; prints the video id; $1 = file name
+  upload() {
+    local file="$2" size n=0 vid parts="" etag f
+    size="$(wc -c < "$file" | tr -d ' ')"
+    [ "$(call "$bid" "{\"t\":10,\"i\":1,\"p\":{\"k\":[\"profileId\",\"fileName\",\"sizeBytes\"],\"v\":[{\"t\":1,\"s\":\"$pid\"},{\"t\":1,\"s\":\"$1\"},{\"t\":0,\"s\":$size}]},\"o\":0}")" = 200 ] || { echo "beginUpload did not answer 200"; return 1; }
+    vid="$(grep -o '"s":"[0-9a-f-]\{36\}"' "$EV/media-fn.json" | head -1 | sed 's/"s":"//; s/"//')"
+    [ -n "$vid" ] || { echo "beginUpload gave no video id"; return 1; }
+    rm -f "$EV"/media-part-*
+    split -b 16777216 "$file" "$EV/media-part-"
+    for f in "$EV"/media-part-*; do
+      n=$((n + 1))
+      etag="$(putpart "$vid" "$n" "$f")" || { echo "PUT /files/uploads/$vid/parts/$n failed"; return 1; }
+      parts="$parts${parts:+,}{\"t\":10,\"i\":$((10 + n)),\"p\":{\"k\":[\"partNumber\",\"etag\"],\"v\":[{\"t\":0,\"s\":$n},{\"t\":1,\"s\":\"$etag\"}]},\"o\":0}"
+    done
+    code="$(call "$cid" "{\"t\":10,\"i\":1,\"p\":{\"k\":[\"videoId\",\"parts\"],\"v\":[{\"t\":1,\"s\":\"$vid\"},{\"t\":9,\"i\":2,\"a\":[$parts],\"o\":0}]},\"o\":0}")"
+    echo "$vid $n $code"
+  }
+
+  node "$(dirname "${BASH_SOURCE[0]}")/build-mp4.mjs" "$EV/media-clip.mp4" 41943040 || fail setup "build-mp4.mjs failed (node 22.18 or newer runs the .ts import)"
+  csize="$(wc -c < "$EV/media-clip.mp4" | tr -d ' ')"
+  curl -s -D "$EV/media-up-headers.txt" -o /dev/null -XPOST "$BASE/api/auth/sign-up/email" -H 'content-type: application/json' -H "origin: $BASE" \
+    -d "{\"email\":\"$email\",\"password\":\"$pw\",\"name\":\"$email\"}"
+  cookie="$(grep -i '^set-cookie: .*session_token' "$EV/media-up-headers.txt" | head -1 | sed 's/^[^:]*: //; s/;.*//' | tr -d '\r' || true)"
+  [ -n "$cookie" ] || fail setup "sign-up gave no session cookie (POST $BASE/api/auth/sign-up/email)"
+  wid="$(psqlq "SELECT w.id FROM workspace w JOIN \"user\" u ON u.id = w.owner_user_id WHERE u.email = '$email'")"
+  pid="$(psqlq "SELECT id FROM profile WHERE workspace_id = '$wid'")"
+  [ -n "$wid" ] && [ -n "$pid" ] || fail setup "no workspace or profile for $email"
+  bid="$(fnid beginUpload)"; cid="$(fnid completeUpload)"; did="$(fnid deleteVideo)"
+  [ -n "$bid" ] && [ -n "$cid" ] && [ -n "$did" ] || fail setup "no beginUpload, completeUpload or deleteVideo server function id in $BASE/src/server/media.ts"
+  log0="$(wc -l < "$EV/dev-server.log")"
+
+  res="$(upload clip.mp4 "$EV/media-clip.mp4")" || fail media-upload "$res"
+  set -- $res; vid="$1"
+  [ "$2" = 3 ] && [ "$3" = 200 ] || fail media-upload "upload of $csize bytes in $2 parts: completeUpload answered $3, expected 3 parts and 200 (see $EV/media-fn.json)"
+  head -c 100 /dev/zero > "$EV/media-junk.mp4"
+  res="$(upload junk.mp4 "$EV/media-junk.mp4")" || fail media-upload "$res"
+  set -- $res
+  [ "$3" = 422 ] || fail media-upload "completeUpload of a file that is not a video answered $3, expected 422"
+  echo "PASS media-upload: beginUpload, 3 parts of a $csize-byte MP4 and completeUpload gave video $vid; a 100-byte file that is not a video was refused with 422"
+
+  [ "$(psqlq "SELECT count(*) FROM video WHERE workspace_id = '$wid'")" = 1 ] || fail media-row "the refused upload left a video row (expected only the clip)"
+  row="$(psqlq "SELECT status || ' ' || container || ' ' || video_codec || ' ' || width || 'x' || height || ' ' || round(duration_seconds)::int || 's ' || size_bytes::bigint FROM video WHERE id = '$vid' AND workspace_id = '$wid'" | tr ',' ' ')"
+  [ "$row" = "ready mp4 h264 640x360 7s $csize" ] || fail media-row "the video row is '$row', expected 'ready mp4 h264 640x360 7s $csize' (SELECT ... FROM video WHERE id = $vid)"
+  echo "PASS media-row: the video row is ready with container mp4, codec h264, 640x360, 7 s and $csize bytes, the same as the file"
+
+  range="bytes=100-199"
+  [ "${VERIFY_MEDIA_BREAK:-}" = range ] && sendcookie="" || sendcookie="$cookie"
+  code="$(curl -s -D "$EV/media-range-headers.txt" -o "$EV/media-range.bin" -w '%{http_code}' -H "cookie: $sendcookie" -H "range: $range" "$BASE/files/videos/$vid")"
+  [ "$code" = 206 ] || fail media-range "GET /files/videos/$vid with $range answered $code, expected 206"
+  grep -qi "^content-range: bytes 100-199/$csize" "$EV/media-range-headers.txt" || fail media-range "content-range is not 'bytes 100-199/$csize'"
+  [ "$(wc -c < "$EV/media-range.bin" | tr -d ' ')" = 100 ] || fail media-range "the range body is not 100 bytes"
+  cmp -s "$EV/media-range.bin" <(tail -c +101 "$EV/media-clip.mp4" | head -c 100) || fail media-range "the 100 bytes differ from the file's bytes 100-199"
+  echo "PASS media-range: GET /files/videos/<id> with $range answered 206, content-range bytes 100-199/$csize, the 100 bytes equal the file's"
+
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/__dev/media/keys")" = 401 ] || fail media-public-link "GET /__dev/media/keys without a session did not answer 401"
+  [ "$(curl -s -o "$EV/media-link.json" -w '%{http_code}' -XPOST "$BASE/__dev/media/link" -H 'content-type: application/json' -H "cookie: $cookie" -d "{\"videoId\":\"$vid\",\"label\":\"Verify drive\"}")" = 200 ] || fail media-public-link "POST /__dev/media/link did not answer 200 (see $EV/media-link.json)"
+  url="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["url"])' "$EV/media-link.json")"
+  case "$url" in "$BASE/files/public/"*) ;; *) fail media-public-link "the link is not under $BASE/files/public/" ;; esac
+  code="$(curl -s -D "$EV/media-public-headers.txt" -o "$EV/media-public.bin" -w '%{http_code}' -H "range: bytes=0-99" "$url")"
+  [ "$code" = 206 ] || fail media-public-link "GET on the link with no cookies answered $code, expected 206"
+  cmp -s "$EV/media-public.bin" <(head -c 100 "$EV/media-clip.mp4") || fail media-public-link "the first 100 bytes from the link differ from the file's"
+  [ "$(curl -s -I -o /dev/null -w '%{http_code}' "$url")" = 200 ] || fail media-public-link "HEAD on the link did not answer 200"
+  linkpath="${url#"$BASE/files/public/"}"; mac="${linkpath%%/*}"; mac="${mac#*.}"
+  mid=10; ch="${mac:$mid:1}"; swap=A; [ "$ch" = A ] && swap=B
+  bad="${url/"$mac"/"${mac:0:$mid}$swap${mac:$((mid + 1))}"}"
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "$bad")" = 404 ] || fail media-public-link "the link with one changed mac character did not answer 404"
+  echo "PASS media-public-link: a link made at POST /__dev/media/link answered 206 with no cookies (bytes equal), HEAD 200, a changed mac 404; the dev route is 401 without a session"
+
+  [ "${VERIFY_MEDIA_BREAK:-}" = release ] || [ "$(curl -s -o "$EV/media-release.json" -w '%{http_code}' -XDELETE "$BASE/__dev/media/link" -H "cookie: $cookie")" = 200 ] || fail media-release "DELETE /__dev/media/link did not answer 200"
+  code="$(curl -s -o /dev/null -w '%{http_code}' -H "range: bytes=0-99" "$url")"
+  [ "$code" = 404 ] || fail media-release "the link answered $code after the release, expected 404"
+  echo "PASS media-release: after DELETE /__dev/media/link the link answers 404"
+
+  [ "$(curl -s "$BASE/__dev/media/keys" -H "cookie: $cookie" | python3 -c 'import json,sys;print(" ".join(json.load(sys.stdin)["keys"]))')" = "$wid/videos/$vid" ] || fail media-delete "before the delete the workspace prefix does not hold exactly the clip's key (GET /__dev/media/keys)"
+  [ "$(call "$did" "{\"t\":10,\"i\":1,\"p\":{\"k\":[\"videoId\"],\"v\":[{\"t\":1,\"s\":\"$vid\"}]},\"o\":0}")" = 200 ] || fail media-delete "deleteVideo did not answer 200 (see $EV/media-fn.json)"
+  [ "$(psqlq "SELECT count(*) FROM video WHERE id = '$vid'")" = 0 ] || fail media-delete "the video row is still there"
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -H "cookie: $cookie" "$BASE/files/videos/$vid")" = 404 ] || fail media-delete "GET /files/videos/$vid did not answer 404 after the delete"
+  echo "PASS media-delete: deleteVideo answered 200, the row is gone and the session route answers 404"
+
+  keys="$(curl -s "$BASE/__dev/media/keys" -H "cookie: $cookie" | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["keys"]))')"
+  [ "$keys" = 0 ] || fail media-storage-empty "$keys keys remain under the workspace prefix (GET /__dev/media/keys)"
+  echo "PASS media-storage-empty: no key under the workspace prefix after the delete"
+
+  tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/media-log.txt"
+  for ev in video_upload_started video_ready video_rejected video_deleted video_link_created video_link_released video_link_refused; do
+    grep -q "\"msg\":\"$ev\"" "$EV/media-log.txt" || fail media-logs "no $ev line in the dev server log"
+  done
+  ! grep -qF "$mac" "$EV/media-log.txt" || fail media-logs "the mac of the link appears in the dev server log"
+  ! grep -q '/files/public/[^[]' "$EV/media-log.txt" || fail media-logs "a link URL appears in the dev server log"
+  ! grep -qF "$wid/videos/" "$EV/media-log.txt" || fail media-logs "a storage key appears in the dev server log"
+  echo "PASS media-logs: upload_started, ready, rejected, deleted and link created, released and refused logged; no mac, link URL or storage key in the log"
+  echo "PASS media" ;;
 cleanup)
   if [ -f "$STATE/pid" ]; then
     pid="$(cat "$STATE/pid")"
@@ -517,5 +624,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|deletion|deletion-request|ratelimit|health|channels|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|deletion|deletion-request|ratelimit|health|channels|media|cleanup" >&2; exit 2 ;;
 esac
