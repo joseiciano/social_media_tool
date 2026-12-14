@@ -1,6 +1,8 @@
 import {
 	checkVideoOnAllPlatforms,
 	cleanupWorkspaceMedia,
+	countVideoUsage,
+	hasVideoUsageSource,
 	listVideoLinks,
 	listVideos,
 	type PlatformCheck,
@@ -26,12 +28,15 @@ export type ReadyVideo = Pick<
 	checks: PlatformCheck[];
 	/** The temporary public link that is active for this video, if any. */
 	link: { label: string; expiresAt: string } | null;
+	/** How many scheduled or publishing posts use this video. Null while no module reports usage. */
+	usedBy: number | null;
 };
 
 function toReadyVideo(
 	env: Env,
 	video: VideoRecord,
 	link: VideoLinkNote | undefined,
+	usedBy: number | null,
 ): ReadyVideo[] {
 	if (
 		video.status !== "ready" ||
@@ -60,6 +65,7 @@ function toReadyVideo(
 				height: video.height,
 			}),
 			link: link ? { label: link.label, expiresAt: link.expiresAt } : null,
+			usedBy,
 		},
 	];
 }
@@ -96,10 +102,21 @@ export async function buildMediaPage(input: {
 			link,
 		]),
 	);
+	const usage = hasVideoUsageSource()
+		? await countVideoUsage(
+				input.workspaceId,
+				videos.map((video) => video.id),
+			)
+		: null;
 	return {
 		profiles,
 		videos: videos.flatMap((video) =>
-			toReadyVideo(input.env, video, links.get(video.id)),
+			toReadyVideo(
+				input.env,
+				video,
+				links.get(video.id),
+				usage ? (usage.get(video.id) ?? 0) : null,
+			),
 		),
 	};
 }

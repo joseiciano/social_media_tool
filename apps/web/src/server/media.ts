@@ -3,6 +3,7 @@ import {
 	beginUpload as beginUploadFor,
 	cancelUpload as cancelUploadFor,
 	completeUpload as completeUploadFor,
+	deleteVideo as deleteVideoFor,
 } from "@app/media";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -75,6 +76,21 @@ export const cancelUpload = createServerFn({ method: "POST" })
 	.handler(({ context, data }) =>
 		withMediaErrors(() =>
 			cancelUploadFor({
+				env,
+				workspaceId: context.session.workspaceId,
+				requestId: currentRequestId(),
+				...data,
+			}),
+		),
+	);
+
+/** Delete a ready video that no scheduled post uses. */
+export const deleteVideo = createServerFn({ method: "POST" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => parse(VideoIdInput, data))
+	.handler(({ context, data }) =>
+		withMediaErrors(() =>
+			deleteVideoFor({
 				env,
 				workspaceId: context.session.workspaceId,
 				requestId: currentRequestId(),

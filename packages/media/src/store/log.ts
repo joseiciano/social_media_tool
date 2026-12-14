@@ -5,7 +5,9 @@ export type VideoLogEvent =
 	| "video_rejected"
 	| "video_upload_cancelled"
 	| "video_cleanup"
-	| "video_cleanup_failed";
+	| "video_cleanup_failed"
+	| "video_deleted"
+	| "video_usage_source_failed";
 
 /** One structured line. Fields are ids and reason classes only: never an upload id, storage key or bytes. */
 export function logVideoEvent(
@@ -15,6 +17,7 @@ export function logVideoEvent(
 		videoId?: string;
 		requestId?: string | undefined;
 		reason?: string;
+		source?: string;
 	},
 ): void {
 	console.log(JSON.stringify({ level: "info", msg, ...fields }));

@@ -49,14 +49,17 @@ export type { ReadRange, VideoBytes } from "./source/video-source";
 export { beginUpload } from "./store/begin-upload";
 export { cancelUpload } from "./store/cancel-upload";
 export { completeUpload } from "./store/complete-upload";
+export { deleteVideo } from "./store/delete-video";
 export {
 	InvalidUploadError,
 	StorageFullError,
 	UnsupportedVideoTypeError,
 	UploadIncompleteError,
 	UploadPartSizeError,
+	VideoInUseError,
 	VideoNotFoundError,
 	VideoNotUploadingError,
+	VideoStillUploadingError,
 	VideoTooLargeError,
 	WorkspaceDeletingError,
 } from "./store/errors";
@@ -73,3 +76,11 @@ export {
 	type VideoRecord,
 	videoKey,
 } from "./store/video-store";
+export {
+	type CountActivePosts,
+	clearVideoUsage,
+	countVideoUsage,
+	hasVideoUsageSource,
+	registerVideoUsage,
+	type VideoUsageSource,
+} from "./usage";

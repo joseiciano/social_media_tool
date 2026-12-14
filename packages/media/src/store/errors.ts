@@ -86,3 +86,23 @@ export class UploadIncompleteError extends Error {
 		this.name = "UploadIncompleteError";
 	}
 }
+
+/** Scheduled posts use the video, so it cannot be deleted. */
+export class VideoInUseError extends Error {
+	readonly code = "VIDEO_IN_USE";
+
+	constructor(readonly postCount: number) {
+		super("Scheduled posts use this video. Remove them first.");
+		this.name = "VideoInUseError";
+	}
+}
+
+/** The video is still uploading: cancel the upload instead of deleting it. */
+export class VideoStillUploadingError extends Error {
+	readonly code = "VIDEO_STILL_UPLOADING";
+
+	constructor() {
+		super("This video is still uploading. Cancel the upload instead.");
+		this.name = "VideoStillUploadingError";
+	}
+}
