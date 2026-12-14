@@ -1,5 +1,7 @@
 import {
+	getAdapter,
 	PermanentError,
+	type ProviderAdapter,
 	ReconnectNeededError,
 	RetryableError,
 	UnknownOutcomeError,
@@ -7,6 +9,7 @@ import {
 } from "@app/connections";
 import { getDb, withStepDb } from "@app/db";
 import { defineJob } from "@app/jobs";
+import { createPublishJob } from "@app/scheduler";
 import { z } from "zod";
 
 export * from "../src/index";
@@ -205,3 +208,17 @@ export const vendorJob = defineJob({
 });
 
 export const VendorJobWorkflow = vendorJob.Workflow;
+
+/** The adapter `scripted-publish` instances publish through; null falls back to the registry. */
+export const scriptedPublish: { adapter: ProviderAdapter | null } = {
+	adapter: null,
+};
+
+/** The scheduler's publish job with an injectable adapter, for tests that script the vendor. */
+export const scriptedPublishJob = createPublishJob({
+	type: "scripted-publish",
+	adapterOf: (provider, env) =>
+		scriptedPublish.adapter ?? getAdapter(provider, env),
+});
+
+export const ScriptedPublishWorkflow = scriptedPublishJob.Workflow;

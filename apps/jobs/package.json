@@ -11,6 +11,7 @@
 		"@app/connections": "workspace:*",
 		"@app/db": "workspace:*",
 		"@app/jobs": "workspace:*",
+		"@app/scheduler": "workspace:*",
 		"@app/workspace": "workspace:*",
 		"zod": "4.6.7"
 	},

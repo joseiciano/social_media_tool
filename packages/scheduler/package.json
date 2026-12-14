@@ -1,0 +1,21 @@
+{
+	"name": "@app/scheduler",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@app/connections": "workspace:*",
+		"@app/db": "workspace:*",
+		"@app/jobs": "workspace:*",
+		"@app/media": "workspace:*",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@app/testing": "workspace:*"
+	}
+}

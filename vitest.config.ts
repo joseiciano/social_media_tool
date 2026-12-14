@@ -20,6 +20,14 @@ export default defineConfig({
 						name: "credential-expiry",
 						className: "CredentialExpiryWorkflow",
 					},
+					PUBLISH_POST_WORKFLOW: {
+						name: "publish-post",
+						className: "PublishPostWorkflow",
+					},
+					SCRIPTED_PUBLISH_WORKFLOW: {
+						name: "scripted-publish",
+						className: "ScriptedPublishWorkflow",
+					},
 					TEST_JOB_WORKFLOW: { name: "test-job", className: "TestJobWorkflow" },
 					ROW_JOB_WORKFLOW: { name: "row-job", className: "RowJobWorkflow" },
 					LOOSE_JOB_WORKFLOW: {

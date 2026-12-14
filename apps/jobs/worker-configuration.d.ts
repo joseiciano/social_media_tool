@@ -15,6 +15,7 @@ interface __BaseEnv_Env {
 	ACCOUNT_DELETION_WORKFLOW: Workflow<Parameters<import("./src/index").AccountDeletionWorkflow['run']>[0]['payload']>;
 	CREDENTIAL_RELEASE_WORKFLOW: Workflow<Parameters<import("./src/index").CredentialReleaseWorkflow['run']>[0]['payload']>;
 	CREDENTIAL_EXPIRY_WORKFLOW: Workflow<Parameters<import("./src/index").CredentialExpiryWorkflow['run']>[0]['payload']>;
+	PUBLISH_POST_WORKFLOW: Workflow<Parameters<import("./src/index").PublishPostWorkflow['run']>[0]['payload']>;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
