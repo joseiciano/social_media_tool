@@ -46,7 +46,15 @@ async function removeAbandonedUploads(
 		[workspaceId, cutoff],
 	);
 	for (const raw of found.rows) {
-		const row = UploadRow.parse(raw);
+		const parsed = UploadRow.safeParse(raw);
+		if (!parsed.success) {
+			logVideoEvent("video_cleanup_failed", {
+				workspaceId,
+				reason: "ZodError",
+			});
+			continue;
+		}
+		const row = parsed.data;
 		try {
 			const deleted = await getDb().query(
 				`DELETE FROM video WHERE id = $1 AND workspace_id = $2 AND status = 'uploading' AND created_at < $3`,
