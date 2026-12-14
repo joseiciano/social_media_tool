@@ -297,15 +297,17 @@ export const fakeAdapter = {
 
 	async publish(ctx: PublishCtx, input, cred) {
 		const externalPostId = `fake-post-${input.idempotencyKey}`;
-		return vendorCall(
-			ctx,
-			cred,
-			"publish",
-			{ fault: "publish", checkAccess: true, externalPostId },
-			async () => ({
-				externalPostId,
-				url: `https://fake.invalid/post/${externalPostId}`,
-			}),
+		return ctx.step("publish", () =>
+			vendorCall(
+				ctx,
+				cred,
+				"publish",
+				{ fault: "publish", checkAccess: true, externalPostId },
+				async () => ({
+					externalPostId,
+					url: `https://fake.invalid/post/${externalPostId}`,
+				}),
+			),
 		);
 	},
 

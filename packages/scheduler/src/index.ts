@@ -46,6 +46,7 @@ export {
 	type SchedulePostsOptions,
 	schedulePosts,
 } from "./schedule";
+export { MAX_STUCK_CHECKS, markStuckPosts } from "./stuck";
 export {
 	createVideoProxy,
 	VIDEO_MISSING_MESSAGE,
