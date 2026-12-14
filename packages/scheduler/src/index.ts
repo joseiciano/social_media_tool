@@ -29,6 +29,13 @@ export {
 	type QueueCounts,
 	type QueuePost,
 } from "./list-posts";
+export { checkPostOptions, getPostOptions } from "./post-options";
+export type {
+	OptionValue,
+	OptionValues,
+	PostOptionsCheck,
+	PostOptionsLoad,
+} from "./post-options-model";
 export {
 	cancelPost,
 	claimPost,

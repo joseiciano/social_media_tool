@@ -1,17 +1,21 @@
 import { env } from "cloudflare:workers";
 import {
 	checkComposer as checkComposerFor,
+	checkPostOptions as checkPostOptionsFor,
 	getComposerData as getComposerDataFor,
 	getPostDetails,
+	getPostOptions as getPostOptionsFor,
 	listPosts as listPostsFor,
 	MAX_TARGETS,
 	ScheduleRefusedError,
 	schedulePosts as schedulePostsFor,
 } from "@app/scheduler";
+import { PostOptionFields } from "@app/scheduler/post-options-model";
 import { QUEUE_STATUS_FILTERS, QueueSince } from "@app/scheduler/queue-window";
 import { listProfiles as listProfilesFor } from "@app/workspace";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { keyRingFor } from "../connect-handlers";
 import { ALL_PROFILES } from "../lib/search-schema";
 import { currentRequestId } from "../request-log";
 import { sessionMiddleware } from "../session-fn";
@@ -119,6 +123,9 @@ export type {
 	ComposerAccount,
 	ComposerCheckLine,
 	ComposerVideo,
+	OptionValues,
+	PostOptionsCheck,
+	PostOptionsLoad,
 } from "@app/scheduler";
 
 const CheckComposerInput = z.object({
@@ -143,11 +150,64 @@ export const checkComposer = createServerFn({ method: "POST" })
 		),
 	);
 
+const OptionValuesInput = z.record(
+	z.string().max(100),
+	z.union([z.string().max(2000), z.boolean()]),
+);
+
+const PostOptionsInput = z.object({ channelId: z.uuid() });
+
+/**
+ * The option fields of one chosen account, or why they could not load. The sign-in stays on the server.
+ * Takes no workspace id: the session decides.
+ */
+export const getPostOptions = createServerFn({ method: "GET" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => {
+		const parsed = PostOptionsInput.safeParse(data);
+		if (parsed.success) return parsed.data;
+		return invalid("INVALID_CHANNEL", "This account is not valid.");
+	})
+	.handler(async ({ context, data }) =>
+		getPostOptionsFor(
+			{ workspaceId: context.session.workspaceId, channelId: data.channelId },
+			{
+				env,
+				keyRing: await keyRingFor(env),
+				requestId: currentRequestId(),
+			},
+		),
+	);
+
+const CheckPostOptionsInput = z.object({
+	channelId: z.uuid(),
+	fields: PostOptionFields,
+	values: OptionValuesInput,
+});
+
+/** The option errors of one account, by field id, and the choices its platform refuses. Makes no platform call. */
+export const checkPostOptions = createServerFn({ method: "POST" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => {
+		const parsed = CheckPostOptionsInput.safeParse(data);
+		if (parsed.success) return parsed.data;
+		return invalid("INVALID_OPTIONS", "These options are not valid.");
+	})
+	.handler(({ context, data }) =>
+		checkPostOptionsFor(
+			{ ...data, workspaceId: context.session.workspaceId },
+			{ env },
+		),
+	);
+
 const SchedulePostsInput = z.object({
 	submissionId: z.uuid(),
 	profileId: z.uuid(),
 	videoId: z.uuid(),
-	channelIds: z.array(z.uuid()).min(1).max(MAX_TARGETS),
+	targets: z
+		.array(z.object({ channelId: z.uuid(), options: OptionValuesInput }))
+		.min(1)
+		.max(MAX_TARGETS),
 	caption: z.string().max(20_000),
 	scheduledAt: z.iso.datetime(),
 });
@@ -191,7 +251,7 @@ export const schedulePosts = createServerFn({ method: "POST" })
 					videoId: data.videoId,
 					caption: data.caption,
 					scheduledAt: new Date(data.scheduledAt),
-					targets: data.channelIds.map((channelId) => ({ channelId })),
+					targets: data.targets,
 				},
 				{ env, requestId: currentRequestId() },
 			);

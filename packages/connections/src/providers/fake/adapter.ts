@@ -1,4 +1,3 @@
-import { z } from "zod";
 import type { ProviderAdapter } from "../../contract/adapter";
 import type {
 	AccountCandidate,
@@ -25,9 +24,11 @@ import {
 	clearFakeAccessExpiry,
 	type FakeFaultCall,
 	type FakeFaultResult,
+	getFakePostOptionSet,
 	isFakeAccessExpired,
 	takeFakeFault,
 } from "./faults";
+import { FakePostOptions, fakePostOptionFields } from "./post-options";
 import {
 	ACCESS_TOKEN_SECONDS,
 	FakeSecret,
@@ -143,10 +144,6 @@ const metrics = (externalPostId: string): PostMetrics => ({
 	watchMinutes: 5,
 	averageViewSeconds: 12,
 	averageViewPercent: 40,
-});
-
-const PostOptions = z.object({
-	visibility: z.enum(["public", "private"]).default("public"),
 });
 
 export const fakeAdapter = {
@@ -278,22 +275,17 @@ export const fakeAdapter = {
 		captionMaxLength: 500,
 	}),
 
-	async describePostOptions(_ctx, _channel, _cred) {
-		return [
-			{
-				type: "select",
-				id: "visibility",
-				label: "Visibility",
-				choices: [
-					{ value: "public", label: "Public" },
-					{ value: "private", label: "Private" },
-				],
-				default: "public",
-			},
-		];
+	async describePostOptions(ctx, _channel, cred) {
+		return vendorCall(
+			ctx,
+			cred,
+			"describe",
+			{ fault: "describe", checkAccess: true },
+			async () => fakePostOptionFields(await getFakePostOptionSet(ctx.env)),
+		);
 	},
 
-	postOptionsSchema: () => PostOptions,
+	postOptionsSchema: () => FakePostOptions,
 
 	async publish(ctx: PublishCtx, input, cred) {
 		const externalPostId = `fake-post-${input.idempotencyKey}`;

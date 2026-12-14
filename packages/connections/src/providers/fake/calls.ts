@@ -8,7 +8,8 @@ export type FakeCallName =
 	| "refresh"
 	| "publish"
 	| "revoke"
-	| "metrics";
+	| "metrics"
+	| "describe";
 
 /** One call the Fake vendor received. It never holds a token. */
 export type FakeCall = {
@@ -33,6 +34,7 @@ const Stored = z.object({
 		"publish",
 		"revoke",
 		"metrics",
+		"describe",
 	]),
 	outcome: z.string(),
 	at: z.string(),

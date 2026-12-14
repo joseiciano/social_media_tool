@@ -4,6 +4,7 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
+		"./post-options-model": "./src/post-options-model.ts",
 		"./queue-window": "./src/queue-window.ts",
 		"./schedule-window": "./src/schedule-window.ts"
 	},

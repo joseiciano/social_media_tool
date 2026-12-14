@@ -1,3 +1,9 @@
+import {
+	type OptionValues,
+	optionProblems,
+	type PostOptionsCheck,
+	type PostOptionsLoad,
+} from "@app/scheduler/post-options-model";
 import { MAX_LEAD_MS, MIN_LEAD_MS } from "@app/scheduler/schedule-window";
 
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
@@ -72,6 +78,39 @@ export type ScheduleState = {
 	problems: number;
 };
 
+export type AccountOptionsInput = {
+	/** Null while the options load; "failed" when the request itself failed. */
+	load: PostOptionsLoad | "failed" | null;
+	values: OptionValues;
+	/** Null while the check for the current values runs. */
+	check: PostOptionsCheck | null;
+};
+
+/** How many option problems stop Schedule, and whether any account still loads or checks. */
+export function optionsSummary(accounts: AccountOptionsInput[]): {
+	loading: boolean;
+	problems: number;
+} {
+	let loading = false;
+	let problems = 0;
+	for (const account of accounts) {
+		if (account.load === null) {
+			loading = true;
+		} else if (account.load === "failed" || account.load.state !== "ok") {
+			problems += 1;
+		} else if (account.check === null) {
+			loading = true;
+		} else {
+			problems += optionProblems(
+				account.load.fields,
+				account.values,
+				account.check,
+			).count;
+		}
+	}
+	return { loading, problems };
+}
+
 /**
  * Whether Schedule is on. It needs a video, an account, a check line for every chosen account that is
  * current and OK, and a valid time. `lines` is null while the checks run.
@@ -81,6 +120,7 @@ export function scheduleState(input: {
 	channelIds: string[];
 	lines: CheckLine[] | null;
 	timeProblem: string | null;
+	options?: { loading: boolean; problems: number };
 }): ScheduleState {
 	if (input.videoId === null || input.channelIds.length === 0) {
 		return {
@@ -93,7 +133,17 @@ export function scheduleState(input: {
 		return { enabled: false, reason: "Checking the post.", problems: 0 };
 	}
 	const failing = input.lines.filter((line) => !line.ok).length;
-	const problems = failing + (input.timeProblem === null ? 0 : 1);
+	if (input.options?.loading) {
+		return {
+			enabled: false,
+			reason: "Loading the platform options.",
+			problems: 0,
+		};
+	}
+	const problems =
+		failing +
+		(input.timeProblem === null ? 0 : 1) +
+		(input.options?.problems ?? 0);
 	if (problems > 0) {
 		return {
 			enabled: false,

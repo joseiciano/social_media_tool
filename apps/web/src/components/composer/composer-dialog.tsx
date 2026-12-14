@@ -1,22 +1,42 @@
 import {
+	blockedSelectReason,
+	EMPTY_OPTIONS_CHECK,
+	initialValues,
+	type OptionValue,
+	type OptionValues,
+	optionProblems,
+	visibleFields,
+	visibleValues,
+} from "@app/scheduler/post-options-model";
+import {
 	keepPreviousData,
+	useQueries,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
 	checkComposer,
+	checkPostOptions,
 	getComposerData,
+	getPostOptions,
 	schedulePosts,
 } from "../../server/posts";
 import { SidePanel } from "../channels/side-panel";
 import { DOT_CLASS } from "../media/profile-color";
 import { AccountList } from "./account-list";
+import {
+	AccountOptions,
+	BeforeSubmitNotices,
+	fieldsOf,
+	type OptionsLoadView,
+} from "./account-options";
 import { CheckList } from "./check-list";
 import {
 	type CheckLine,
 	defaultWhen,
 	instantOf,
+	optionsSummary,
 	scheduleState,
 	timeProblem,
 	type When,
@@ -74,6 +94,8 @@ function ComposerForm(props: {
 	const [now, setNow] = useState<Date | null>(null);
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [stored, setStored] = useState<Record<string, OptionValues>>({});
+	const [touched, setTouched] = useState<Record<string, true>>({});
 
 	useEffect(() => {
 		const current = new Date();
@@ -143,6 +165,98 @@ function ComposerForm(props: {
 		chosenIds.includes(line.channelId),
 	);
 
+	const loads = useQueries({
+		queries: chosen.map((account) => ({
+			queryKey: ["post-options", account.id],
+			queryFn: () => getPostOptions({ data: { channelId: account.id } }),
+			retry: false,
+			staleTime: Number.POSITIVE_INFINITY,
+			gcTime: 0,
+			refetchOnWindowFocus: false,
+		})),
+	});
+	const sections = chosen.map((account, index) => {
+		const query = loads[index];
+		const view: OptionsLoadView =
+			!query || query.isFetching
+				? { status: "loading" }
+				: query.isError
+					? { status: "failed" }
+					: query.data
+						? { status: "loaded", load: query.data }
+						: { status: "loading" };
+		const fields = fieldsOf(view);
+		const values: OptionValues = {
+			...initialValues(fields),
+			...stored[account.id],
+		};
+		return {
+			account,
+			view,
+			fields,
+			values,
+			retry: () => void query?.refetch(),
+		};
+	});
+	const valuesKey = JSON.stringify(
+		sections.map((section) => [section.account.id, section.values]),
+	);
+	const [debouncedValues, setDebouncedValues] = useState<
+		Record<string, OptionValues>
+	>({});
+	useEffect(() => {
+		const timer = setTimeout(() => {
+			const pairs = JSON.parse(valuesKey) as [string, OptionValues][];
+			setDebouncedValues(Object.fromEntries(pairs));
+		}, CHECK_DELAY_MS);
+		return () => clearTimeout(timer);
+	}, [valuesKey]);
+	const optionChecks = useQueries({
+		queries: sections.map((section) => {
+			const used = debouncedValues[section.account.id] ?? section.values;
+			return {
+				queryKey: [
+					"post-options-check",
+					section.account.id,
+					JSON.stringify(section.fields),
+					JSON.stringify(used),
+				],
+				queryFn: () =>
+					checkPostOptions({
+						data: {
+							channelId: section.account.id,
+							fields: section.fields,
+							values: used,
+						},
+					}),
+				enabled: section.fields.length > 0,
+				placeholderData: keepPreviousData,
+				staleTime: 0,
+				gcTime: 30_000,
+			};
+		}),
+	});
+	const optionInputs = sections.map((section, index) => {
+		const query = optionChecks[index];
+		const used = debouncedValues[section.account.id] ?? section.values;
+		const settled =
+			JSON.stringify(used) === JSON.stringify(section.values) &&
+			query?.data !== undefined &&
+			!query.isPlaceholderData &&
+			!query.isFetching;
+		return {
+			load:
+				section.view.status === "loading"
+					? null
+					: section.view.status === "failed"
+						? ("failed" as const)
+						: section.view.load,
+			values: section.values,
+			check: settled ? (query?.data ?? null) : null,
+		};
+	});
+	const optionsState = optionsSummary(optionInputs);
+
 	const whenProblem = now === null ? null : timeProblem(when, now);
 	const checkFailed = checks.isError && chosenIds.length > 0;
 	const base = scheduleState({
@@ -150,6 +264,7 @@ function ComposerForm(props: {
 		channelIds: chosenIds,
 		lines,
 		timeProblem: whenProblem,
+		options: optionsState,
 	});
 	const state = checkFailed
 		? {
@@ -162,6 +277,20 @@ function ComposerForm(props: {
 	const limits = chosen.flatMap((a) =>
 		a.captionMaxLength === null ? [] : [`${a.handle} ${a.captionMaxLength}`],
 	);
+
+	const changeOption = (
+		channelId: string,
+		fieldId: string,
+		value: OptionValue,
+	) => {
+		const section = sections.find((item) => item.account.id === channelId);
+		if (!section) return;
+		setStored((all) => ({
+			...all,
+			[channelId]: { ...section.values, ...all[channelId], [fieldId]: value },
+		}));
+		setTouched((all) => ({ ...all, [`${channelId}:${fieldId}`]: true }));
+	};
 
 	const pickProfile = (id: string) => {
 		setRequested(id);
@@ -188,7 +317,10 @@ function ComposerForm(props: {
 					submissionId,
 					profileId,
 					videoId,
-					channelIds: chosenIds,
+					targets: sections.map((section) => ({
+						channelId: section.account.id,
+						options: visibleValues(section.fields, section.values),
+					})),
 					caption,
 					scheduledAt: instant.toISOString(),
 				},
@@ -296,7 +428,58 @@ function ComposerForm(props: {
 								}
 							/>
 							<CheckList accounts={accounts} lines={visibleLines} />
-							{/* Platform option sections arrive here (ticket 07). */}
+							{sections.map((section, index) => {
+								const check = optionInputs[index]?.check;
+								const latest = optionChecks[index]?.data ?? EMPTY_OPTIONS_CHECK;
+								const shownCheck = check ?? {
+									...latest,
+									errors: {},
+									general: [],
+								};
+								const problems = optionProblems(
+									section.fields,
+									section.values,
+									shownCheck,
+								);
+								const errors: Record<string, string> = {};
+								for (const field of visibleFields(
+									section.fields,
+									section.values,
+								)) {
+									const message = problems.errors[field.id];
+									const value = section.values[field.id];
+									const filled = value !== undefined && value !== "";
+									if (
+										message &&
+										(filled || touched[`${section.account.id}:${field.id}`])
+									) {
+										errors[field.id] = message;
+									}
+								}
+								const blocked = blockedSelectReason(
+									section.fields,
+									section.values,
+									shownCheck,
+								);
+								return (
+									<AccountOptions
+										key={section.account.id}
+										account={section.account}
+										view={section.view}
+										values={section.values}
+										errors={errors}
+										check={shownCheck}
+										general={[
+											...shownCheck.general,
+											...(blocked ? [blocked] : []),
+										]}
+										onChange={(fieldId, value) =>
+											changeOption(section.account.id, fieldId, value)
+										}
+										onRetry={section.retry}
+									/>
+								);
+							})}
 							<fieldset className="m-0 mt-4 min-w-0 border-0 p-0">
 								<legend className="text-sm font-medium">When</legend>
 								<div className="mt-2 flex gap-2">
@@ -338,6 +521,12 @@ function ComposerForm(props: {
 					</div>
 				</>
 			) : null}
+			<BeforeSubmitNotices
+				groups={sections.map((section) => ({
+					account: section.account,
+					fields: visibleFields(section.fields, section.values),
+				}))}
+			/>
 			{error ? (
 				<p role="alert" className="mt-3 text-sm text-red-800 dark:text-red-300">
 					{error}
