@@ -65,7 +65,7 @@ export async function fakeChannel(
 	const stored = await upsertCredential({
 		keyRing,
 		workspaceId,
-		provider: "fake",
+		provider: options.publishVia === "buffer" ? "buffer" : "fake",
 		credential: {
 			externalAccountId: handle,
 			secret: {

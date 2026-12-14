@@ -19,6 +19,7 @@ import {
 } from "vitest";
 import { scriptedPublish } from "../../../apps/jobs/test/test-worker";
 import { fakeChannel, readyVideo } from "../testing/support";
+import { checkPost } from "./checks";
 import { claimPost, getPost, insertPost, type PostRecord } from "./post-store";
 import { publishPostJobId } from "./publish-job";
 
@@ -256,6 +257,80 @@ describe("publish-post job", () => {
 				attempts: 1,
 			});
 			expect(await linksOf(ctx.post.idempotencyKey)).toEqual([]);
+		});
+	});
+
+	it("fails the post with check_failed and makes no publish call when a rule changed since scheduling", async () => {
+		const ctx = await setup();
+		let publishes = 0;
+		const base = getAdapter("fake", env);
+		const scripted: ProviderAdapter = {
+			...base,
+			videoRules: (platform) => ({
+				...base.videoRules(platform),
+				maxDurationSeconds: 2,
+			}),
+			async publish() {
+				publishes += 1;
+				return { externalPostId: "never", url: null };
+			},
+		};
+		scriptedPublish.adapter = scripted;
+		await run("scripted-publish", ctx.post);
+		expect(publishes).toBe(0);
+		await users.inRequest(async () => {
+			const row = await rowOf(ctx.workspaceId, ctx.post.id);
+			expect(row).toMatchObject({
+				status: "failed",
+				errorKind: "check_failed",
+				attempts: 1,
+			});
+			const direct = await checkPost({
+				env,
+				workspaceId: ctx.workspaceId,
+				channelId: ctx.channel.id,
+				videoId: ctx.post.videoId ?? "",
+				caption: CAPTION,
+				options: ctx.post.options,
+				adapterOf: () => scripted,
+			});
+			expect(row?.errorMessage).toBe(
+				direct.problems.map((problem) => problem.message).join(" "),
+			);
+			expect(row?.errorMessage).toContain("Fake");
+			expect(await listFakeCalls(env, ctx.credentialId)).toEqual([]);
+		});
+		const failed = parsed().filter(
+			(line) => line.msg === "post_checked_failed",
+		);
+		expect(failed).toHaveLength(1);
+		expect(failed[0]).toMatchObject({
+			workspaceId: ctx.workspaceId,
+			postId: ctx.post.id,
+			channelId: ctx.channel.id,
+			platform: "fake",
+			version: 1,
+		});
+		expect(logs.join("\n")).not.toContain(CAPTION);
+	});
+
+	it("fails the post with reconnect_needed when the sign-in expired, with no platform call", async () => {
+		const ctx = await setup();
+		await users.inRequest(() =>
+			getDb().query(
+				"UPDATE provider_credential SET status = 'reconnect_needed', status_reason = 'sign-in expired' WHERE id = $1",
+				[ctx.credentialId],
+			),
+		);
+		await run("publish-post", ctx.post);
+		await users.inRequest(async () => {
+			const row = await rowOf(ctx.workspaceId, ctx.post.id);
+			expect(row).toMatchObject({
+				status: "failed",
+				errorKind: "reconnect_needed",
+				errorMessage: `Reconnect Fake (${ctx.channel.handle}) first.`,
+			});
+			expect(await listFakeCalls(env, ctx.credentialId)).toEqual([]);
 		});
 	});
 });

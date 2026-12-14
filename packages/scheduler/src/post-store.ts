@@ -1,6 +1,6 @@
 import { getDb } from "@app/db";
 import { z } from "zod";
-import { PostChangedError } from "./errors";
+import { DuplicatePostError, PostChangedError } from "./errors";
 
 export const POST_STATUSES = [
 	"scheduled",
@@ -220,6 +220,109 @@ export async function cancelPost(input: {
 		WHERE id = $1 AND workspace_id = $2 AND status = 'scheduled' AND ($3::integer IS NULL OR version = $3)
 		RETURNING ${POST_COLUMNS}`,
 		[input.postId, input.workspaceId, input.version ?? null],
+	);
+	if (!result.rows[0]) throw new PostChangedError();
+	return toPostRecord(result.rows[0]);
+}
+
+export type ScheduledPostInput = {
+	id: string;
+	workspaceId: string;
+	channelId: string;
+	videoId: string;
+	caption: string;
+	options: unknown;
+	scheduledAt: Date;
+	submissionId: string;
+};
+
+/**
+ * Insert one `scheduled` post at version 1. The workspace, the video (`ready`) and the channel's profile
+ * match are part of the statement, so a client id is checked where it is used. `video_name` comes from the video row.
+ * Throws `DuplicatePostError` when the (`submission_id`, `channel_id`) pair has a post, and returns null when the statement matched no channel and video.
+ */
+export async function insertScheduledPost(
+	input: ScheduledPostInput,
+): Promise<PostRecord | null> {
+	const result = await getDb().query(
+		`INSERT INTO post (id, workspace_id, channel_id, video_id, video_name, caption, options, scheduled_at, submission_id, idempotency_key)
+		SELECT $1, $2, c.id, v.id, v.name, $5, $6::jsonb, $7, $8, $9
+		FROM channel c
+		JOIN video v ON v.workspace_id = c.workspace_id
+		JOIN workspace w ON w.id = c.workspace_id
+		WHERE c.id = $3 AND c.workspace_id = $2
+			AND v.id = $4 AND v.workspace_id = $2 AND v.status = 'ready'
+			AND c.profile_id = v.profile_id
+			AND w.deletion_requested_at IS NULL
+		ON CONFLICT (submission_id, channel_id) DO NOTHING
+		RETURNING ${POST_COLUMNS}`,
+		[
+			input.id,
+			input.workspaceId,
+			input.channelId,
+			input.videoId,
+			input.caption,
+			JSON.stringify(input.options ?? {}),
+			input.scheduledAt,
+			input.submissionId,
+			crypto.randomUUID(),
+		],
+	);
+	if (result.rows[0]) return toPostRecord(result.rows[0]);
+	const existing = await getPostBySubmission(
+		input.workspaceId,
+		input.submissionId,
+		input.channelId,
+	);
+	if (existing) throw new DuplicatePostError();
+	return null;
+}
+
+/** The post a submission made for one channel, or null. */
+export async function getPostBySubmission(
+	workspaceId: string,
+	submissionId: string,
+	channelId: string,
+): Promise<PostRecord | null> {
+	const result = await getDb().query(
+		`SELECT ${POST_COLUMNS} FROM post WHERE workspace_id = $1 AND submission_id = $2 AND channel_id = $3`,
+		[workspaceId, submissionId, channelId],
+	);
+	return result.rows[0] ? toPostRecord(result.rows[0]) : null;
+}
+
+/** Undo of a post whose job did not start: deletes the `scheduled` row of this version. */
+export async function deleteScheduledPost(input: {
+	workspaceId: string;
+	postId: string;
+	version: number;
+}): Promise<void> {
+	await getDb().query(
+		"DELETE FROM post WHERE id = $1 AND workspace_id = $2 AND version = $3 AND status = 'scheduled'",
+		[input.postId, input.workspaceId, input.version],
+	);
+}
+
+/** `publishing` to `failed` with the kind and sentence. Throws `PostChangedError` when the post is not `publishing` at this version. */
+export async function markFailed(input: {
+	workspaceId: string;
+	postId: string;
+	version: number;
+	errorKind: PostErrorKind;
+	errorMessage: string;
+}): Promise<PostRecord> {
+	const result = await getDb().query(
+		`UPDATE post
+		SET status = 'failed', error_kind = $4, error_message = $5, updated_at = now()
+		WHERE id = $1 AND workspace_id = $2 AND status = 'publishing' AND version = $3
+		RETURNING ${POST_COLUMNS}`,
+		[
+			input.postId,
+			input.workspaceId,
+			input.version,
+			input.errorKind,
+			input.errorMessage,
+		],
 	);
 	if (!result.rows[0]) throw new PostChangedError();
 	return toPostRecord(result.rows[0]);
