@@ -1,6 +1,7 @@
 export type LinkLogEvent =
 	| "video_link_created"
 	| "video_link_released"
+	| "video_link_expired"
 	| "video_link_refused";
 
 export type LinkRefusalReason = "bad_mac" | "not_found" | "expired";

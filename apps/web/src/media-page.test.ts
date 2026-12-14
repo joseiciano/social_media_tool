@@ -162,4 +162,79 @@ describe("buildMediaPage", () => {
 			]);
 		});
 	});
+	it("carries a link's label and end time for its own video only, and cleans up first", async () => {
+		const { alice, bob } = await users.pair();
+		await users.inRequest(async () => {
+			const profile = async (workspaceId: string) =>
+				(
+					await getDb().query<{ id: string }>(
+						"SELECT id FROM profile WHERE workspace_id = $1",
+						[workspaceId],
+					)
+				).rows[0]?.id as string;
+			const mine = await addVideo(
+				alice.workspaceId,
+				await profile(alice.workspaceId),
+				"mine.mp4",
+				{ finish: true },
+			);
+			const plain = await addVideo(
+				alice.workspaceId,
+				await profile(alice.workspaceId),
+				"plain.mp4",
+				{ finish: true },
+			);
+			const theirs = await addVideo(
+				bob.workspaceId,
+				await profile(bob.workspaceId),
+				"theirs.mp4",
+				{ finish: true },
+			);
+			const stale = await addVideo(
+				alice.workspaceId,
+				await profile(alice.workspaceId),
+				"stale.mp4",
+				{ finish: false },
+			);
+			await getDb().query(
+				"UPDATE video SET created_at = now() - interval '30 hours' WHERE id = $1",
+				[stale],
+			);
+			await getDb().query(
+				`INSERT INTO video_public_link (workspace_id, video_id, owner_key, label, expires_at)
+				VALUES ($1, $2, 'a', 'Friday post', now() + interval '2 hours'),
+					($3, $4, 'b', 'Bob post', now() + interval '2 hours'),
+					($1, $5, 'c', 'Old post', now() - interval '1 hour')`,
+				[alice.workspaceId, mine, bob.workspaceId, theirs, plain],
+			);
+
+			const page = await buildMediaPage({
+				env,
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+			});
+			const byId = new Map(page.videos.map((video) => [video.id, video]));
+			expect(byId.get(mine)?.link?.label).toBe("Friday post");
+			const end = byId.get(mine)?.link?.expiresAt ?? "";
+			expect(new Date(end).getTime()).toBeGreaterThan(Date.now());
+			expect(byId.get(plain)?.link).toBeNull();
+			expect(byId.has(theirs)).toBe(false);
+			const left = await getDb().query(
+				"SELECT count(*)::int AS n FROM video_public_link WHERE workspace_id = $1",
+				[alice.workspaceId],
+			);
+			expect(left.rows[0]?.n).toBe(1);
+			const gone = await getDb().query("SELECT 1 FROM video WHERE id = $1", [
+				stale,
+			]);
+			expect(gone.rows).toHaveLength(0);
+
+			const bobPage = await buildMediaPage({
+				env,
+				workspaceId: bob.workspaceId,
+				profile: undefined,
+			});
+			expect(bobPage.videos[0]?.link?.label).toBe("Bob post");
+		});
+	});
 });

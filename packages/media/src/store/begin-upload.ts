@@ -1,6 +1,7 @@
 import { withTransaction } from "@app/db";
 import { ProfileNotFoundError } from "@app/workspace";
 import { z } from "zod";
+import { cleanupWorkspaceMedia } from "../cleanup";
 import {
 	InvalidUploadError,
 	StorageFullError,
@@ -67,6 +68,11 @@ export async function beginUpload(input: {
 	if (sizeBytes > MAX_VIDEO_BYTES) throw new VideoTooLargeError();
 	const profileId = z.uuid().safeParse(parsed.data.profileId);
 	if (!profileId.success) throw new ProfileNotFoundError();
+
+	await cleanupWorkspaceMedia({
+		env: input.env,
+		workspaceId: input.workspaceId,
+	});
 
 	const videoId = crypto.randomUUID();
 	const key = videoKey(input.workspaceId, videoId);
