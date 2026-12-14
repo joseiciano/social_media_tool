@@ -1,5 +1,6 @@
 import { providerDisplayName } from "@app/connections/result-codes";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { getPost, type PostDetails } from "../../server/posts";
 import { PlatformBadge } from "../channels/platform-badge";
 import { SidePanel } from "../channels/side-panel";
@@ -117,11 +118,14 @@ export function PostDetailsDialog(props: {
 	onClose: () => void;
 }) {
 	const { postId, onClose } = props;
+	const [shown, setShown] = useState(postId);
+	if (postId !== undefined && postId !== shown) setShown(postId);
 	const { data, isPending, isError } = useQuery({
-		queryKey: ["post", postId],
-		queryFn: () => getPost({ data: { postId: postId ?? "" } }),
-		enabled: postId !== undefined,
+		queryKey: ["post", shown],
+		queryFn: () => getPost({ data: { postId: shown ?? "" } }),
+		enabled: shown !== undefined,
 		staleTime: 0,
+		gcTime: 0,
 		refetchInterval: (query) =>
 			query.state.data?.status === "publishing" ? REFETCH_MS : false,
 	});

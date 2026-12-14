@@ -106,7 +106,9 @@ export async function getPostDetails(
 	}
 	if (!row) return null;
 	const jobId = publishPostJobId(row.id, row.version);
-	const job = await getJobStatus(PUBLISH_POST_JOB_TYPE, jobId);
+	const job = await getJobStatus(PUBLISH_POST_JOB_TYPE, jobId).catch(
+		(): { status: JobStatus } => ({ status: "unknown" }),
+	);
 	return {
 		id: row.id,
 		scheduledAt: row.scheduled_at.toISOString(),
