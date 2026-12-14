@@ -112,6 +112,7 @@ export function PostActions(props: {
 			setFocusTo("message");
 		} catch (cause) {
 			setError(await scheduleFailureMessage(cause, RESCHEDULE_FAILED_LINE));
+			setFocusTo("date");
 		} finally {
 			setBusy(false);
 			await reload();
@@ -125,7 +126,7 @@ export function PostActions(props: {
 				ref={messageRef}
 				tabIndex={-1}
 				aria-live="polite"
-				className="mt-3 text-sm text-emerald-900 empty:hidden focus:outline-none dark:text-emerald-300"
+				className="mt-3 text-sm min-h-0 text-emerald-900 focus:outline-none dark:text-emerald-300"
 			>
 				{message}
 			</p>

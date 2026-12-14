@@ -148,7 +148,7 @@ describe("cancelPost", () => {
 				expect(claim.status === "fulfilled" && claim.value).toBeNull();
 			} else {
 				expect(row?.status).toBe("publishing");
-				expect(cancel.reason).toBeInstanceOf(Error);
+				expect(cancel.reason).toBeInstanceOf(PostChangedError);
 			}
 		});
 	});
