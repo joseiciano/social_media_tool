@@ -96,6 +96,9 @@ importers:
       '@app/media':
         specifier: workspace:*
         version: link:../../packages/media
+      '@app/scheduler':
+        specifier: workspace:*
+        version: link:../../packages/scheduler
       '@app/workspace':
         specifier: workspace:*
         version: link:../../packages/workspace

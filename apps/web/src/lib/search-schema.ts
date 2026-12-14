@@ -1,3 +1,4 @@
+import { QUEUE_STATUS_FILTERS, QueueSince } from "@app/scheduler/queue-window";
 import { z } from "zod";
 
 export const ALL_PROFILES = "all";
@@ -20,3 +21,14 @@ export function profileSearch(profile: string): {
 } {
 	return { profile: profile === ALL_PROFILES ? undefined : profile };
 }
+
+/**
+ * The Queue's own search: `status` (a tab), `post` (the row whose details open) and `since` (days of
+ * older published and cancelled posts, in steps of 14). A value that does not parse is dropped, so an
+ * unknown `status` shows All. Absent values keep the address clean.
+ */
+export const QueueSearch = z.object({
+	status: z.enum(QUEUE_STATUS_FILTERS).optional().catch(undefined),
+	post: z.uuid().optional().catch(undefined),
+	since: QueueSince.optional().catch(undefined),
+});
