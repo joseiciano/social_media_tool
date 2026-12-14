@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import {
+	cancelPost as cancelPostFor,
 	checkComposer as checkComposerFor,
 	checkPostOptions as checkPostOptionsFor,
 	getComposerData as getComposerDataFor,
@@ -7,6 +8,7 @@ import {
 	getPostOptions as getPostOptionsFor,
 	listPosts as listPostsFor,
 	MAX_TARGETS,
+	reschedulePost as reschedulePostFor,
 	ScheduleRefusedError,
 	schedulePosts as schedulePostsFor,
 } from "@app/scheduler";
@@ -17,6 +19,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { keyRingFor } from "../connect-handlers";
 import { ALL_PROFILES } from "../lib/search-schema";
+import { withPostActionErrors } from "../post-errors";
 import { currentRequestId } from "../request-log";
 import { sessionMiddleware } from "../session-fn";
 
@@ -259,4 +262,50 @@ export const schedulePosts = createServerFn({ method: "POST" })
 			if (error instanceof ScheduleRefusedError) throw refusalResponse(error);
 			throw error;
 		}
+	});
+
+const PostActionInput = z.object({ postId: z.uuid() });
+const ReschedulePostInput = z.object({
+	postId: z.uuid(),
+	scheduledAt: z.iso.datetime(),
+});
+
+/** Cancel a scheduled post of the session workspace so it never goes out. Takes no workspace id: the session decides. */
+export const cancelPost = createServerFn({ method: "POST" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => {
+		const parsed = PostActionInput.safeParse(data);
+		if (parsed.success) return parsed.data;
+		return invalid("INVALID_POST_ID", "This post id is not valid.");
+	})
+	.handler(async ({ context, data }) => {
+		await withPostActionErrors(() =>
+			cancelPostFor(
+				{ workspaceId: context.session.workspaceId, postId: data.postId },
+				{ requestId: currentRequestId() },
+			),
+		);
+		return { ok: true as const };
+	});
+
+/** Move a scheduled post of the session workspace to another time. Takes no workspace id: the session decides. */
+export const reschedulePost = createServerFn({ method: "POST" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => {
+		const parsed = ReschedulePostInput.safeParse(data);
+		if (parsed.success) return parsed.data;
+		return invalid("INVALID_POST", "This post or time is not valid.");
+	})
+	.handler(async ({ context, data }) => {
+		await withPostActionErrors(() =>
+			reschedulePostFor(
+				{
+					workspaceId: context.session.workspaceId,
+					postId: data.postId,
+					scheduledAt: new Date(data.scheduledAt),
+				},
+				{ requestId: currentRequestId() },
+			),
+		);
+		return { ok: true as const };
 	});

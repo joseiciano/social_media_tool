@@ -357,6 +357,38 @@ export async function addPostFor(
 	});
 }
 
+/** Sets the status of a post row, as the publish job's claim does for `publishing`. */
+export async function setPostStatusFor(
+	postId: string,
+	status: "publishing" | "scheduled",
+): Promise<void> {
+	await withStepDb(dbConfig, async () => {
+		await getDb().query("UPDATE post SET status = $2 WHERE id = $1", [
+			postId,
+			status,
+		]);
+	});
+}
+
+/** The status, version and time of one post row. */
+export async function postRowFor(
+	postId: string,
+): Promise<{ status: string; version: number; scheduledAt: Date }> {
+	return withStepDb(dbConfig, async () => {
+		const result = await getDb().query(
+			"SELECT status, version, scheduled_at FROM post WHERE id = $1",
+			[postId],
+		);
+		const row = result.rows[0];
+		if (!row) throw new Error(`No post ${postId}`);
+		return {
+			status: String(row.status),
+			version: Number(row.version),
+			scheduledAt: new Date(row.scheduled_at),
+		};
+	});
+}
+
 /** What the publish job does at the end: the post is published. */
 export async function publishPostFor(postId: string): Promise<void> {
 	await withStepDb(dbConfig, async () => {

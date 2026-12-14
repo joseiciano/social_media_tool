@@ -1,3 +1,4 @@
+export { cancelPost } from "./cancel-post";
 export {
 	type CheckPostInput,
 	checkPost,
@@ -17,6 +18,8 @@ export {
 	DuplicatePostError,
 	type FailedTarget,
 	PostChangedError,
+	PostNotCancellableError,
+	RescheduleTimeError,
 	SCHEDULE_REFUSAL_CODES,
 	type ScheduleRefusalCode,
 	ScheduleRefusedError,
@@ -37,7 +40,7 @@ export type {
 	PostOptionsLoad,
 } from "./post-options-model";
 export {
-	cancelPost,
+	cancelPostRow,
 	claimPost,
 	deleteScheduledPost,
 	getPost,
@@ -47,6 +50,7 @@ export {
 	isPostCurrent,
 	markFailed,
 	markPublished,
+	moveScheduledPost,
 	type NewPost,
 	POST_ERROR_KINDS,
 	POST_STATUSES,
@@ -70,6 +74,7 @@ export {
 	QueueSince,
 	type QueueStatusFilter,
 } from "./queue-window";
+export { reschedulePost } from "./reschedule-post";
 export {
 	type SchedulePostsInput,
 	type SchedulePostsOptions,

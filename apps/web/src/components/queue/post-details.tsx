@@ -13,6 +13,7 @@ import {
 	externalLinkOf,
 	viewLabel,
 } from "./details-model";
+import { PostActions } from "./post-actions";
 import { StatusPill } from "./status-pill";
 
 const REFETCH_MS = 10_000;
@@ -153,15 +154,7 @@ export function PostDetailsDialog(props: {
 					The post could not be loaded. Close this and try again.
 				</p>
 			) : null}
-			<div className="mt-5 flex flex-wrap justify-end gap-2">
-				<button
-					type="button"
-					onClick={onClose}
-					className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-				>
-					Close
-				</button>
-			</div>
+			<PostActions post={data ?? null} onClose={onClose} />
 		</SidePanel>
 	);
 }

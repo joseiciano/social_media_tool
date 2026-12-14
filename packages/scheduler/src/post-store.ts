@@ -210,7 +210,7 @@ export async function markPublished(input: {
 }
 
 /** `scheduled` to `cancelled`. Throws `PostChangedError` when the post is not `scheduled` (or, with `version`, not at that version). */
-export async function cancelPost(input: {
+export async function cancelPostRow(input: {
 	workspaceId: string;
 	postId: string;
 	version?: number;
@@ -223,6 +223,56 @@ export async function cancelPost(input: {
 	);
 	if (!result.rows[0]) throw new PostChangedError();
 	return toPostRecord(result.rows[0]);
+}
+
+/** The platform of the post's channel, for a log line. Null when the channel is gone. */
+export async function platformOfPost(
+	workspaceId: string,
+	channelId: string,
+): Promise<string | null> {
+	const result = await getDb().query(
+		"SELECT platform FROM channel WHERE id = $1 AND workspace_id = $2",
+		[channelId, workspaceId],
+	);
+	const platform = result.rows[0]?.platform;
+	return typeof platform === "string" ? platform : null;
+}
+
+/** `scheduled` at `version` to the new time and `version` + 1. Throws `PostChangedError` when the post is not `scheduled` at that version. */
+export async function moveScheduledPost(input: {
+	workspaceId: string;
+	postId: string;
+	version: number;
+	scheduledAt: Date;
+}): Promise<void> {
+	const result = await getDb().query(
+		`UPDATE post SET scheduled_at = $4, version = version + 1, updated_at = now()
+		WHERE id = $1 AND workspace_id = $2 AND status = 'scheduled' AND version = $3
+		RETURNING id`,
+		[input.postId, input.workspaceId, input.version, input.scheduledAt],
+	);
+	if (!result.rows[0]) throw new PostChangedError();
+}
+
+/** Undo of `moveScheduledPost` when the new job did not start: puts the old time and version back. */
+export async function restoreScheduledPost(input: {
+	workspaceId: string;
+	postId: string;
+	newVersion: number;
+	version: number;
+	scheduledAt: Date;
+}): Promise<void> {
+	await getDb().query(
+		`UPDATE post SET scheduled_at = $5, version = $4, updated_at = now()
+		WHERE id = $1 AND workspace_id = $2 AND status = 'scheduled' AND version = $3`,
+		[
+			input.postId,
+			input.workspaceId,
+			input.newVersion,
+			input.version,
+			input.scheduledAt,
+		],
+	);
 }
 
 export type ScheduledPostInput = {

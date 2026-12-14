@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { fakeChannel, readyVideo } from "../testing/support";
 import { PostChangedError } from "./errors";
 import {
-	cancelPost,
+	cancelPostRow,
 	claimPost,
 	getPost,
 	insertPost,
@@ -62,15 +62,15 @@ describe("post store", () => {
 					externalUrl: null,
 				}),
 			).rejects.toBeInstanceOf(PostChangedError);
-			await expect(cancelPost({ ...ids, version: 2 })).rejects.toBeInstanceOf(
-				PostChangedError,
-			);
+			await expect(
+				cancelPostRow({ ...ids, version: 2 }),
+			).rejects.toBeInstanceOf(PostChangedError);
 			expect(await claimPost({ ...ids, version: 2 })).toBeNull();
 			expect((await getPost(alice.workspaceId, post.id))?.status).toBe(
 				"scheduled",
 			);
-			await cancelPost(ids);
-			await expect(cancelPost(ids)).rejects.toBeInstanceOf(PostChangedError);
+			await cancelPostRow(ids);
+			await expect(cancelPostRow(ids)).rejects.toBeInstanceOf(PostChangedError);
 			expect(await claimPost({ ...ids, version: 1 })).toBeNull();
 			expect(await isPostCurrent(alice.workspaceId, post.id, 1)).toBe(false);
 		});
@@ -122,7 +122,7 @@ describe("post store", () => {
 			expect(await getPost(bob.workspaceId, post.id)).toBeNull();
 			expect(await claimPost({ ...ids, version: 1 })).toBeNull();
 			expect(await isPostCurrent(bob.workspaceId, post.id, 1)).toBe(false);
-			await expect(cancelPost(ids)).rejects.toBeInstanceOf(PostChangedError);
+			await expect(cancelPostRow(ids)).rejects.toBeInstanceOf(PostChangedError);
 			expect((await getPost(alice.workspaceId, post.id))?.status).toBe(
 				"scheduled",
 			);
