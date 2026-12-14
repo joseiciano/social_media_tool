@@ -7,7 +7,7 @@ import {
 	QUEUE_WINDOW_DAYS,
 	QueueSince,
 } from "./queue-window";
-import { markStuckPosts } from "./stuck";
+import { MAX_STUCK_CHECKS, markStuckPosts } from "./stuck";
 
 const PLATFORM_IDS = [
 	"linkedin",
@@ -67,6 +67,8 @@ export type ListPostsResult = {
 	counts: QueueCounts;
 	/** Published or cancelled posts older than the window that the current filter would show. */
 	older: number;
+	/** True while a post is `publishing` or a scheduled post is due within a minute, whatever the filter: the page then refetches. */
+	active: boolean;
 	/** Every post of the workspace and profile, in any status and any age. 0 means the empty state. */
 	total: number;
 };
@@ -94,6 +96,7 @@ const CountRow = z.object({
 	in_window: z.coerce.number(),
 	total: z.coerce.number(),
 	accounts: z.coerce.number(),
+	due_soon: z.coerce.number(),
 });
 
 const WINDOWED = "('published', 'cancelled')";
@@ -114,7 +117,8 @@ const POSTS_SQL = `SELECT p.id, p.scheduled_at, p.status, p.caption, p.video_nam
 const COUNTS_SQL = `SELECT p.status,
 		count(*) FILTER (WHERE p.status NOT IN ${WINDOWED} OR p.scheduled_at >= $3) AS in_window,
 		count(*) AS total,
-		count(DISTINCT p.channel_id) AS accounts
+		count(DISTINCT p.channel_id) AS accounts,
+		count(*) FILTER (WHERE p.status = 'scheduled' AND p.scheduled_at <= $4) AS due_soon
 	FROM post p
 	JOIN channel c ON c.id = p.channel_id AND c.workspace_id = p.workspace_id
 	WHERE p.workspace_id = $1 AND ($2::uuid IS NULL OR c.profile_id = $2)
@@ -123,6 +127,7 @@ const COUNTS_SQL = `SELECT p.status,
 async function readPosts(
 	input: z.output<typeof ListPostsInput>,
 	cutoff: Date,
+	soon: Date,
 ): Promise<{ posts: QueuePost[]; counts: z.infer<typeof CountRow>[] }> {
 	const db = getDb();
 	const profile = input.profile ?? null;
@@ -136,6 +141,7 @@ async function readPosts(
 		input.workspaceId,
 		profile,
 		cutoff,
+		soon,
 	]);
 	return {
 		posts: posts.rows.map((raw): QueuePost => {
@@ -180,20 +186,30 @@ export async function listPosts(
 ): Promise<ListPostsResult> {
 	const input = ListPostsInput.parse(rawInput);
 	const cutoff = new Date(now.getTime() - input.since * 86_400_000);
-	let read = await readPosts(input, cutoff);
-	const publishing = read.posts
-		.filter((post) => post.status === "publishing")
-		.map((post) => post.id);
-	if (publishing.length > 0) {
-		const marked = await markStuckPosts(input.workspaceId, publishing);
-		if (marked.length > 0) read = await readPosts(input, cutoff);
+	const soon = new Date(now.getTime() + 60_000);
+	const publishing = await getDb().query<{ id: string }>(
+		`SELECT p.id FROM post p
+		JOIN channel c ON c.id = p.channel_id AND c.workspace_id = p.workspace_id
+		WHERE p.workspace_id = $1 AND ($2::uuid IS NULL OR c.profile_id = $2) AND p.status = 'publishing'
+		ORDER BY p.id LIMIT ${MAX_STUCK_CHECKS}`,
+		[input.workspaceId, input.profile ?? null],
+	);
+	if (publishing.rows.length > 0) {
+		await markStuckPosts(
+			input.workspaceId,
+			publishing.rows.map((row) => row.id),
+		);
 	}
+	const read = await readPosts(input, cutoff, soon);
 	const counts: QueueCounts = { all: 0, scheduled: 0, failed: 0, published: 0 };
 	let older = 0;
 	let total = 0;
 	let scheduledAccounts = 0;
+	let active = false;
 	for (const row of read.counts) {
 		total += row.total;
+		if (row.status === "publishing" && row.total > 0) active = true;
+		if (row.due_soon > 0) active = true;
 		counts.all += row.in_window;
 		if (row.status === "scheduled") {
 			counts.scheduled = row.in_window;
@@ -208,5 +224,5 @@ export async function listPosts(
 				: input.status === "published" && row.status === "published";
 		if (shown) older += olderRows;
 	}
-	return { posts: read.posts, counts, scheduledAccounts, older, total };
+	return { posts: read.posts, counts, scheduledAccounts, active, older, total };
 }

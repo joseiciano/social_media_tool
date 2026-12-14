@@ -63,8 +63,7 @@ function QueuePage() {
 		queryFn: () => listPosts({ data: deps }),
 		initialData: initial,
 		staleTime: 5_000,
-		refetchInterval: (query) =>
-			queueRefetchInterval(query.state.data?.posts, Date.now()),
+		refetchInterval: (query) => queueRefetchInterval(query.state.data?.active),
 		refetchIntervalInBackground: false,
 	});
 	const heading = useRef<HTMLHeadingElement | null>(null);
@@ -91,7 +90,10 @@ function QueuePage() {
 	}, [data.posts, refetch]);
 
 	useEffect(() => {
-		if (widened.current && data.older === 0) heading.current?.focus();
+		if (widened.current && data.older === 0) {
+			widened.current = false;
+			heading.current?.focus();
+		}
 	}, [data.older]);
 
 	const selectedProfile = profiles.find((p) => p.id === search.profile);
@@ -99,10 +101,7 @@ function QueuePage() {
 
 	const showOlder = () => {
 		widened.current = true;
-		const next = Math.min(
-			since + QUEUE_WINDOW_STEP_DAYS,
-			QUEUE_WINDOW_MAX_DAYS,
-		);
+		const next = since + QUEUE_WINDOW_STEP_DAYS;
 		setMessage({
 			kind: "ok",
 			text: `Showing published and cancelled posts of the last ${next} days.`,
@@ -122,7 +121,7 @@ function QueuePage() {
 			>
 				Queue
 			</h1>
-			{data.total === 0 ? (
+			{data.total === 0 && !selectedProfile ? (
 				<EmptyState
 					icon="queue"
 					title="Nothing scheduled"
@@ -152,7 +151,8 @@ function QueuePage() {
 							})
 						}
 					/>
-					{data.older > 0 ? (
+					{data.older > 0 &&
+					since + QUEUE_WINDOW_STEP_DAYS <= QUEUE_WINDOW_MAX_DAYS ? (
 						<button
 							type="button"
 							onClick={showOlder}

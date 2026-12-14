@@ -1,7 +1,6 @@
 import { providerDisplayName } from "@app/connections/result-codes";
 import type { QueuePost } from "../../server/posts";
 
-/** A scheduled post due within this many milliseconds, or already late, makes the page refetch. */
 export const DUE_SOON_MS = 60_000;
 export const REFETCH_MS = 10_000;
 
@@ -65,32 +64,20 @@ export function formatTime(iso: string, timeZone?: string): string {
 	});
 }
 
-function dueSoon(post: QueuePost, now: number): boolean {
-	return (
-		post.status === "scheduled" &&
-		new Date(post.scheduledAt).getTime() - now <= DUE_SOON_MS
-	);
-}
-
 /**
- * How often the Queue refetches: every 10 s while a post is `publishing` or a scheduled post is due
- * within a minute (or late), never otherwise. Pass it to `refetchInterval`.
+ * How often the Queue refetches: every 10 s while the server says a post is `publishing` or a
+ * scheduled post is due within a minute (`active`, whatever the tab), never otherwise.
  */
 export function queueRefetchInterval(
-	posts: QueuePost[] | undefined,
-	now: number,
+	active: boolean | undefined,
 ): number | false {
-	if (!posts) return false;
-	return posts.some(
-		(post) => post.status === "publishing" || dueSoon(post, now),
-	)
-		? REFETCH_MS
-		: false;
+	return active ? REFETCH_MS : false;
 }
 
 /**
  * Milliseconds until the first scheduled post becomes due within a minute, or null when none will.
  * The interval above cannot start by itself while it is `false`, so the page sets one timer for this.
+ * It reads the listed posts; a later post hidden by the tab is caught by the next load.
  */
 export function untilNextDueSoon(
 	posts: QueuePost[],

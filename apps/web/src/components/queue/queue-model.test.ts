@@ -85,31 +85,10 @@ describe("day grouping", () => {
 });
 
 describe("queueRefetchInterval", () => {
-	it("polls every 10 s while a post is publishing", () => {
-		expect(queueRefetchInterval([post({ status: "publishing" })], NOW)).toBe(
-			10_000,
-		);
-	});
-
-	it("polls for a scheduled post due within a minute, or late", () => {
-		const at = (ms: number) => new Date(NOW + ms).toISOString();
-		expect(queueRefetchInterval([post({ at: at(60_000) })], NOW)).toBe(10_000);
-		expect(queueRefetchInterval([post({ at: at(-5 * 60_000) })], NOW)).toBe(
-			10_000,
-		);
-		expect(queueRefetchInterval([post({ at: at(60_001) })], NOW)).toBe(false);
-	});
-
-	it("does not poll for finished posts, an empty list or no data", () => {
-		const done = ["published", "failed", "cancelled"] as const;
-		expect(
-			queueRefetchInterval(
-				done.map((status) => post({ status, at: "2026-12-14T11:59:59Z" })),
-				NOW,
-			),
-		).toBe(false);
-		expect(queueRefetchInterval([], NOW)).toBe(false);
-		expect(queueRefetchInterval(undefined, NOW)).toBe(false);
+	it("polls every 10 s only while the server says the Queue is active", () => {
+		expect(queueRefetchInterval(true)).toBe(10_000);
+		expect(queueRefetchInterval(false)).toBe(false);
+		expect(queueRefetchInterval(undefined)).toBe(false);
 	});
 });
 

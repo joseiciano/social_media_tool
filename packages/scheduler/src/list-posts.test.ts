@@ -157,6 +157,7 @@ describe("listPosts", () => {
 		expect(listed.older).toBe(1);
 		expect(listed.total).toBe(6);
 		expect(listed.scheduledAccounts).toBe(1);
+		expect(listed.active).toBe(true);
 	});
 
 	it("reads a publishing post whose job ended as failed", async () => {
@@ -176,6 +177,40 @@ describe("listPosts", () => {
 			failed: 1,
 			published: 0,
 		});
+	});
+
+	it("is active only while a post publishes or is due within a minute, on any tab", async () => {
+		const ctx = await setup();
+		await users.inRequest(async () => {
+			await addPost(ctx, ctx.firstChannel.id, "scheduled", daysFromNow(1));
+			await addPost(ctx, ctx.firstChannel.id, "published", daysFromNow(-1));
+			expect((await listPosts({ workspaceId: ctx.workspaceId })).active).toBe(
+				false,
+			);
+			await addPost(
+				ctx,
+				ctx.firstChannel.id,
+				"scheduled",
+				new Date(Date.now() + 30_000),
+			);
+			for (const status of ["all", "failed", "published"] as const) {
+				const listed = await listPosts({
+					workspaceId: ctx.workspaceId,
+					status,
+				});
+				expect(listed.active).toBe(true);
+			}
+		});
+	});
+
+	it("marks a stuck publishing post even when the tab does not list it", async () => {
+		const ctx = await setup();
+		const listed = await users.inRequest(async () => {
+			await addPost(ctx, ctx.firstChannel.id, "publishing", daysFromNow(0));
+			return listPosts({ workspaceId: ctx.workspaceId, status: "failed" });
+		});
+		expect(listed.counts.failed).toBe(1);
+		expect(listed.posts).toHaveLength(1);
 	});
 
 	it("shows publishing and cancelled posts under All only", async () => {
