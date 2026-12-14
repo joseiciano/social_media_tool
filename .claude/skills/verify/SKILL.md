@@ -50,6 +50,7 @@ Read-only. Checks that the recorded PID is alive, the port is listening, the `po
 .claude/skills/verify/scripts/verify.sh ratelimit  # 5 wrong sign-ins then 429 with the message, another email unaffected
 .claude/skills/verify/scripts/verify.sh health     # /health 503 or 200 by heartbeat age, pnpm timer heartbeat, ?deep=1
 .claude/skills/verify/scripts/verify.sh channels   # Fake connect, secret not plaintext, token use, reconnect fault, reconnect, move, disconnect, revoke in the Fake calls, Fake Buffer connect with two organizations, switch method, sign-in expiry banner line
+.claude/skills/verify/scripts/verify.sh media      # media library: 3-part upload, row, range read, public link, release, delete, empty storage, log lines (needs Node 22.18+ and psql through docker compose)
 ```
 
 Each prints `PASS ...` or fails with a non-zero exit. For anything beyond these, use the Chrome MCP tools against `http://localhost:5199` and prefer ARIA roles and accessible names.
