@@ -157,6 +157,9 @@ importers:
       '@app/connections':
         specifier: workspace:*
         version: link:../connections
+      '@app/media':
+        specifier: workspace:*
+        version: link:../media
       '@app/workspace':
         specifier: workspace:*
         version: link:../workspace
