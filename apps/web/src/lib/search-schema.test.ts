@@ -49,3 +49,19 @@ describe("QueueSearch", () => {
 		expect(QueueSearch.parse({ post: "nope" }).post).toBeUndefined();
 	});
 });
+
+describe("compose and scheduled", () => {
+	it("keeps compose only as true", () => {
+		expect(ProfileSearch.parse({ compose: true }).compose).toBe(true);
+		for (const compose of [false, "true", 1, null, "x"]) {
+			expect(ProfileSearch.parse({ compose }).compose).toBeUndefined();
+		}
+	});
+
+	it("keeps scheduled as a count from 1 to 20 and drops the rest", () => {
+		expect(QueueSearch.parse({ scheduled: 2 }).scheduled).toBe(2);
+		for (const scheduled of [0, 21, 1.5, "2", -1, null]) {
+			expect(QueueSearch.parse({ scheduled }).scheduled).toBeUndefined();
+		}
+	});
+});

@@ -47,6 +47,8 @@ export function SidePanel(props: {
 	onClose: () => void;
 	children: ReactNode;
 	placement?: "side" | "center";
+	/** A wider dialog (the composer's two columns). Only with `placement="center"`. */
+	wide?: boolean;
 	fallbackFocus?: () => HTMLElement | null;
 }) {
 	const { open, onClose, fallbackFocus } = props;
@@ -69,8 +71,10 @@ export function SidePanel(props: {
 			dialog.close();
 			const opener = openerRef.current;
 			openerRef.current = null;
-			if (opener?.isConnected) opener.focus();
-			else fallbackFocus?.()?.focus();
+			opener?.focus();
+			if (!opener?.isConnected || document.activeElement !== opener) {
+				fallbackFocus?.()?.focus();
+			}
 		}
 	}, [open, fallbackFocus]);
 
@@ -83,7 +87,7 @@ export function SidePanel(props: {
 				onClose();
 			}}
 			onKeyDown={trapTab}
-			className={`${BASE_CLASS} ${props.placement === "center" ? "" : SIDE_CLASS}`}
+			className={`${props.wide ? BASE_CLASS.replace("max-w-lg", "max-w-3xl") : BASE_CLASS} ${props.placement === "center" ? "" : SIDE_CLASS}`}
 		>
 			<div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-700">
 				<h2 id={titleId} className="text-base font-semibold">

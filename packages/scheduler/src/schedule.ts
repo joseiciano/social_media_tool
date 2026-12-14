@@ -22,10 +22,7 @@ import {
 	insertScheduledPost,
 } from "./post-store";
 import { PUBLISH_POST_JOB_TYPE } from "./publish-job";
-
-export const MIN_LEAD_MS = 60_000;
-export const MAX_LEAD_MS = 364 * 24 * 60 * 60 * 1000;
-export const MAX_TARGETS = 20;
+import { MAX_LEAD_MS, MAX_TARGETS, MIN_LEAD_MS } from "./schedule-window";
 
 const SchedulePostsInput = z.object({
 	workspaceId: z.uuid(),
