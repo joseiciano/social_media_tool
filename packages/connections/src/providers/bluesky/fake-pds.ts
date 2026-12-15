@@ -1,0 +1,438 @@
+/**
+ * A scripted AT Protocol world for tests: handle lookup over DNS-over-HTTPS, the PLC directory,
+ * a PDS and its authorization server (PAR, DPoP with a server nonce, token). It checks what a real
+ * server checks (DPoP signature, method, URL and nonce, PKCE, the key the code is bound to) so a
+ * test fails when the adapter sends something a real server would refuse.
+ * Tests pass `fake.fetch` as `ctx.fetch`. Nothing here touches the network.
+ */
+
+export type FakeAccount = {
+	did: string;
+	handle: string;
+	displayName?: string;
+	/** The user's PDS, for example `https://pds.example.test`. */
+	pds: string;
+	/** The authorization server of that PDS, for example `https://bsky.social`. */
+	issuer: string;
+};
+
+export type FakeCall = {
+	method: string;
+	url: string;
+	/** For a token or PAR request: how the client authenticated. */
+	clientAuth?: "private_key_jwt" | "none";
+};
+
+export const FAKE_ADA: FakeAccount = {
+	did: "did:plc:adaadaadaadaadaadaadaada",
+	handle: "ada.bsky.social",
+	displayName: "Ada",
+	pds: "https://pds.example.test",
+	issuer: "https://bsky.social",
+};
+
+export const FAKE_GRACE: FakeAccount = {
+	did: "did:plc:gracegracegracegracegrac",
+	handle: "grace.selfhost.test",
+	displayName: "Grace",
+	pds: "https://pds.selfhost.test",
+	issuer: "https://auth.selfhost.test",
+};
+
+/** The token the fake accepts for `FAKE_ADA` without a sign-in: the one in `blueskySecret()`. */
+export const FAKE_ADA_TOKEN = "access-token-value";
+
+const encoder = new TextEncoder();
+
+function b64urlToBytes(value: string): Uint8Array<ArrayBuffer> {
+	const padded = value.replace(/-/g, "+").replace(/_/g, "/");
+	const binary = atob(padded + "=".repeat((4 - (padded.length % 4)) % 4));
+	return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+function bytesToB64url(bytes: Uint8Array): string {
+	let binary = "";
+	for (const byte of bytes) binary += String.fromCharCode(byte);
+	return btoa(binary)
+		.replace(/\+/g, "-")
+		.replace(/\//g, "_")
+		.replace(/=+$/, "");
+}
+
+async function sha256b64url(text: string): Promise<string> {
+	return bytesToB64url(
+		new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(text))),
+	);
+}
+
+type Jwk = { kty: string; crv: string; x: string; y: string };
+
+type Proof = { jkt: string; payload: Record<string, unknown> };
+
+async function readProof(
+	header: string | null,
+	method: string,
+	url: URL,
+	nonce: string,
+): Promise<{ proof: Proof } | { error: "invalid" | "nonce" }> {
+	if (!header) return { error: "invalid" };
+	const [h, p, s] = header.split(".");
+	if (!h || !p || !s) return { error: "invalid" };
+	try {
+		const head = JSON.parse(new TextDecoder().decode(b64urlToBytes(h))) as {
+			typ?: string;
+			alg?: string;
+			jwk?: Jwk & { d?: string };
+		};
+		const payload = JSON.parse(
+			new TextDecoder().decode(b64urlToBytes(p)),
+		) as Record<string, unknown>;
+		if (head.typ !== "dpop+jwt" || head.alg !== "ES256" || !head.jwk) {
+			return { error: "invalid" };
+		}
+		if (head.jwk.d) return { error: "invalid" };
+		const key = await crypto.subtle.importKey(
+			"jwk",
+			head.jwk,
+			{ name: "ECDSA", namedCurve: "P-256" },
+			false,
+			["verify"],
+		);
+		const signed = await crypto.subtle.verify(
+			{ name: "ECDSA", hash: "SHA-256" },
+			key,
+			b64urlToBytes(s),
+			encoder.encode(`${h}.${p}`),
+		);
+		if (!signed) return { error: "invalid" };
+		const htu = `${url.origin}${url.pathname}`;
+		if (payload.htm !== method || payload.htu !== htu) {
+			return { error: "invalid" };
+		}
+		if (payload.nonce !== nonce) return { error: "nonce" };
+		const { kty, crv, x, y } = head.jwk;
+		return {
+			proof: {
+				jkt: await sha256b64url(JSON.stringify({ crv, kty, x, y })),
+				payload,
+			},
+		};
+	} catch {
+		return { error: "invalid" };
+	}
+}
+
+type ParEntry = {
+	params: URLSearchParams;
+	jkt: string;
+	issuer: string;
+};
+
+type CodeEntry = ParEntry & { account: FakeAccount };
+
+export type FakePds = {
+	fetch: typeof fetch;
+	calls: FakeCall[];
+	/** The user signs in and approves: the callback parameters the app would receive. */
+	approve(
+		authorizeUrl: string,
+		account?: FakeAccount,
+	): Promise<URLSearchParams>;
+	/** The parameters the app sent in the pushed authorization request. */
+	parOf(authorizeUrl: string): URLSearchParams | undefined;
+};
+
+export function createFakePds(
+	accounts: FakeAccount[] = [FAKE_ADA, FAKE_GRACE],
+): FakePds {
+	const calls: FakeCall[] = [];
+	const nonce = "fake-server-nonce-1";
+	const pars = new Map<string, ParEntry>();
+	const codes = new Map<string, CodeEntry>();
+	const tokens = new Map<string, FakeAccount>();
+	const ada = accounts.find((account) => account.did === FAKE_ADA.did);
+	if (ada) tokens.set(FAKE_ADA_TOKEN, ada);
+	let counter = 0;
+
+	const issuers = new Set(accounts.map((account) => account.issuer));
+	const pdses = new Set(accounts.map((account) => account.pds));
+	const json = (body: unknown, status = 200): Response =>
+		Response.json(body, { status, headers: { "dpop-nonce": nonce } });
+	const notFound = () => new Response("not found", { status: 404 });
+
+	function issuerMetadata(issuer: string) {
+		return {
+			issuer,
+			authorization_endpoint: `${issuer}/oauth/authorize`,
+			token_endpoint: `${issuer}/oauth/token`,
+			revocation_endpoint: `${issuer}/oauth/revoke`,
+			pushed_authorization_request_endpoint: `${issuer}/oauth/par`,
+			require_pushed_authorization_requests: true,
+			response_types_supported: ["code"],
+			grant_types_supported: ["authorization_code", "refresh_token"],
+			code_challenge_methods_supported: ["S256"],
+			token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+			token_endpoint_auth_signing_alg_values_supported: ["ES256"],
+			scopes_supported: ["atproto", "transition:generic"],
+			authorization_response_iss_parameter_supported: true,
+			dpop_signing_alg_values_supported: ["ES256"],
+			client_id_metadata_document_supported: true,
+		};
+	}
+
+	async function formOf(request: Request): Promise<URLSearchParams> {
+		return new URLSearchParams(await request.text());
+	}
+
+	async function handlePar(request: Request, url: URL): Promise<Response> {
+		const dpop = await readProof(
+			request.headers.get("dpop"),
+			request.method,
+			url,
+			nonce,
+		);
+		if ("error" in dpop) {
+			return json(
+				{
+					error:
+						dpop.error === "nonce" ? "use_dpop_nonce" : "invalid_dpop_proof",
+				},
+				400,
+			);
+		}
+		const params = await formOf(request);
+		const clientAuth = params.has("client_assertion")
+			? "private_key_jwt"
+			: "none";
+		calls.push({ method: "POST", url: url.href, clientAuth });
+		const required = [
+			"client_id",
+			"redirect_uri",
+			"state",
+			"code_challenge",
+			"scope",
+		];
+		const challengeOk = params.get("code_challenge_method") === "S256";
+		if (required.some((name) => !params.get(name)) || !challengeOk) {
+			return json({ error: "invalid_request" }, 400);
+		}
+		if (clientAuth === "private_key_jwt") {
+			const [, payload] = (params.get("client_assertion") ?? "").split(".");
+			const claims = JSON.parse(
+				new TextDecoder().decode(b64urlToBytes(payload ?? "")),
+			) as { iss?: string; aud?: string };
+			if (claims.iss !== params.get("client_id") || claims.aud !== url.origin) {
+				return json({ error: "invalid_client" }, 401);
+			}
+		}
+		counter += 1;
+		const requestUri = `urn:ietf:params:oauth:request_uri:req-${counter}`;
+		pars.set(requestUri, {
+			params,
+			jkt: dpop.proof.jkt,
+			issuer: url.origin,
+		});
+		return json({ request_uri: requestUri, expires_in: 60 }, 201);
+	}
+
+	async function handleToken(request: Request, url: URL): Promise<Response> {
+		const dpop = await readProof(
+			request.headers.get("dpop"),
+			request.method,
+			url,
+			nonce,
+		);
+		if ("error" in dpop) {
+			return json(
+				{
+					error:
+						dpop.error === "nonce" ? "use_dpop_nonce" : "invalid_dpop_proof",
+				},
+				400,
+			);
+		}
+		const params = await formOf(request);
+		calls.push({
+			method: "POST",
+			url: url.href,
+			clientAuth: params.has("client_assertion") ? "private_key_jwt" : "none",
+		});
+		const entry = codes.get(params.get("code") ?? "");
+		codes.delete(params.get("code") ?? "");
+		if (params.get("grant_type") !== "authorization_code" || !entry) {
+			return json({ error: "invalid_grant" }, 400);
+		}
+		const challenge = await sha256b64url(params.get("code_verifier") ?? "");
+		if (
+			challenge !== entry.params.get("code_challenge") ||
+			dpop.proof.jkt !== entry.jkt ||
+			params.get("redirect_uri") !== entry.params.get("redirect_uri") ||
+			params.get("client_id") !== entry.params.get("client_id") ||
+			entry.issuer !== url.origin
+		) {
+			return json({ error: "invalid_grant" }, 400);
+		}
+		counter += 1;
+		const access = `fake-access-${counter}`;
+		tokens.set(access, entry.account);
+		return json({
+			access_token: access,
+			refresh_token: `fake-refresh-${counter}`,
+			token_type: "DPoP",
+			expires_in: 1800,
+			sub: entry.account.did,
+			scope: entry.params.get("scope"),
+		});
+	}
+
+	async function handleProfile(request: Request, url: URL): Promise<Response> {
+		const authorization = request.headers.get("authorization") ?? "";
+		const account = tokens.get(authorization.replace(/^DPoP /, ""));
+		const dpop = await readProof(
+			request.headers.get("dpop"),
+			request.method,
+			url,
+			nonce,
+		);
+		if ("error" in dpop) {
+			return new Response("{}", {
+				status: 401,
+				headers: {
+					"dpop-nonce": nonce,
+					"www-authenticate": `DPoP error="${dpop.error === "nonce" ? "use_dpop_nonce" : "invalid_dpop_proof"}"`,
+				},
+			});
+		}
+		const bound =
+			dpop.proof.payload.ath ===
+			(await sha256b64url(authorization.replace(/^DPoP /, "")));
+		if (!authorization.startsWith("DPoP ") || !account || !bound) {
+			return new Response(JSON.stringify({ error: "InvalidToken" }), {
+				status: 401,
+				headers: {
+					"dpop-nonce": nonce,
+					"www-authenticate": 'DPoP error="invalid_token"',
+				},
+			});
+		}
+		calls.push({ method: "GET", url: url.href });
+		if (url.searchParams.get("actor") !== account.did) {
+			return json({ error: "InvalidRequest" }, 400);
+		}
+		return json({
+			did: account.did,
+			handle: account.handle,
+			...(account.displayName ? { displayName: account.displayName } : {}),
+			followersCount: 12,
+		});
+	}
+
+	const fakeFetch = (async (
+		input: RequestInfo | URL,
+		init?: RequestInit,
+	): Promise<Response> => {
+		const request = new Request(input, init);
+		const url = new URL(request.url);
+
+		if (url.origin === "https://cloudflare-dns.com") {
+			const name = url.searchParams.get("name") ?? "";
+			const account = accounts.find(
+				(entry) => `_atproto.${entry.handle}` === name,
+			);
+			return Response.json(
+				{
+					Status: account ? 0 : 3,
+					...(account
+						? {
+								Answer: [
+									{
+										name,
+										type: 16,
+										TTL: 60,
+										data: `"did=${account.did}"`,
+									},
+								],
+							}
+						: {}),
+				},
+				{ headers: { "content-type": "application/dns-json" } },
+			);
+		}
+		if (url.hostname === "plc.directory") {
+			const account = accounts.find(
+				(entry) => `/${entry.did}` === decodeURIComponent(url.pathname),
+			);
+			return account
+				? Response.json({
+						"@context": ["https://www.w3.org/ns/did/v1"],
+						id: account.did,
+						alsoKnownAs: [`at://${account.handle}`],
+						service: [
+							{
+								id: "#atproto_pds",
+								type: "AtprotoPersonalDataServer",
+								serviceEndpoint: account.pds,
+							},
+						],
+					})
+				: notFound();
+		}
+		if (url.pathname === "/.well-known/atproto-did") return notFound();
+		if (url.pathname === "/.well-known/oauth-protected-resource") {
+			if (!pdses.has(url.origin) && !issuers.has(url.origin)) return notFound();
+			const issuer =
+				accounts.find((entry) => entry.pds === url.origin)?.issuer ??
+				url.origin;
+			return Response.json({
+				resource: url.origin,
+				authorization_servers: [issuer],
+			});
+		}
+		if (url.pathname === "/.well-known/oauth-authorization-server") {
+			return issuers.has(url.origin)
+				? Response.json(issuerMetadata(url.origin))
+				: notFound();
+		}
+		if (issuers.has(url.origin) && request.method === "POST") {
+			if (url.pathname === "/oauth/par") return handlePar(request, url);
+			if (url.pathname === "/oauth/token") return handleToken(request, url);
+		}
+		if (
+			pdses.has(url.origin) &&
+			url.pathname === "/xrpc/app.bsky.actor.getProfile"
+		) {
+			return handleProfile(request, url);
+		}
+		return notFound();
+	}) as typeof fetch;
+
+	return {
+		fetch: fakeFetch,
+		calls,
+		parOf: (authorizeUrl) =>
+			pars.get(new URL(authorizeUrl).searchParams.get("request_uri") ?? "")
+				?.params,
+		approve: async (authorizeUrl, account) => {
+			const url = new URL(authorizeUrl);
+			const entry = pars.get(url.searchParams.get("request_uri") ?? "");
+			if (!entry) throw new Error("Unknown request_uri.");
+			const hint = entry.params.get("login_hint");
+			const chosen =
+				account ??
+				accounts.find(
+					(candidate) =>
+						candidate.issuer === entry.issuer &&
+						(hint === null || candidate.handle === hint),
+				);
+			if (!chosen) throw new Error("No account to sign in.");
+			counter += 1;
+			const code = `fake-code-${counter}`;
+			codes.set(code, { ...entry, account: chosen });
+			return new URLSearchParams({
+				code,
+				state: entry.params.get("state") ?? "",
+				iss: entry.issuer,
+			});
+		},
+	};
+}

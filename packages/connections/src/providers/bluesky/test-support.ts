@@ -6,6 +6,7 @@ import type {
 	PublishInput,
 	VideoSource,
 } from "../../contract/types";
+import { FAKE_ADA } from "./fake-pds";
 import type { BlueskySecret } from "./secret";
 
 export const blueskyEnv: Env = { ...env };
@@ -24,7 +25,7 @@ export function blueskyCtx(overrides: Partial<PublishCtx> = {}): PublishCtx {
 	};
 }
 
-export const BLUESKY_DID = "did:plc:ada123";
+export const BLUESKY_DID = FAKE_ADA.did;
 
 export function blueskySecret(): BlueskySecret {
 	return {
@@ -33,11 +34,12 @@ export function blueskySecret(): BlueskySecret {
 		dpopJwk: {
 			kty: "EC",
 			crv: "P-256",
-			x: "dpop-x-value",
-			y: "dpop-y-value",
-			d: "dpop-d-value",
+			x: "Q-azCPnCXk6zp2aTIuKBdwMrUwx_-TuPaTYb2oyFiUw",
+			y: "sclTbWTjhBnBd9YcCJIlMJF1BSZAvwTYYKeX9NJKruc",
+			d: "T6GntbwuS9fjLqhIRVJKdkm01ouZi1sMxEFm8rDbMYQ",
 			kid: "dpop-key-1",
 		},
+		authMethod: { method: "none" },
 		tokenSet: {
 			iss: "https://bsky.social",
 			sub: BLUESKY_DID,

@@ -3,7 +3,7 @@
 	"name": "app-web",
 	"main": "src/server.ts",
 	"compatibility_date": "2026-08-04",
-	"compatibility_flags": ["nodejs_compat"],
+	"compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "app-media" }],
 	"kv_namespaces": [
 		{ "binding": "HEARTBEAT_KV", "id": "00000000000000000000000000000000" }

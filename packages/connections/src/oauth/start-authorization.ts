@@ -4,7 +4,7 @@ import { readPlanLimits } from "../buffer/plan-limits";
 import { bufferSwitchPlatforms } from "../buffer/switch-platforms";
 import type { PlatformId, ProviderId } from "../contract/types";
 import type { KeyRing } from "../crypto/key-ring";
-import { ReconnectNeededError } from "../errors";
+import { isTypedError, ReconnectNeededError } from "../errors";
 import { getAdapter, listProviders, UnknownProviderError } from "../registry";
 import { getChannel, profileInWorkspace } from "../stores/channel-store";
 import { ChannelNotFoundError } from "../stores/errors";
@@ -185,19 +185,25 @@ export async function startAuthorization(input: {
 	}
 
 	await deleteExpiredAttempts(session.workspaceId);
-	const begin = await adapter.beginAuthorization(
-		{
-			env,
-			fetch: input.fetch ?? globalThis.fetch.bind(globalThis),
-			log: () => undefined,
-			now: () => new Date(),
-		},
-		{
-			redirectUri: redirectUriFor(env, adapter.id),
-			state: newState(),
-			...(query.data.hint ? { hint: query.data.hint } : {}),
-		},
-	);
+	let begin: Awaited<ReturnType<typeof adapter.beginAuthorization>>;
+	try {
+		begin = await adapter.beginAuthorization(
+			{
+				env,
+				fetch: input.fetch ?? globalThis.fetch.bind(globalThis),
+				log: () => undefined,
+				now: () => new Date(),
+			},
+			{
+				redirectUri: redirectUriFor(env, adapter.id),
+				state: newState(),
+				...(query.data.hint ? { hint: query.data.hint } : {}),
+			},
+		);
+	} catch (error) {
+		if (!isTypedError(error)) throw error;
+		return refuse("failed", error.name);
+	}
 	await createAttempt({
 		keyRing: input.keyRing,
 		state: begin.state,
