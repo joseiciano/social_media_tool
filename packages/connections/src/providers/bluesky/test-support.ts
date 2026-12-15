@@ -121,3 +121,27 @@ export function blueskyPublishInput(
 		...overrides,
 	};
 }
+
+/** A video of `sizeBytes` zero bytes that is produced chunk by chunk, so no test holds it whole. */
+export function streamedVideoSource(
+	sizeBytes: number,
+	chunkBytes = 64 * 1024,
+): VideoSource {
+	return fakeVideoSource(new Uint8Array(0), {
+		sizeBytes,
+		read: async () => {
+			let sent = 0;
+			return new ReadableStream<Uint8Array>({
+				pull(controller) {
+					const next = Math.min(chunkBytes, sizeBytes - sent);
+					if (next <= 0) {
+						controller.close();
+						return;
+					}
+					sent += next;
+					controller.enqueue(new Uint8Array(next));
+				},
+			});
+		},
+	});
+}

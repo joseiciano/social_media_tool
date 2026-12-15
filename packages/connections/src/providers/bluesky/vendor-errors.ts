@@ -130,10 +130,14 @@ export function mapSessionError(
 export function typedErrorOfResponse(
 	response: Response,
 	nowMs: number,
+	userMessage?: string,
 ): TypedError {
-	return typedErrorOfFailure({
-		kind: "status",
-		status: response.status,
-		retryAfterSeconds: retryAfterOf(response.headers, nowMs),
-	});
+	return typedErrorOfFailure(
+		{
+			kind: "status",
+			status: response.status,
+			retryAfterSeconds: retryAfterOf(response.headers, nowMs),
+		},
+		userMessage,
+	);
 }

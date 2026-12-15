@@ -4,6 +4,7 @@ import {
 	createBlueskyClient,
 	keyFromPrivateJwk,
 	memoryStore,
+	type RecordingFetch,
 	recordingFetch,
 } from "./runtime";
 import type { BlueskySecret } from "./secret";
@@ -12,8 +13,11 @@ import type { BlueskySecret } from "./secret";
  * A library client holding only the one stored session, in memory. Every vendor call goes through
  * `recordingFetch`. `sessions.captured()` returns the session the library wrote last.
  */
-export async function clientForSecret(ctx: AdapterCtx, secret: BlueskySecret) {
-	const recorded = recordingFetch(ctx);
+export async function clientForSecret(
+	ctx: AdapterCtx,
+	secret: BlueskySecret,
+	recorded: RecordingFetch = recordingFetch(ctx),
+) {
 	const sessions = memoryStore<Session>([
 		secret.did,
 		{
