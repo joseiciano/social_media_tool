@@ -1,6 +1,5 @@
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId } from "../../contract/types";
-import { PermanentError } from "../../errors";
 import {
 	beginAuthorization,
 	completeAuthorization,
@@ -8,17 +7,11 @@ import {
 } from "./authorize";
 import { isLoopback } from "./client-metadata";
 import { BLUESKY_POST_OPTION_FIELDS, BlueskyPostOptions } from "./options";
+import { publish } from "./publish";
 import { refresh } from "./refresh";
 import { revoke } from "./revoke";
 import { BLUESKY_VIDEO_RULES } from "./rules";
 import { BlueskySecret } from "./secret";
-
-function notReady(): PermanentError {
-	return new PermanentError({
-		message: "Bluesky is not ready yet.",
-		userMessage: "Bluesky is not ready yet.",
-	});
-}
 
 export const blueskyAdapter = {
 	id: "bluesky",
@@ -51,7 +44,5 @@ export const blueskyAdapter = {
 
 	postOptionsSchema: (_platform: PlatformId) => BlueskyPostOptions,
 
-	async publish(_ctx, _input, _cred) {
-		throw notReady();
-	},
+	publish: (ctx, input, cred) => publish(ctx, input, cred),
 } satisfies ProviderAdapter<typeof BlueskySecret>;

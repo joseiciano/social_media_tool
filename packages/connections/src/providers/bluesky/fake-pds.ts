@@ -131,6 +131,10 @@ type ParEntry = {
 type CodeEntry = ParEntry & { account: FakeAccount };
 
 export type FakePdsOptions = {
+	/** The video service of the fake world. */
+	video?: FakeVideoOptions;
+	/** The first N `createRecord` calls store the record, then fail the request with a network error (the answer is lost). */
+	loseCreateAnswers?: number;
 	/** The authorization server metadata has no `revocation_endpoint`. */
 	noRevocationEndpoint?: boolean;
 	/** The revocation endpoint answers with this status and revokes nothing. */
@@ -139,11 +143,22 @@ export type FakePdsOptions = {
 	refreshFailure?: { status: number; error: string };
 };
 
+import {
+	createFakeVideoService,
+	type FakeVideoOptions,
+	type FakeVideoService,
+	type ServiceClaims,
+} from "./fake-video-service";
+
 export const FAKE_ADA_REFRESH_TOKEN = "refresh-token-value";
 
 export type FakePds = {
 	fetch: typeof fetch;
 	calls: FakeCall[];
+	/** Records written by `createRecord`, by `at://` URI. */
+	records: Map<string, { rkey: string; value: unknown }>;
+	/** The fake video service (uploads and polls). */
+	video: FakeVideoService;
 	/** The user signs in and approves: the callback parameters the app would receive. */
 	approve(
 		authorizeUrl: string,
@@ -167,6 +182,12 @@ export function createFakePds(
 	const refreshTokens = new Map<string, FakeAccount>();
 	if (ada) refreshTokens.set(FAKE_ADA_REFRESH_TOKEN, ada);
 	let counter = 0;
+	let lostAnswers = options.loseCreateAnswers ?? 0;
+	const records = new Map<string, { rkey: string; value: unknown }>();
+	const serviceTokens = new Map<string, ServiceClaims>();
+	const video = createFakeVideoService(options.video ?? {}, (token) =>
+		serviceTokens.get(token),
+	);
 
 	const issuers = new Set(accounts.map((account) => account.issuer));
 	const pdses = new Set(accounts.map((account) => account.pds));
@@ -364,7 +385,11 @@ export function createFakePds(
 		return json({});
 	}
 
-	async function handleProfile(request: Request, url: URL): Promise<Response> {
+	/** The DPoP and token checks every PDS call goes through; a failure is the response to send. */
+	async function authenticate(
+		request: Request,
+		url: URL,
+	): Promise<{ account: FakeAccount } | { response: Response }> {
 		const authorization = request.headers.get("authorization") ?? "";
 		const account = tokens.get(authorization.replace(/^DPoP /, ""));
 		const dpop = await readProof(
@@ -374,27 +399,38 @@ export function createFakePds(
 			nonce,
 		);
 		if ("error" in dpop) {
-			return new Response("{}", {
-				status: 401,
-				headers: {
-					"dpop-nonce": nonce,
-					"www-authenticate": `DPoP error="${dpop.error === "nonce" ? "use_dpop_nonce" : "invalid_dpop_proof"}"`,
-				},
-			});
+			return {
+				response: new Response("{}", {
+					status: 401,
+					headers: {
+						"dpop-nonce": nonce,
+						"www-authenticate": `DPoP error="${dpop.error === "nonce" ? "use_dpop_nonce" : "invalid_dpop_proof"}"`,
+					},
+				}),
+			};
 		}
 		const bound =
 			dpop.proof.payload.ath ===
 			(await sha256b64url(authorization.replace(/^DPoP /, "")));
 		if (!authorization.startsWith("DPoP ") || !account || !bound) {
-			return new Response(JSON.stringify({ error: "InvalidToken" }), {
-				status: 401,
-				headers: {
-					"dpop-nonce": nonce,
-					"www-authenticate": 'DPoP error="invalid_token"',
-				},
-			});
+			return {
+				response: new Response(JSON.stringify({ error: "InvalidToken" }), {
+					status: 401,
+					headers: {
+						"dpop-nonce": nonce,
+						"www-authenticate": 'DPoP error="invalid_token"',
+					},
+				}),
+			};
 		}
-		calls.push({ method: "GET", url: url.href });
+		calls.push({ method: request.method, url: url.href });
+		return { account };
+	}
+
+	async function handleProfile(request: Request, url: URL): Promise<Response> {
+		const auth = await authenticate(request, url);
+		if ("response" in auth) return auth.response;
+		const { account } = auth;
 		if (url.searchParams.get("actor") !== account.did) {
 			return json({ error: "InvalidRequest" }, 400);
 		}
@@ -404,6 +440,71 @@ export function createFakePds(
 			...(account.displayName ? { displayName: account.displayName } : {}),
 			followersCount: 12,
 		});
+	}
+
+	async function handleServiceAuth(
+		request: Request,
+		url: URL,
+	): Promise<Response> {
+		const auth = await authenticate(request, url);
+		if ("response" in auth) return auth.response;
+		const aud = url.searchParams.get("aud");
+		const lxm = url.searchParams.get("lxm");
+		if (!aud || !lxm || !url.searchParams.get("exp")) {
+			return json({ error: "InvalidRequest" }, 400);
+		}
+		counter += 1;
+		const token = `service-token-${counter}`;
+		serviceTokens.set(token, { iss: auth.account.did, aud, lxm });
+		return json({ token });
+	}
+
+	async function handleCreateRecord(
+		request: Request,
+		url: URL,
+	): Promise<Response> {
+		const auth = await authenticate(request, url);
+		if ("response" in auth) return auth.response;
+		const body = (await request.json()) as {
+			repo?: string;
+			collection?: string;
+			rkey?: string;
+			record?: unknown;
+		};
+		if (
+			body.repo !== auth.account.did ||
+			body.collection !== "app.bsky.feed.post" ||
+			!body.rkey ||
+			!body.record
+		) {
+			return json({ error: "InvalidRequest" }, 400);
+		}
+		const uri = `at://${body.repo}/${body.collection}/${body.rkey}`;
+		if (records.has(uri)) {
+			return json(
+				{ error: "InvalidRequest", message: "Record already exists" },
+				400,
+			);
+		}
+		records.set(uri, { rkey: body.rkey, value: body.record });
+		if (lostAnswers > 0) {
+			lostAnswers -= 1;
+			throw new TypeError("fetch failed");
+		}
+		return json({ uri, cid: "bafyreifakecid" });
+	}
+
+	async function handleGetRecord(
+		request: Request,
+		url: URL,
+	): Promise<Response> {
+		const auth = await authenticate(request, url);
+		if ("response" in auth) return auth.response;
+		const uri = `at://${url.searchParams.get("repo")}/${url.searchParams.get("collection")}/${url.searchParams.get("rkey")}`;
+		const found = records.get(uri);
+		return found
+			? json({ uri, cid: "bafyreifakecid", value: found.value })
+			: json({ error: "RecordNotFound" }, 400);
 	}
 
 	const fakeFetch = (async (
@@ -477,18 +578,30 @@ export function createFakePds(
 			if (url.pathname === "/oauth/token") return handleToken(request, url);
 			if (url.pathname === "/oauth/revoke") return handleRevoke(request, url);
 		}
-		if (
-			pdses.has(url.origin) &&
-			url.pathname === "/xrpc/app.bsky.actor.getProfile"
-		) {
-			return handleProfile(request, url);
+		if (pdses.has(url.origin)) {
+			if (url.pathname === "/xrpc/app.bsky.actor.getProfile") {
+				return handleProfile(request, url);
+			}
+			if (url.pathname === "/xrpc/com.atproto.server.getServiceAuth") {
+				return handleServiceAuth(request, url);
+			}
+			if (url.pathname === "/xrpc/com.atproto.repo.createRecord") {
+				return handleCreateRecord(request, url);
+			}
+			if (url.pathname === "/xrpc/com.atproto.repo.getRecord") {
+				return handleGetRecord(request, url);
+			}
 		}
+		const videoAnswer = await video.handle(request, url);
+		if (videoAnswer) return videoAnswer;
 		return notFound();
 	}) as typeof fetch;
 
 	return {
 		fetch: fakeFetch,
 		calls,
+		records,
+		video,
 		parOf: (authorizeUrl) =>
 			pars.get(new URL(authorizeUrl).searchParams.get("request_uri") ?? "")
 				?.params,

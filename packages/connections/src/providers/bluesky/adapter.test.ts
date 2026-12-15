@@ -4,7 +4,6 @@ import {
 	adapterKitCases,
 	failingFetch,
 } from "../../../testing";
-import { isTypedError, PermanentError } from "../../errors";
 import { getAdapter, listProviders } from "../../registry";
 import { blueskyAdapter } from "./adapter";
 import { createFakePds } from "./fake-pds";
@@ -31,31 +30,14 @@ const options: AdapterKitOptions<typeof blueskyAdapter.secretSchema> = {
 	cred: blueskyCred(),
 	channel: blueskyChannel,
 	publishInput: blueskyPublishInput(),
-	// publish: the kit's create cases do not fit staged publish (per-step table in ticket 05).
+	// The kit's create cases want UnknownOutcome for a lost answer; every publish step is safe to repeat, so publish.test.ts has a per-step error table instead.
 	skipErrorMapping: ["publish"],
 };
 
-/** Cases that need a working vendor call. Ticket 05 replaces the publish stub and drops this name. */
-const NEEDS_VENDOR = new Set(["publish returns an externalPostId"]);
-
 describe("adapter kit: bluesky", () => {
 	for (const kitCase of adapterKitCases(blueskyAdapter, options)) {
-		if (NEEDS_VENDOR.has(kitCase.name)) continue;
 		it(kitCase.name, kitCase.run);
 	}
-});
-
-describe("not-ready stub", () => {
-	it('publish fails with a permanent "not ready" error and no vendor call', async () => {
-		const error = await blueskyAdapter
-			.publish(blueskyCtx(), blueskyPublishInput(), blueskyCred())
-			.catch((caught: unknown) => caught);
-		expect(error).toBeInstanceOf(PermanentError);
-		expect(isTypedError(error)).toBe(true);
-		expect((error as PermanentError).userMessage).toBe(
-			"Bluesky is not ready yet.",
-		);
-	});
 });
 
 describe("videoRules", () => {
