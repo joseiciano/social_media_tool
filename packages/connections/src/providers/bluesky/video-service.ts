@@ -1,7 +1,7 @@
 import type { Fetch } from "@atproto/oauth-client";
 import { z } from "zod";
 import type { VideoSource } from "../../contract/types";
-import { PermanentError } from "../../errors";
+import { isTypedError, PermanentError } from "../../errors";
 import { REFUSED } from "./service-auth";
 import { typedErrorOfResponse } from "./vendor-errors";
 
@@ -30,6 +30,7 @@ const JobStatus = z.looseObject({
 	error: z.string().optional(),
 	message: z.string().optional(),
 });
+const ErrorReply = z.looseObject({ message: z.string().optional() });
 const UploadResult = z.looseObject({ jobId: z.string().min(1) });
 const JobStatusReply = z.looseObject({ jobStatus: JobStatus });
 
@@ -86,11 +87,16 @@ export async function getUploadLimits(
 function fixedLength(
 	stream: ReadableStream<Uint8Array>,
 	size: number,
-): ReadableStream<Uint8Array> {
-	if (typeof FixedLengthStream === "undefined") return stream;
+): { body: ReadableStream<Uint8Array>; failure: () => unknown } {
+	if (typeof FixedLengthStream === "undefined") {
+		return { body: stream, failure: () => undefined };
+	}
 	const fixed = new FixedLengthStream(size);
-	stream.pipeTo(fixed.writable).catch(() => undefined);
-	return fixed.readable;
+	let failure: unknown;
+	stream.pipeTo(fixed.writable).catch((error: unknown) => {
+		failure = error;
+	});
+	return { body: fixed.readable, failure: () => failure };
 }
 
 /**
@@ -109,6 +115,7 @@ export async function uploadVideo(
 ): Promise<string> {
 	const body = await input.video.read();
 	const query = new URLSearchParams({ did: input.did, name: input.name });
+	const piped = fixedLength(body, input.video.sizeBytes);
 	const init: RequestInit & { duplex: "half" } = {
 		method: "POST",
 		headers: {
@@ -116,13 +123,20 @@ export async function uploadVideo(
 			"content-type": input.video.contentType,
 			"content-length": String(input.video.sizeBytes),
 		},
-		body: fixedLength(body, input.video.sizeBytes),
+		body: piped.body,
 		duplex: "half",
 	};
-	const response = await fetch(
-		`${VIDEO_SERVICE}/xrpc/app.bsky.video.uploadVideo?${query}`,
-		init,
-	);
+	let response: Response;
+	try {
+		response = await fetch(
+			`${VIDEO_SERVICE}/xrpc/app.bsky.video.uploadVideo?${query}`,
+			init,
+		);
+	} catch (error) {
+		const source = piped.failure();
+		if (isTypedError(source)) throw source;
+		throw error;
+	}
 	if (response.ok || response.status === 409) {
 		const parsed = UploadResult.safeParse(
 			await response.json().catch(() => undefined),
@@ -130,8 +144,16 @@ export async function uploadVideo(
 		if (parsed.success) return parsed.data.jobId;
 		if (response.ok) throw unreadable();
 	}
-	await response.body?.cancel();
-	throw typedErrorOfResponse(response, input.nowMs, REFUSED);
+	const refusal = await response
+		.json()
+		.then((value) => ErrorReply.safeParse(value))
+		.catch(() => undefined);
+	await response.body?.cancel().catch(() => undefined);
+	throw typedErrorOfResponse(
+		response,
+		input.nowMs,
+		sentence(refusal?.success ? refusal.data.message : undefined, REFUSED),
+	);
 }
 
 export type JobProgress = { done: false } | { done: true; blob: BlobRef };

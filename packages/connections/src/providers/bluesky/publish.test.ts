@@ -322,6 +322,83 @@ describe("the post step", () => {
 	});
 });
 
+describe("upload refusals", () => {
+	it("shows Bluesky's own message when the video service refuses the upload", async () => {
+		const { fake, ctx } = world();
+		const refusing = ((input: RequestInfo | URL, init?: RequestInit) => {
+			const url = new URL(input instanceof Request ? input.url : String(input));
+			if (url.pathname.endsWith("uploadVideo")) {
+				return Promise.resolve(
+					Response.json(
+						{ error: "daily_limit", message: "You hit the daily video limit." },
+						{ status: 400 },
+					),
+				);
+			}
+			return fake.fetch(input, init);
+		}) as Fetch;
+		const error = await thrown(() =>
+			publish(
+				ctx({ fetch: refusing }),
+				blueskyPublishInput("up-1"),
+				blueskyCred(),
+			),
+		);
+		expect(error).toBeInstanceOf(PermanentError);
+		expect((error as PermanentError).userMessage).toBe(
+			"You hit the daily video limit.",
+		);
+	});
+
+	it("a PermanentError thrown in the middle of the stream passes through", async () => {
+		const gone = new PermanentError({
+			message: "gone",
+			userMessage: "The video is no longer in the library.",
+		});
+		const { ctx } = world();
+		const error = await thrown(() =>
+			publish(
+				ctx(),
+				blueskyPublishInput("up-2", {
+					video: fakeVideoSource(undefined, {
+						sizeBytes: 100,
+						read: async () =>
+							new ReadableStream<Uint8Array>({
+								pull(controller) {
+									controller.error(gone);
+								},
+							}),
+					}),
+				}),
+				blueskyCred(),
+			),
+		);
+		expect(error).toBe(gone);
+	});
+});
+
+describe("a token that ends before the post step", () => {
+	it("is refused with RetryableError and nothing is posted", async () => {
+		const { fake, steps, ctx } = world();
+		const cred = blueskyCred();
+		cred.secret.tokenSet.expires_at = new Date(
+			Date.now() + 10 * 60_000,
+		).toISOString();
+		const error = await thrown(() =>
+			publish(
+				ctx({
+					now: () =>
+						new Date(Date.now() + (steps.includes("post") ? 11 * 60_000 : 0)),
+				}),
+				blueskyPublishInput("late-1"),
+				cred,
+			),
+		);
+		expect(error).toBeInstanceOf(RetryableError);
+		expect(fake.records.size).toBe(0);
+	});
+});
+
 describe("the video", () => {
 	it("passes a PermanentError from video.read through unchanged", async () => {
 		const gone = new PermanentError({

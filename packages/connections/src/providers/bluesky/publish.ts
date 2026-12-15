@@ -63,7 +63,7 @@ function refuseRefresh(ctx: AdapterCtx): AdapterCtx {
 			const request = new Request(input, init);
 			if (
 				request.method === "POST" &&
-				!new URL(request.url).pathname.startsWith("/xrpc/")
+				new URL(request.url).hostname !== "video.bsky.app"
 			) {
 				const text = await request.clone().text();
 				const grant =
