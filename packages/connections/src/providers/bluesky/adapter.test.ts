@@ -30,6 +30,7 @@ const options: AdapterKitOptions<typeof blueskyAdapter.secretSchema> = {
 	cred: blueskyCred(),
 	channel: blueskyChannel,
 	publishInput: blueskyPublishInput(),
+	// publish: the kit's create cases do not fit staged publish (per-step table in ticket 05). listAccounts: temporary, the stub throws; ticket 03 removes it.
 	skipErrorMapping: ["publish", "listAccounts"],
 };
 
