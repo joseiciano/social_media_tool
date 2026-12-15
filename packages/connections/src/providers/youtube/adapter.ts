@@ -1,6 +1,11 @@
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId } from "../../contract/types";
 import { PermanentError } from "../../errors";
+import {
+	beginAuthorization,
+	completeAuthorization,
+	listAccounts,
+} from "./authorize";
 import { YOUTUBE_POST_OPTION_FIELDS, YoutubePostOptions } from "./options";
 import { countYoutubeCaption, YOUTUBE_VIDEO_RULES } from "./rules";
 import { YoutubeSecret } from "./secret";
@@ -26,17 +31,11 @@ export const youtubeAdapter = {
 		refresh: false,
 	},
 
-	async beginAuthorization(_ctx, _input) {
-		throw notReady();
-	},
+	beginAuthorization: (ctx, input) => beginAuthorization(ctx, input),
 
-	async completeAuthorization(_ctx, _input) {
-		throw notReady();
-	},
+	completeAuthorization: (ctx, input) => completeAuthorization(ctx, input),
 
-	async listAccounts(_ctx, _cred, _platform) {
-		throw notReady();
-	},
+	listAccounts: (ctx, cred, platform) => listAccounts(ctx, cred, platform),
 
 	videoRules: (_platform: PlatformId) => YOUTUBE_VIDEO_RULES,
 
