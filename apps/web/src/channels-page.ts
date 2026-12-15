@@ -49,6 +49,7 @@ export type ConnectableProvider = {
 	configured: boolean;
 	revokes: boolean;
 	refreshes: boolean;
+	connectInput?: { label: string; placeholder: string };
 };
 
 export type BufferUsage = { used: number; limit: number };

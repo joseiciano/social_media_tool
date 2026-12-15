@@ -114,7 +114,9 @@ export function ConnectPanel(props: {
 		props.defaultProfileId ?? profiles[0]?.id ?? "",
 	);
 	const [platform, setPlatform] = useState<PlatformId | null>(
-		options.find((option) => option.direct)?.platform ??
+		options.find((option) => option.platform === "fake" && option.direct)
+			?.platform ??
+			options.find((option) => option.direct)?.platform ??
 			options.find((option) => option.buffer)?.platform ??
 			null,
 	);
@@ -133,6 +135,10 @@ export function ConnectPanel(props: {
 	const provider: ProviderId | null =
 		via === "buffer" ? (bufferDisabled ? null : "buffer") : direct;
 	const platformName = platform ? providerDisplayName(platform) : null;
+	const connectInput =
+		via === "api" && direct
+			? providers.find((entry) => entry.id === direct)?.connectInput
+			: undefined;
 	const bufferNote = !bufferReady
 		? `Uses your Buffer plan. No insights. ${NOT_SET_UP}.`
 		: props.buffer
@@ -198,7 +204,7 @@ export function ConnectPanel(props: {
 
 			<div>
 				<label htmlFor="connect-input" className={LEGEND}>
-					Account handle (optional)
+					{connectInput?.label ?? "Account handle (optional)"}
 				</label>
 				<input
 					id="connect-input"
@@ -206,6 +212,7 @@ export function ConnectPanel(props: {
 					type="text"
 					maxLength={200}
 					autoComplete="off"
+					{...(connectInput ? { placeholder: connectInput.placeholder } : {})}
 					aria-describedby={`${ids}-hint-note`}
 					className={FIELD}
 				/>

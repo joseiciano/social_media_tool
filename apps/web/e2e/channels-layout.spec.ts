@@ -130,11 +130,12 @@ test("the connect panel lists platforms, disables the ones not set up, and offer
 	await page.getByRole("button", { name: "Connect account" }).click();
 	const panel = panelOf(page);
 	await expect(panel).toBeVisible();
-	for (const name of ["LinkedIn", "X", "TikTok", "Bluesky", "YouTube"]) {
+	for (const name of ["LinkedIn", "X", "TikTok", "YouTube"]) {
 		const radio = panel.getByRole("radio", { name: new RegExp(`^${name}`) });
 		await expect(radio).toBeDisabled();
 		await expect(radio).toHaveAccessibleName(/Not set up on this server/);
 	}
+	await expect(panel.getByRole("radio", { name: /^Bluesky/ })).toBeEnabled();
 	await expect(panel.getByRole("radio", { name: /^Fake/ })).toBeEnabled();
 	await expect(panel.getByRole("radio", { name: /^Fake/ })).toBeChecked();
 	await expect(

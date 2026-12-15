@@ -87,6 +87,14 @@ describe("buildChannelsPage", () => {
 		expect(page.buffer).toBeNull();
 		expect(page.showQueuedPosts).toBe(false);
 		expect(page.providers).toEqual([
+			expect.objectContaining({
+				id: "bluesky",
+				configured: true,
+				connectInput: {
+					label: "Bluesky handle",
+					placeholder: "you.bsky.social",
+				},
+			}),
 			expect.objectContaining({ id: "fake", configured: true }),
 			expect.objectContaining({ id: "buffer", configured: true }),
 		]);
@@ -202,7 +210,7 @@ describe("buildChannelsPage", () => {
 				profile: undefined,
 			}),
 		);
-		expect(page.providers).toEqual([]);
+		expect(page.providers.map((provider) => provider.id)).toEqual(["bluesky"]);
 	});
 });
 

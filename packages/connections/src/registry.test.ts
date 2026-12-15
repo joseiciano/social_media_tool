@@ -10,7 +10,7 @@ describe("provider registry", () => {
 		expect(getAdapter("fake", on).id).toBe("fake");
 		expect(listProviders(on).map((p) => p.id)).toContain("fake");
 		expect(() => getAdapter("fake", off)).toThrow(UnknownProviderError);
-		expect(listProviders(off)).toEqual([]);
+		expect(listProviders(off).map((p) => p.id)).toEqual(["bluesky"]);
 		expect(() => getAdapter("fake", { ...env, DEV_ROUTES: "0" })).toThrow(
 			UnknownProviderError,
 		);
@@ -32,6 +32,18 @@ describe("provider registry", () => {
 	it("lists each provider as configured from isConfigured", () => {
 		expect(listProviders(on)).toEqual([
 			{
+				id: "bluesky",
+				displayName: "Bluesky",
+				platforms: ["bluesky"],
+				configured: true,
+				revokes: false,
+				refreshes: false,
+				connectInput: {
+					label: "Bluesky handle",
+					placeholder: "you.bsky.social",
+				},
+			},
+			{
 				id: "fake",
 				displayName: "Fake",
 				platforms: ["fake"],
@@ -48,6 +60,17 @@ describe("provider registry", () => {
 				refreshes: true,
 			},
 		]);
+	});
+
+	it("lists Bluesky as not configured without its key on a public address", () => {
+		const bare = {
+			...off,
+			BLUESKY_CLIENT_PRIVATE_JWK: "",
+			BETTER_AUTH_URL: "https://app.example",
+		} as Env;
+		expect(
+			listProviders(bare).find((entry) => entry.id === "bluesky")?.configured,
+		).toBe(false);
 	});
 
 	it("throws for an unknown id", () => {

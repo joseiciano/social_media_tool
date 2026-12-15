@@ -52,9 +52,9 @@ test("a short video shows a green chip with an icon and text", async ({
 }) => {
 	const card = await upload(page, "short.mp4", 65);
 	const chips = card.getByRole("list", { name: "Platform checks" });
-	const chip = chips.getByRole("listitem");
+	await expect(chips.getByRole("listitem")).toHaveCount(2);
+	const chip = chips.getByRole("listitem").filter({ hasText: "Fake" });
 	await expect(chip).toHaveCount(1);
-	await expect(chip).toContainText("Fake");
 	await expect(chip).toContainText(": fits");
 	await expect(chip).toHaveAttribute("title", "Fits Fake");
 	await expect(chip.locator("svg")).toHaveCount(1);
@@ -65,9 +65,14 @@ test("a short video shows a green chip with an icon and text", async ({
 
 test("a 700-second video shows a red chip and says why", async ({ page }) => {
 	const card = await upload(page, "long.mp4", 700);
-	const chip = card
-		.getByRole("list", { name: "Platform checks" })
-		.getByRole("listitem");
+	const chips = card.getByRole("list", { name: "Platform checks" });
+	const bluesky = chips.getByRole("listitem").filter({ hasText: "Bluesky" });
+	await expect(bluesky).toContainText(": does not fit");
+	await expect(bluesky).toHaveAttribute(
+		"title",
+		"Too long for Bluesky (max 3:00)",
+	);
+	const chip = chips.getByRole("listitem").filter({ hasText: "Fake" });
 	await expect(chip).toContainText("Fake");
 	await expect(chip).toContainText(": does not fit");
 	await expect(chip).toHaveClass(/bg-red-50/);
