@@ -7,6 +7,7 @@ import {
 import { isTypedError, PermanentError } from "../../errors";
 import { getAdapter, listProviders } from "../../registry";
 import { blueskyAdapter } from "./adapter";
+import { createFakePds } from "./fake-pds";
 import { ALT_TEXT_MAX_LENGTH, BlueskyPostOptions } from "./options";
 import { BLUESKY_VIDEO_RULES } from "./rules";
 import { BlueskySecret } from "./secret";
@@ -24,22 +25,18 @@ const options: AdapterKitOptions<typeof blueskyAdapter.secretSchema> = {
 		blueskyCtx({
 			fetch:
 				scenario.kind === "ok"
-					? async () => Response.json({})
+					? createFakePds().fetch
 					: failingFetch(scenario.kind),
 		}),
 	cred: blueskyCred(),
 	channel: blueskyChannel,
 	publishInput: blueskyPublishInput(),
-	// publish: the kit's create cases do not fit staged publish (per-step table in ticket 05). listAccounts: temporary, the stub throws; ticket 03 removes it.
-	skipErrorMapping: ["publish", "listAccounts"],
+	// publish: the kit's create cases do not fit staged publish (per-step table in ticket 05).
+	skipErrorMapping: ["publish"],
 };
 
-/** Cases that need a working vendor call. Tickets 03 and 05 replace the not-ready stubs and drop each name from this list. */
-const NEEDS_VENDOR = new Set([
-	"publish returns an externalPostId",
-	"beginAuthorization returns a url and pending",
-	"listAccounts returns well-formed candidates",
-]);
+/** Cases that need a working vendor call. Ticket 05 replaces the publish stub and drops this name. */
+const NEEDS_VENDOR = new Set(["publish returns an externalPostId"]);
 
 describe("adapter kit: bluesky", () => {
 	for (const kitCase of adapterKitCases(blueskyAdapter, options)) {
@@ -48,35 +45,17 @@ describe("adapter kit: bluesky", () => {
 	}
 });
 
-describe("not-ready stubs", () => {
-	const ctx = blueskyCtx();
-	const cred = blueskyCred();
-	const calls: Record<string, () => Promise<unknown>> = {
-		beginAuthorization: () =>
-			blueskyAdapter.beginAuthorization(ctx, {
-				redirectUri: "https://app.example/connect/bluesky/callback",
-				state: "s",
-			}),
-		completeAuthorization: () =>
-			blueskyAdapter.completeAuthorization(ctx, {
-				redirectUri: "https://app.example/connect/bluesky/callback",
-				params: new URLSearchParams(),
-				pending: null,
-			}),
-		listAccounts: () => blueskyAdapter.listAccounts(ctx, cred, "bluesky"),
-		publish: () => blueskyAdapter.publish(ctx, blueskyPublishInput(), cred),
-	};
-
-	for (const [name, call] of Object.entries(calls)) {
-		it(`${name} fails with a permanent "not ready" error and no vendor call`, async () => {
-			const error = await call().catch((caught: unknown) => caught);
-			expect(error).toBeInstanceOf(PermanentError);
-			expect(isTypedError(error)).toBe(true);
-			expect((error as PermanentError).userMessage).toBe(
-				"Bluesky is not ready yet.",
-			);
-		});
-	}
+describe("not-ready stub", () => {
+	it('publish fails with a permanent "not ready" error and no vendor call', async () => {
+		const error = await blueskyAdapter
+			.publish(blueskyCtx(), blueskyPublishInput(), blueskyCred())
+			.catch((caught: unknown) => caught);
+		expect(error).toBeInstanceOf(PermanentError);
+		expect(isTypedError(error)).toBe(true);
+		expect((error as PermanentError).userMessage).toBe(
+			"Bluesky is not ready yet.",
+		);
+	});
 });
 
 describe("videoRules", () => {

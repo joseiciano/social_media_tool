@@ -34,6 +34,30 @@ function signInRedirect(path: string): Response {
 	return redirect(`/sign-in?redirect=${encodeURIComponent(path)}`);
 }
 
+/**
+ * A start request that names a `hint` (any of its values: the core reads the last one) picks the authorization server, so a cross-site link could
+ * sign the victim in to the attacker's account. Such a request must come from this app's own page.
+ */
+function isSameOriginRequest(request: Request, env: ConnectEnv): boolean {
+	const site = request.headers.get("sec-fetch-site");
+	if (site !== null) return site === "same-origin";
+	let own: string;
+	try {
+		own = new URL(env.BETTER_AUTH_URL).origin;
+	} catch {
+		return false;
+	}
+	const origin = request.headers.get("origin");
+	const referer = request.headers.get("referer");
+	const claimed = origin ?? referer;
+	if (claimed === null) return false;
+	try {
+		return new URL(claimed).origin === own;
+	} catch {
+		return false;
+	}
+}
+
 /** `GET /connect/<provider>/start`: a session, then the vendor sign-in, or `/channels` with a result code. */
 export async function handleConnectStart(input: {
 	env: ConnectEnv;
@@ -42,6 +66,14 @@ export async function handleConnectStart(input: {
 	requireSession: () => Promise<Session>;
 }): Promise<Response> {
 	const url = new URL(input.request.url);
+	if (
+		url.searchParams.getAll("hint").some((hint) => hint.trim() !== "") &&
+		!isSameOriginRequest(input.request, input.env)
+	) {
+		return redirect(
+			`/channels?result=failed&provider=${encodeURIComponent(input.provider)}`,
+		);
+	}
 	let session: Session;
 	try {
 		session = await input.requireSession();

@@ -1,6 +1,11 @@
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId } from "../../contract/types";
 import { PermanentError } from "../../errors";
+import {
+	beginAuthorization,
+	completeAuthorization,
+	listAccounts,
+} from "./authorize";
 import { isLoopback } from "./client-metadata";
 import { BLUESKY_POST_OPTION_FIELDS, BlueskyPostOptions } from "./options";
 import { BLUESKY_VIDEO_RULES } from "./rules";
@@ -28,17 +33,10 @@ export const blueskyAdapter = {
 	},
 	connectInput: { label: "Bluesky handle", placeholder: "you.bsky.social" },
 
-	async beginAuthorization(_ctx, _input) {
-		throw notReady();
-	},
-
-	async completeAuthorization(_ctx, _input) {
-		throw notReady();
-	},
-
-	async listAccounts(_ctx, _cred, _platform) {
-		throw notReady();
-	},
+	/** The library makes its own `state` and uses the redirect URI of the client metadata, so `input.state` and `input.redirectUri` are not used. */
+	beginAuthorization: (ctx, input) => beginAuthorization(ctx, input),
+	completeAuthorization: (ctx, input) => completeAuthorization(ctx, input),
+	listAccounts: (ctx, cred, platform) => listAccounts(ctx, cred, platform),
 
 	videoRules: (_platform: PlatformId) => BLUESKY_VIDEO_RULES,
 
