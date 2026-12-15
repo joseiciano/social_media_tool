@@ -184,8 +184,14 @@ export function PostActions(props: {
 				</p>
 			) : null}
 			{post && retry?.kind === "confirm" && mode === "confirm-retry" ? (
-				<div className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-					<p className="text-sm font-medium">{retry.sentence}</p>
+				<div
+					role="group"
+					aria-labelledby="retry-confirm-sentence"
+					className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-slate-700"
+				>
+					<p id="retry-confirm-sentence" className="text-sm font-medium">
+						{retry.sentence}
+					</p>
 					<div className="mt-3 flex flex-wrap gap-2">
 						<button
 							type="button"
