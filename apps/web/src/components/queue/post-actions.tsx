@@ -184,11 +184,7 @@ export function PostActions(props: {
 				</p>
 			) : null}
 			{post && retry?.kind === "confirm" && mode === "confirm-retry" ? (
-				<div
-					role="group"
-					aria-labelledby="retry-confirm-sentence"
-					className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-slate-700"
-				>
+				<div className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
 					<p id="retry-confirm-sentence" className="text-sm font-medium">
 						{retry.sentence}
 					</p>
@@ -196,6 +192,7 @@ export function PostActions(props: {
 						<button
 							type="button"
 							disabled={busy}
+							aria-describedby="retry-confirm-sentence"
 							onClick={() => void runRetry(true)}
 							className={DANGER}
 						>
@@ -204,6 +201,7 @@ export function PostActions(props: {
 						<button
 							ref={doNotRetryRef}
 							type="button"
+							aria-describedby="retry-confirm-sentence"
 							disabled={busy}
 							onClick={() => {
 								setMode("idle");
