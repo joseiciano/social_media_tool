@@ -36,8 +36,8 @@ describe("provider registry", () => {
 				displayName: "Bluesky",
 				platforms: ["bluesky"],
 				configured: true,
-				revokes: false,
-				refreshes: false,
+				revokes: true,
+				refreshes: true,
 				connectInput: {
 					label: "Bluesky handle",
 					placeholder: "you.bsky.social",

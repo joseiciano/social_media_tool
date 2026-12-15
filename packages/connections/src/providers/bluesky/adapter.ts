@@ -8,6 +8,8 @@ import {
 } from "./authorize";
 import { isLoopback } from "./client-metadata";
 import { BLUESKY_POST_OPTION_FIELDS, BlueskyPostOptions } from "./options";
+import { refresh } from "./refresh";
+import { revoke } from "./revoke";
 import { BLUESKY_VIDEO_RULES } from "./rules";
 import { BlueskySecret } from "./secret";
 
@@ -28,8 +30,8 @@ export const blueskyAdapter = {
 	capabilities: {
 		metrics: false,
 		deletePost: false,
-		revoke: false,
-		refresh: false,
+		revoke: true,
+		refresh: true,
 	},
 	connectInput: { label: "Bluesky handle", placeholder: "you.bsky.social" },
 
@@ -37,6 +39,9 @@ export const blueskyAdapter = {
 	beginAuthorization: (ctx, input) => beginAuthorization(ctx, input),
 	completeAuthorization: (ctx, input) => completeAuthorization(ctx, input),
 	listAccounts: (ctx, cred, platform) => listAccounts(ctx, cred, platform),
+
+	refresh: (ctx, cred) => refresh(ctx, cred),
+	revoke: (ctx, cred) => revoke(ctx, cred),
 
 	videoRules: (_platform: PlatformId) => BLUESKY_VIDEO_RULES,
 

@@ -703,6 +703,7 @@ describe("listAccounts", () => {
 		const fake = createFakePds();
 		const cred = blueskyCred();
 		cred.secret.tokenSet.access_token = "revoked-token";
+		cred.secret.tokenSet.refresh_token = "revoked-refresh-token";
 		const error = await caught(() =>
 			blueskyAdapter.listAccounts(ctxFor(fake), cred, "bluesky"),
 		);
