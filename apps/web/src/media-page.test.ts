@@ -107,6 +107,7 @@ describe("buildMediaPage", () => {
 			});
 			expect(all.videos[0]?.checks).toEqual([
 				{ platform: "bluesky", name: "Bluesky", ok: true, problems: [] },
+				{ platform: "youtube", name: "YouTube", ok: true, problems: [] },
 				{ platform: "fake", name: "Fake", ok: true, problems: [] },
 			]);
 
@@ -133,7 +134,7 @@ describe("buildMediaPage", () => {
 		});
 	});
 
-	it("has only the Bluesky chip when Fake is off, and a too-long video fails the Fake rules", async () => {
+	it("has only the Bluesky and YouTube chips when Fake is off, and a too-long video fails the Fake rules", async () => {
 		const { alice } = await users.pair();
 		await users.inRequest(async () => {
 			const first = await getDb().query<{ id: string }>(
@@ -150,6 +151,7 @@ describe("buildMediaPage", () => {
 			});
 			expect(off.videos[0]?.checks.map((check) => check.platform)).toEqual([
 				"bluesky",
+				"youtube",
 			]);
 			await addVideo(alice.workspaceId, first.rows[0]?.id as string, "b.mp4", {
 				finish: true,
@@ -169,6 +171,7 @@ describe("buildMediaPage", () => {
 						{ code: "too_long", message: "Too long for Bluesky (max 3:00)" },
 					],
 				},
+				{ platform: "youtube", name: "YouTube", ok: true, problems: [] },
 				{
 					platform: "fake",
 					name: "Fake",

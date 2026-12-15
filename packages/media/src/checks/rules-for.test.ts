@@ -127,12 +127,13 @@ describe("checkVideoForPlatform", () => {
 
 describe("checks on every registered platform", () => {
 	it("has one check per registered platform; Fake joins only when it is on", () => {
-		expect(checkedPlatforms(on)).toEqual(["bluesky", "fake"]);
+		expect(checkedPlatforms(on)).toEqual(["bluesky", "youtube", "fake"]);
 		expect(checkVideoOnAllPlatforms(on, FITS)).toEqual([
 			{ platform: "bluesky", name: "Bluesky", ok: true, problems: [] },
+			{ platform: "youtube", name: "YouTube", ok: true, problems: [] },
 			{ platform: "fake", name: "Fake", ok: true, problems: [] },
 		]);
-		expect(checkedPlatforms(off)).toEqual(["bluesky"]);
+		expect(checkedPlatforms(off)).toEqual(["bluesky", "youtube"]);
 	});
 });
 
@@ -151,5 +152,34 @@ describe("Bluesky limits", () => {
 				"bluesky",
 			),
 		).toEqual({ ok: true, problems: [] });
+	});
+});
+
+describe("YouTube limits", () => {
+	it("gives too long for a 13-hour video and ok for a 40 MB mp4", () => {
+		expect(
+			checkVideoForPlatform(
+				on,
+				{ ...FITS, durationSeconds: 13 * 3600 },
+				"youtube",
+			)?.problems,
+		).toEqual([
+			{ code: "too_long", message: expect.stringContaining("Too long") },
+		]);
+		expect(
+			checkVideoForPlatform(
+				on,
+				{ ...FITS, sizeBytes: 40_000_000, durationSeconds: 40 },
+				"youtube",
+			),
+		).toEqual({ ok: true, problems: [] });
+	});
+
+	it("accepts mov and webm containers", () => {
+		for (const container of ["mov", "webm"]) {
+			expect(
+				checkVideoForPlatform(on, { ...FITS, container }, "youtube")?.ok,
+			).toBe(true);
+		}
 	});
 });
