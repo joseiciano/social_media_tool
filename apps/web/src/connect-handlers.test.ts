@@ -77,6 +77,21 @@ describe("connect routes", () => {
 			expect(response.headers.get("location")).toBe(refused);
 		});
 
+		it("refuses a cross-site start before the sign-in redirect, so the hint is never replayed", async () => {
+			const response = await handleConnectStart({
+				env: off,
+				request: new Request(
+					`${origin}/connect/bluesky/start?hint=attacker.example`,
+					{
+						headers: { "sec-fetch-site": "cross-site" },
+					},
+				),
+				provider: "bluesky",
+				requireSession: signedOut,
+			});
+			expect(response.headers.get("location")).toBe(refused);
+		});
+
 		it("refuses a typed-in address and a start with no origin proof", async () => {
 			for (const headers of [{ "sec-fetch-site": "none" }, {}] as Record<
 				string,

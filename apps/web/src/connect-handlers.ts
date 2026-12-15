@@ -66,14 +66,6 @@ export async function handleConnectStart(input: {
 	requireSession: () => Promise<Session>;
 }): Promise<Response> {
 	const url = new URL(input.request.url);
-	let session: Session;
-	try {
-		session = await input.requireSession();
-	} catch (error) {
-		if (error instanceof UnauthenticatedError)
-			return signInRedirect(`${url.pathname}${url.search}`);
-		throw error;
-	}
 	if (
 		(url.searchParams.get("hint") ?? "").trim() !== "" &&
 		!isSameOriginRequest(input.request, input.env)
@@ -81,6 +73,14 @@ export async function handleConnectStart(input: {
 		return redirect(
 			`/channels?result=failed&provider=${encodeURIComponent(input.provider)}`,
 		);
+	}
+	let session: Session;
+	try {
+		session = await input.requireSession();
+	} catch (error) {
+		if (error instanceof UnauthenticatedError)
+			return signInRedirect(`${url.pathname}${url.search}`);
+		throw error;
 	}
 	const result: StartResult = await startAuthorization({
 		env: input.env,

@@ -30,7 +30,7 @@ const MIN_TOKEN_LIFE_MS = 30_000;
 
 const HANDLE =
 	/^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
-const DID = /^did:(plc|web):[a-zA-Z0-9._:%-]{0,199}[a-zA-Z0-9_:%-]$/;
+const DID = /^did:(plc|web):[a-zA-Z0-9._:%-]{0,199}[a-zA-Z0-9_-]$/;
 
 /** What the sign-in starts from: a handle or DID the user typed, or the bsky.social entryway when nothing was typed. A URL is never accepted. */
 export function loginInputOf(hint: string | undefined): string {
