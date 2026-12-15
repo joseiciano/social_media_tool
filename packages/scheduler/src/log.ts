@@ -12,6 +12,8 @@ type PostLogFields = {
 	errorKind?: string;
 	/** `post_late`: milliseconds between `scheduled_at` and the start. */
 	delayMs?: number;
+	/** `post_retried`: attempts so far. */
+	attempts?: number;
 	/** `post_stuck`: the status of the publish instance. */
 	jobStatus?: string;
 };
@@ -31,7 +33,8 @@ export function logPostEvent(
 		| "post_late"
 		| "post_stuck"
 		| "post_cancelled"
-		| "post_rescheduled",
+		| "post_rescheduled"
+		| "post_retried",
 	fields: PostLogFields,
 ): void {
 	console.log(JSON.stringify({ level: "info", msg, ...fields }));

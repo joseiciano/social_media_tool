@@ -275,6 +275,51 @@ export async function restoreScheduledPost(input: {
 	);
 }
 
+/** `failed` at `version` to `scheduled` at `scheduledAt` and `version` + 1; error fields cleared, `attempts` and `idempotency_key` kept. Throws `PostChangedError` when the post is not `failed` at that version. */
+export async function requeueFailedPost(input: {
+	workspaceId: string;
+	postId: string;
+	version: number;
+	scheduledAt: Date;
+}): Promise<PostRecord> {
+	const result = await getDb().query(
+		`UPDATE post
+		SET status = 'scheduled', scheduled_at = $4, version = version + 1,
+			error_kind = NULL, error_message = NULL, updated_at = now()
+		WHERE id = $1 AND workspace_id = $2 AND status = 'failed' AND version = $3
+		RETURNING ${POST_COLUMNS}`,
+		[input.postId, input.workspaceId, input.version, input.scheduledAt],
+	);
+	if (!result.rows[0]) throw new PostChangedError();
+	return toPostRecord(result.rows[0]);
+}
+
+/** Undo of `requeueFailedPost` when the new job did not start: the post is `failed` again with its old kind, sentence, time and version. */
+export async function restoreFailedPost(input: {
+	workspaceId: string;
+	postId: string;
+	newVersion: number;
+	version: number;
+	scheduledAt: Date;
+	errorKind: PostErrorKind | null;
+	errorMessage: string | null;
+}): Promise<void> {
+	await getDb().query(
+		`UPDATE post
+		SET status = 'failed', scheduled_at = $5, version = $4, error_kind = $6, error_message = $7, updated_at = now()
+		WHERE id = $1 AND workspace_id = $2 AND status = 'scheduled' AND version = $3`,
+		[
+			input.postId,
+			input.workspaceId,
+			input.newVersion,
+			input.version,
+			input.scheduledAt,
+			input.errorKind,
+			input.errorMessage,
+		],
+	);
+}
+
 export type ScheduledPostInput = {
 	id: string;
 	workspaceId: string;

@@ -19,7 +19,10 @@ export {
 	type FailedTarget,
 	PostChangedError,
 	PostNotCancellableError,
+	RETRY_REFUSAL_CODES,
 	RescheduleTimeError,
+	type RetryRefusalCode,
+	RetryRefusedError,
 	SCHEDULE_REFUSAL_CODES,
 	type ScheduleRefusalCode,
 	ScheduleRefusedError,
@@ -57,6 +60,8 @@ export {
 	type PostErrorKind,
 	type PostRecord,
 	type PostStatus,
+	requeueFailedPost,
+	restoreFailedPost,
 } from "./post-store";
 export {
 	createPublishJob,
@@ -75,6 +80,7 @@ export {
 	type QueueStatusFilter,
 } from "./queue-window";
 export { reschedulePost } from "./reschedule-post";
+export { retryPost } from "./retry-post";
 export {
 	type SchedulePostsInput,
 	type SchedulePostsOptions,

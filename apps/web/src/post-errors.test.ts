@@ -2,6 +2,7 @@ import {
 	PostChangedError,
 	PostNotCancellableError,
 	RescheduleTimeError,
+	RetryRefusedError,
 } from "@app/scheduler";
 import { describe, expect, it } from "vitest";
 import { postActionErrorResponse, withPostActionErrors } from "./post-errors";
@@ -31,6 +32,33 @@ describe("postActionErrorResponse", () => {
 			400,
 			"TIME_TOO_FAR",
 			"Choose a time less than a year from now.",
+		],
+		[
+			new RetryRefusedError("confirmation_required", "Confirm first."),
+			409,
+			"CONFIRMATION_REQUIRED",
+			"Confirm first.",
+		],
+		[
+			new RetryRefusedError("reconnect_needed", "Reconnect Fake (@a) first."),
+			409,
+			"RECONNECT_NEEDED",
+			"Reconnect Fake (@a) first.",
+		],
+		[
+			new RetryRefusedError(
+				"video_missing",
+				"The video is no longer in the library.",
+			),
+			409,
+			"VIDEO_MISSING",
+			"The video is no longer in the library.",
+		],
+		[
+			new RetryRefusedError("check_failed", "Caption too long."),
+			422,
+			"CHECK_FAILED",
+			"Caption too long.",
 		],
 	])("maps %s to HTTP %i", async (error, status, code, message) => {
 		const response = postActionErrorResponse(error);

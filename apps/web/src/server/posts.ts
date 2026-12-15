@@ -9,6 +9,7 @@ import {
 	listPosts as listPostsFor,
 	MAX_TARGETS,
 	reschedulePost as reschedulePostFor,
+	retryPost as retryPostFor,
 	ScheduleRefusedError,
 	schedulePosts as schedulePostsFor,
 } from "@app/scheduler";
@@ -305,6 +306,35 @@ export const reschedulePost = createServerFn({ method: "POST" })
 					scheduledAt: new Date(data.scheduledAt),
 				},
 				{ requestId: currentRequestId() },
+			),
+		);
+		return { ok: true as const };
+	});
+
+const RetryPostInput = z.object({
+	postId: z.uuid(),
+	confirmUnknown: z.boolean().optional(),
+});
+
+/** Publish a failed post of the session workspace again. Takes no workspace id: the session decides. `confirmUnknown` is sent only after the user confirmed. */
+export const retryPost = createServerFn({ method: "POST" })
+	.middleware([sessionMiddleware])
+	.validator((data: unknown) => {
+		const parsed = RetryPostInput.safeParse(data);
+		if (parsed.success) return parsed.data;
+		return invalid("INVALID_POST_ID", "This post id is not valid.");
+	})
+	.handler(async ({ context, data }) => {
+		await withPostActionErrors(() =>
+			retryPostFor(
+				{
+					workspaceId: context.session.workspaceId,
+					postId: data.postId,
+					...(data.confirmUnknown === undefined
+						? {}
+						: { confirmUnknown: data.confirmUnknown }),
+				},
+				{ env, requestId: currentRequestId() },
 			),
 		);
 		return { ok: true as const };

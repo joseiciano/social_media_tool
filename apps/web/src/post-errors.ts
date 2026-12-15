@@ -2,9 +2,10 @@ import {
 	PostChangedError,
 	PostNotCancellableError,
 	RescheduleTimeError,
+	RetryRefusedError,
 } from "@app/scheduler";
 
-/** The HTTP answer for a cancel or reschedule refusal, or null for any other error. */
+/** The HTTP answer for a cancel, reschedule or retry refusal, or null for any other error. */
 export function postActionErrorResponse(error: unknown): Response | null {
 	if (
 		error instanceof PostNotCancellableError ||
@@ -13,6 +14,12 @@ export function postActionErrorResponse(error: unknown): Response | null {
 		return Response.json(
 			{ error: { code: error.code, message: error.message } },
 			{ status: 409 },
+		);
+	}
+	if (error instanceof RetryRefusedError) {
+		return Response.json(
+			{ error: { code: error.code.toUpperCase(), message: error.message } },
+			{ status: error.code === "check_failed" ? 422 : 409 },
 		);
 	}
 	if (error instanceof RescheduleTimeError) {
