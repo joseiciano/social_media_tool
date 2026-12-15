@@ -78,7 +78,8 @@ export function PrivacyPolicy({ operatorName, contactEmail }: Props) {
 					</li>
 					<li>
 						What you give us: videos, captions, post settings and schedule
-						times.
+						times. We store each scheduled post, with its caption, settings,
+						time, account and result, until you delete your account.
 					</li>
 					<li>
 						What we read from the platforms: the id and link of each post we
@@ -209,7 +210,8 @@ export function PrivacyPolicy({ operatorName, contactEmail }: Props) {
 				</p>
 				<p>
 					"Delete account" in Settings deletes your workspace and everything in
-					it: your profiles, accounts, videos, posts, settings and sessions. It
+					it: your profiles, accounts, videos, posts, settings and sessions.
+					Posts that are still scheduled are cancelled and do not go out. It
 					also removes our access at each platform where the platform allows it.
 					The deletion runs in the background, and you are signed out at once.
 				</p>
