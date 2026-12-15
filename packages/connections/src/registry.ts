@@ -1,5 +1,6 @@
 import type { ProviderAdapter } from "./contract/adapter";
 import type { PlatformId, ProviderId } from "./contract/types";
+import { blueskyAdapter } from "./providers/bluesky/adapter";
 import { fakeAdapter } from "./providers/fake/adapter";
 import { isFakeEnabled } from "./providers/fake/enabled";
 import { fakeBufferAdapter } from "./providers/fake-buffer/adapter";
@@ -22,6 +23,8 @@ export type ProviderListing = {
 	revokes: boolean;
 	/** True when the provider can refresh an access token with a refresh token. */
 	refreshes: boolean;
+	/** The label and placeholder of the connect panel's text field, when the provider has its own. */
+	connectInput?: { label: string; placeholder: string };
 };
 
 /**
@@ -31,6 +34,7 @@ export type ProviderListing = {
 function adapters(env: Env): ProviderAdapter[] {
 	return [
 		// One line per provider module goes here.
+		blueskyAdapter,
 		...(isFakeEnabled(env) ? [fakeAdapter, fakeBufferAdapter] : []),
 	];
 }
@@ -50,5 +54,6 @@ export function listProviders(env: Env): ProviderListing[] {
 		configured: adapter.isConfigured(env),
 		revokes: adapter.capabilities.revoke,
 		refreshes: adapter.capabilities.refresh,
+		...(adapter.connectInput ? { connectInput: adapter.connectInput } : {}),
 	}));
 }

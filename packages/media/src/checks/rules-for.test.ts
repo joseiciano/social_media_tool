@@ -126,11 +126,30 @@ describe("checkVideoForPlatform", () => {
 });
 
 describe("checks on every registered platform", () => {
-	it("has one check per registered platform and none when the Fake platform is off", () => {
-		expect(checkedPlatforms(on)).toEqual(["fake"]);
+	it("has one check per registered platform; Fake joins only when it is on", () => {
+		expect(checkedPlatforms(on)).toEqual(["bluesky", "fake"]);
 		expect(checkVideoOnAllPlatforms(on, FITS)).toEqual([
+			{ platform: "bluesky", name: "Bluesky", ok: true, problems: [] },
 			{ platform: "fake", name: "Fake", ok: true, problems: [] },
 		]);
-		expect(checkVideoOnAllPlatforms(off, FITS)).toEqual([]);
+		expect(checkedPlatforms(off)).toEqual(["bluesky"]);
+	});
+});
+
+describe("Bluesky limits", () => {
+	it("gives too long for a 4-minute video and ok for a 40 MB mp4", () => {
+		expect(
+			checkVideoForPlatform(on, { ...FITS, durationSeconds: 240 }, "bluesky")
+				?.problems,
+		).toEqual([
+			{ code: "too_long", message: expect.stringContaining("Too long") },
+		]);
+		expect(
+			checkVideoForPlatform(
+				on,
+				{ ...FITS, sizeBytes: 40_000_000, durationSeconds: 40 },
+				"bluesky",
+			),
+		).toEqual({ ok: true, problems: [] });
 	});
 });
