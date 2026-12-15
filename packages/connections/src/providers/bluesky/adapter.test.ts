@@ -40,6 +40,15 @@ describe("adapter kit: bluesky", () => {
 	}
 });
 
+describe("capabilities", () => {
+	it("can delete a post, and has no metrics yet", () => {
+		expect(blueskyAdapter.capabilities).toMatchObject({
+			deletePost: true,
+			metrics: false,
+		});
+	});
+});
+
 describe("videoRules", () => {
 	it("is mp4 of any codec, 1 to 180 seconds, 300 MB, no aspect or size rule, caption 300", () => {
 		expect(blueskyAdapter.videoRules("bluesky")).toEqual({

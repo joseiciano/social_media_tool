@@ -6,6 +6,7 @@ import {
 	listAccounts,
 } from "./authorize";
 import { isLoopback } from "./client-metadata";
+import { deletePost } from "./delete";
 import { BLUESKY_POST_OPTION_FIELDS, BlueskyPostOptions } from "./options";
 import { publish } from "./publish";
 import { refresh } from "./refresh";
@@ -22,7 +23,7 @@ export const blueskyAdapter = {
 		Boolean(env.BLUESKY_CLIENT_PRIVATE_JWK) || isLoopback(env.BETTER_AUTH_URL),
 	capabilities: {
 		metrics: false,
-		deletePost: false,
+		deletePost: true,
 		revoke: true,
 		refresh: true,
 	},
@@ -45,4 +46,7 @@ export const blueskyAdapter = {
 	postOptionsSchema: (_platform: PlatformId) => BlueskyPostOptions,
 
 	publish: (ctx, input, cred) => publish(ctx, input, cred),
+
+	deletePost: (ctx, cred, _channel, externalPostId) =>
+		deletePost(ctx, cred, externalPostId),
 } satisfies ProviderAdapter<typeof BlueskySecret>;

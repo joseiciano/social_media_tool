@@ -17,7 +17,9 @@ import {
 	PermanentError,
 	ReconnectNeededError,
 	type TypedError,
+	UnknownOutcomeError,
 } from "../../errors";
+import { detectFacets } from "./facets";
 import { BlueskyPostOptions } from "./options";
 import { createPostRecord, postRecordOf } from "./record";
 import { type RecordingFetch, recordingFetch } from "./runtime";
@@ -86,7 +88,11 @@ function refuseRefresh(ctx: AdapterCtx): AdapterCtx {
 	};
 }
 
-function mapPublishError(error: unknown, recorded: RecordingFetch): TypedError {
+function mapPublishError(
+	error: unknown,
+	recorded: RecordingFetch,
+	creates: boolean,
+): TypedError {
 	if (isTypedError(error)) return error;
 	if (
 		error instanceof AuthMethodUnsatisfiableError ||
@@ -99,8 +105,15 @@ function mapPublishError(error: unknown, recorded: RecordingFetch): TypedError {
 		});
 	}
 	const failure = recorded.lastFailure();
-	if (failure) return typedErrorOfFailure(failure, REFUSED);
-	return classifyError(error, { creates: false });
+	if (failure) {
+		if (creates && failure.kind === "network") {
+			return new UnknownOutcomeError({
+				message: "Bluesky could not be reached, so the outcome is not known.",
+			});
+		}
+		return typedErrorOfFailure(failure, REFUSED);
+	}
+	return classifyError(error, { creates });
 }
 
 type Call = {
@@ -114,11 +127,15 @@ type Call = {
 	>;
 };
 
-/** Runs one vendor step: every Bluesky call goes through one guarded fetch, and every failure leaves as a typed error. */
-async function vendorCall<T>(
+/**
+ * Runs one vendor step: every Bluesky call goes through one guarded fetch, and every failure leaves as a typed error.
+ * `creates` is for a call that changes state (a lost answer is then `UnknownOutcome`); publish steps are reads.
+ */
+export async function vendorCall<T>(
 	ctx: AdapterCtx,
 	secret: BlueskySecret,
 	fn: (call: Call) => Promise<T>,
+	options: { creates?: boolean } = {},
 ): Promise<T> {
 	const guarded = refuseRefresh(ctx);
 	const recorded = recordingFetch(guarded);
@@ -132,7 +149,7 @@ async function vendorCall<T>(
 			},
 		});
 	} catch (error) {
-		throw mapPublishError(error, recorded);
+		throw mapPublishError(error, recorded, options.creates ?? false);
 	}
 }
 
@@ -222,6 +239,7 @@ export async function publish(
 				nowMs: ctx.now().getTime(),
 				record: postRecordOf({
 					text: input.caption,
+					facets: detectFacets(input.caption),
 					createdAt: ctx.now().toISOString(),
 					blob: finished,
 					alt: options.data.altText,

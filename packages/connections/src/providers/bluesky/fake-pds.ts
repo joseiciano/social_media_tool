@@ -494,6 +494,27 @@ export function createFakePds(
 		return json({ uri, cid: "bafyreifakecid" });
 	}
 
+	async function handleDeleteRecord(
+		request: Request,
+		url: URL,
+	): Promise<Response> {
+		const auth = await authenticate(request, url);
+		if ("response" in auth) return auth.response;
+		const body = (await request.json()) as {
+			repo?: string;
+			collection?: string;
+			rkey?: string;
+		};
+		if (body.repo !== auth.account.did) {
+			return json({ error: "InvalidRequest" }, 400);
+		}
+		const uri = `at://${body.repo}/${body.collection}/${body.rkey}`;
+		if (!records.delete(uri)) {
+			return json({ error: "RecordNotFound" }, 400);
+		}
+		return json({});
+	}
+
 	async function handleGetRecord(
 		request: Request,
 		url: URL,
@@ -587,6 +608,9 @@ export function createFakePds(
 			}
 			if (url.pathname === "/xrpc/com.atproto.repo.createRecord") {
 				return handleCreateRecord(request, url);
+			}
+			if (url.pathname === "/xrpc/com.atproto.repo.deleteRecord") {
+				return handleDeleteRecord(request, url);
 			}
 			if (url.pathname === "/xrpc/com.atproto.repo.getRecord") {
 				return handleGetRecord(request, url);
