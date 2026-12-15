@@ -51,10 +51,15 @@ export type ClientMetadata = {
 
 /** True for a local dev origin. The adapter then uses the AT Protocol loopback client (a public client with no keys). */
 export function isLoopback(baseUrl: string): boolean {
-	return (
-		baseUrl.startsWith("http://localhost") ||
-		baseUrl.startsWith("http://127.0.0.1")
-	);
+	try {
+		const url = new URL(baseUrl);
+		return (
+			url.protocol === "http:" &&
+			(url.hostname === "localhost" || url.hostname === "127.0.0.1")
+		);
+	} catch {
+		return false;
+	}
 }
 
 function originOf(baseUrl: string): string {

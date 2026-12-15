@@ -128,6 +128,9 @@ describe("isLoopback", () => {
 		["https://app.example.test", false],
 		["https://localhost.evil.example", false],
 		["http://app.example.test", false],
+		["http://localhost.evil.example", false],
+		["http://127.0.0.1.nip.io", false],
+		["not a url", false],
 	])("%s -> %s", (url, expected) => {
 		expect(isLoopback(url)).toBe(expected);
 	});

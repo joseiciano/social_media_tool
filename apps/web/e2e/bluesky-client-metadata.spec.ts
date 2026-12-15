@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+// Needs BLUESKY_CLIENT_PRIVATE_JWK in .dev.vars (copied from .dev.vars.example); the route is 404 without it.
+// BETTER_AUTH_URL is http://localhost:4173 here, so this checks loopback mode.
 test("the Web Worker serves Bluesky client metadata without a redirect or a private key field", async ({
 	request,
 }) => {
