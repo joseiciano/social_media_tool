@@ -27,4 +27,21 @@ describe("safeRedirect", () => {
 		expect(safeRedirect(undefined, ORIGIN)).toBe("/");
 		expect(safeRedirect(["/queue"], ORIGIN)).toBe("/");
 	});
+
+	it.each([
+		"/connect/bluesky/start?hint=evil.example",
+		"/connect/bluesky/start?profile=p&hint=",
+		"/connect/bluesky/start?hint=&hint=evil.example",
+		"/connect/bluesky/start?h%69nt=evil.example",
+		"/%63onnect/bluesky/start?hint=evil.example",
+		"/Connect/bluesky/start?hint=evil.example",
+	])("sends %j to /", (value) => {
+		expect(safeRedirect(value, ORIGIN)).toBe("/");
+	});
+
+	it("keeps a connect start without a hint", () => {
+		const path = "/connect/bluesky/start?profile=p&platform=bluesky";
+		expect(safeRedirect(path, ORIGIN)).toBe(path);
+		expect(safeRedirect("/queue?hint=x", ORIGIN)).toBe("/queue?hint=x");
+	});
 });

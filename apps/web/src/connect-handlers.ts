@@ -35,7 +35,7 @@ function signInRedirect(path: string): Response {
 }
 
 /**
- * A start request that names a `hint` picks the authorization server, so a cross-site link could
+ * A start request that names a `hint` (any of its values: the core reads the last one) picks the authorization server, so a cross-site link could
  * sign the victim in to the attacker's account. Such a request must come from this app's own page.
  */
 function isSameOriginRequest(request: Request, env: ConnectEnv): boolean {
@@ -67,7 +67,7 @@ export async function handleConnectStart(input: {
 }): Promise<Response> {
 	const url = new URL(input.request.url);
 	if (
-		(url.searchParams.get("hint") ?? "").trim() !== "" &&
+		url.searchParams.getAll("hint").some((hint) => hint.trim() !== "") &&
 		!isSameOriginRequest(input.request, input.env)
 	) {
 		return redirect(

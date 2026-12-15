@@ -92,6 +92,16 @@ describe("connect routes", () => {
 			expect(response.headers.get("location")).toBe(refused);
 		});
 
+		it("refuses a duplicate hint whose first value is empty", async () => {
+			for (const query of [
+				"&hint=&hint=attacker.example",
+				"&hint=attacker.example&hint=",
+			]) {
+				const response = await start(query, { "sec-fetch-site": "cross-site" });
+				expect(response.headers.get("location")).toBe(refused);
+			}
+		});
+
 		it("refuses a typed-in address and a start with no origin proof", async () => {
 			for (const headers of [{ "sec-fetch-site": "none" }, {}] as Record<
 				string,
