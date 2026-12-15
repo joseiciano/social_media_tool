@@ -40,4 +40,89 @@ describe("connect routes", () => {
 			"/channels?result=not_configured&provider=fake",
 		);
 	});
+
+	describe("start with a hint", () => {
+		const session = async () => ({
+			userId: "u",
+			workspaceId: crypto.randomUUID(),
+		});
+		// Unconfigured providers end at "not_configured" before any database call, which still shows the hint gate was passed.
+		const off = {
+			...env,
+			DEV_ROUTES: undefined,
+			BLUESKY_CLIENT_PRIVATE_JWK: undefined,
+			BETTER_AUTH_URL: "https://app.example.test",
+		} as unknown as typeof on;
+		const origin = "https://app.example.test";
+		const start = (
+			query: string,
+			headers: Record<string, string> = {},
+			provider = "bluesky",
+		) =>
+			handleConnectStart({
+				env: off,
+				request: new Request(
+					`${origin}/connect/${provider}/start?profile=${crypto.randomUUID()}${query}`,
+					{ headers },
+				),
+				provider,
+				requireSession: session,
+			});
+		const refused = "/channels?result=failed&provider=bluesky";
+
+		it("refuses a cross-site start", async () => {
+			const response = await start("&hint=attacker.example", {
+				"sec-fetch-site": "cross-site",
+			});
+			expect(response.headers.get("location")).toBe(refused);
+		});
+
+		it("refuses a typed-in address and a start with no origin proof", async () => {
+			for (const headers of [{ "sec-fetch-site": "none" }, {}] as Record<
+				string,
+				string
+			>[]) {
+				const response = await start("&hint=attacker.example", headers);
+				expect(response.headers.get("location")).toBe(refused);
+			}
+		});
+
+		it("falls back to Origin and Referer when Sec-Fetch-Site is missing", async () => {
+			const evil = await start("&hint=attacker.example", {
+				origin: "https://evil.example",
+			});
+			expect(evil.headers.get("location")).toBe(refused);
+			const evilReferer = await start("&hint=attacker.example", {
+				referer: "https://evil.example/page",
+			});
+			expect(evilReferer.headers.get("location")).toBe(refused);
+			const own = await start("&hint=ada.bsky.social", {
+				referer: `${origin}/channels`,
+			});
+			expect(own.headers.get("location")).toBe(
+				"/channels?result=not_configured&provider=bluesky",
+			);
+		});
+
+		it("lets a same-origin start through", async () => {
+			const response = await start("&hint=ada.bsky.social", {
+				"sec-fetch-site": "same-origin",
+			});
+			expect(response.status).toBe(302);
+			expect(response.headers.get("location")).toBe(
+				"/channels?result=not_configured&provider=bluesky",
+			);
+		});
+
+		it("does not change a start without a hint, for any provider", async () => {
+			for (const provider of ["fake", "bluesky"]) {
+				for (const query of ["", "&hint="]) {
+					const response = await start(query, {}, provider);
+					expect(response.headers.get("location")).toBe(
+						`/channels?result=not_configured&provider=${provider}`,
+					);
+				}
+			}
+		});
+	});
 });

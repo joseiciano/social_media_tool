@@ -13,7 +13,7 @@ import {
 } from "@atproto/oauth-client";
 import { AtprotoDohHandleResolver } from "@atproto-labs/handle-resolver";
 import type { AdapterCtx } from "../../contract/types";
-import { PermanentError } from "../../errors";
+import { isTypedError, PermanentError } from "../../errors";
 import {
 	buildClientMetadata,
 	clientIdOf,
@@ -55,7 +55,10 @@ const IP_LITERAL = /^(\d{1,3}(\.\d{1,3}){3}|\[.*\])$/;
 
 /**
  * Every host in a sign-in comes from user input or a DID document, so only public https hosts on
- * port 443 are fetched: no http, no localhost, no IP literal, no other port.
+ * port 443 are fetched: no http, no localhost, no IP literal, no other port. Trailing dots are
+ * stripped before every comparison (`localhost.` is `localhost`). This checks the spelling of the
+ * host only: a public name that resolves to a private address (for example nip.io names) is
+ * blocked by Cloudflare's egress, not here.
  */
 export function refuseUnsafeUrl(input: string | URL | Request): void {
 	const url = new URL(
@@ -65,10 +68,11 @@ export function refuseUnsafeUrl(input: string | URL | Request): void {
 				? input
 				: input.url,
 	);
-	const host = url.hostname.toLowerCase();
+	const host = url.hostname.toLowerCase().replace(/\.+$/, "");
 	const unsafe =
 		url.protocol !== "https:" ||
 		url.port !== "" ||
+		host === "" ||
 		host === "localhost" ||
 		host.endsWith(".localhost") ||
 		host.endsWith(".internal") ||
@@ -148,16 +152,17 @@ function createDidResolver(fetch: Fetch): DidResolver {
 export function recordingFetch(ctx: AdapterCtx): RecordingFetch {
 	let last: HttpFailure | undefined;
 	const wrapped: Fetch = async (input, init) => {
-		refuseUnsafeUrl(input);
+		const request = new Request(input, { ...init, redirect: "manual" });
+		refuseUnsafeUrl(request);
 		try {
-			const refuseRedirect = init?.redirect === "error";
-			const response = await ctx.fetch(
-				input,
-				refuseRedirect ? { ...init, redirect: "manual" } : init,
-			);
-			if (refuseRedirect && isRedirect(response)) {
+			const response = await ctx.fetch(request);
+			if (isRedirect(response)) {
 				await response.body?.cancel();
-				throw new TypeError("A redirect was refused.");
+				last = { kind: "status", status: 400, retryAfterSeconds: undefined };
+				throw new PermanentError({
+					message: "A Bluesky sign-in step answered with a redirect.",
+					userMessage: "That Bluesky server cannot be used.",
+				});
 			}
 			last =
 				response.status >= 400
@@ -172,7 +177,7 @@ export function recordingFetch(ctx: AdapterCtx): RecordingFetch {
 					: undefined;
 			return response;
 		} catch (error) {
-			last = { kind: "network" };
+			if (!isTypedError(error)) last = { kind: "network" };
 			throw error;
 		}
 	};

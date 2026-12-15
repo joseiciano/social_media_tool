@@ -15,7 +15,12 @@ import {
 	type FakeAccount,
 	type FakePds,
 } from "./fake-pds";
-import { createBlueskyClient, memoryStore, refuseUnsafeUrl } from "./runtime";
+import {
+	createBlueskyClient,
+	memoryStore,
+	recordingFetch,
+	refuseUnsafeUrl,
+} from "./runtime";
 import { BlueskySecret } from "./secret";
 import { blueskyCred, blueskyCtx, blueskyEnv } from "./test-support";
 
@@ -454,6 +459,121 @@ describe("hosts that are not allowed", () => {
 		);
 		expect(error).toBeInstanceOf(PermanentError);
 	});
+});
+
+describe("redirects and trailing dots", () => {
+	function redirectingOn(
+		fake: FakePds,
+		match: (url: string) => boolean,
+		seen: string[] = [],
+	): typeof fetch {
+		return (async (input, init) => {
+			const request = new Request(input, init);
+			seen.push(request.url);
+			if (!match(request.url)) return fake.fetch(request);
+			// Like a real fetch: only a request in "follow" mode goes on to the target.
+			if (request.redirect === "follow") {
+				seen.push("http://127.0.0.1/");
+				return new Response("{}", { status: 200 });
+			}
+			return new Response(null, {
+				status: 307,
+				headers: { location: "http://127.0.0.1/" },
+			});
+		}) as typeof fetch;
+	}
+
+	it("refuses a pushed authorization request that answers with a redirect", async () => {
+		const fake = createFakePds();
+		const seen: string[] = [];
+		const error = await caught(() =>
+			blueskyAdapter.beginAuthorization(
+				blueskyCtx({
+					fetch: redirectingOn(fake, (url) => url.endsWith("/oauth/par"), seen),
+				}),
+				{ redirectUri: "x", state: "x", hint: FAKE_ADA.handle },
+			),
+		);
+		expect(error).toBeInstanceOf(PermanentError);
+		expect(seen).not.toContain("http://127.0.0.1/");
+	});
+
+	it("refuses a token request that answers with a redirect", async () => {
+		const fake = createFakePds();
+		const seen: string[] = [];
+		const ctx = blueskyCtx({
+			fetch: redirectingOn(fake, (url) => url.endsWith("/oauth/token"), seen),
+		});
+		const begun = await blueskyAdapter.beginAuthorization(ctx, {
+			redirectUri: "x",
+			state: "x",
+			hint: FAKE_ADA.handle,
+		});
+		const params = await fake.approve(begun.url);
+		const error = await caught(() =>
+			blueskyAdapter.completeAuthorization(ctx, {
+				redirectUri: "x",
+				params,
+				pending: JSON.parse(JSON.stringify(begun.pending)),
+			}),
+		);
+		expect(isTypedError(error)).toBe(true);
+		expect(error).toBeInstanceOf(PermanentError);
+		expect(seen).not.toContain("http://127.0.0.1/");
+	});
+
+	it("refuses a PDS call that answers with a redirect", async () => {
+		const fake = createFakePds();
+		const seen: string[] = [];
+		const error = await caught(() =>
+			blueskyAdapter.listAccounts(
+				blueskyCtx({
+					fetch: redirectingOn(fake, (url) => url.includes("getProfile"), seen),
+				}),
+				blueskyCred(),
+				"bluesky",
+			),
+		);
+		expect(isTypedError(error)).toBe(true);
+		expect(error).not.toBeInstanceOf(ReconnectNeededError);
+		expect(seen).not.toContain("http://127.0.0.1/");
+	});
+
+	it("forces manual redirect mode on every call, also for a Request that follows", async () => {
+		let mode: string | undefined;
+		const ctx = blueskyCtx({
+			fetch: (async (input: Request) => {
+				mode = input.redirect;
+				return new Response("{}");
+			}) as unknown as typeof fetch,
+		});
+		const { fetch: guarded } = recordingFetch(ctx);
+		await guarded(new Request("https://bsky.social/x", { redirect: "follow" }));
+		expect(mode).toBe("manual");
+	});
+
+	it.each([
+		"https://localhost./x",
+		"https://foo.internal./x",
+		"https://printer.local./x",
+		"https://x.localhost./x",
+		"https://127.0.0.1./x",
+		"https://intranet./x",
+		"https://localhost.../x",
+	])("refuses %s", (url) => {
+		expect(() => refuseUnsafeUrl(url)).toThrow(PermanentError);
+	});
+
+	it("still accepts a public host written with a trailing dot", () => {
+		expect(() => refuseUnsafeUrl("https://bsky.social./x")).not.toThrow();
+	});
+
+	it.each(["did:web:localhost.", "did:web:foo.internal.", "did:plc:abc."])(
+		"does not accept the DID %s",
+		(did) => {
+			expect(() => loginInputOf(did)).toThrow(PermanentError);
+		},
+	);
 });
 
 describe("vendor failures while connecting", () => {
