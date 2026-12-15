@@ -4,7 +4,7 @@ import {
 	getChannelStats,
 	hasQueuedPostsSource,
 	registerChannelStats,
-} from "./index";
+} from "./registry";
 
 afterEach(clearChannelStats);
 

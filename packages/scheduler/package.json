@@ -6,7 +6,9 @@
 		".": "./src/index.ts",
 		"./post-options-model": "./src/post-options-model.ts",
 		"./queue-window": "./src/queue-window.ts",
-		"./schedule-window": "./src/schedule-window.ts"
+		"./schedule-window": "./src/schedule-window.ts",
+		"./register-video-usage": "./src/register-video-usage.ts",
+		"./registrations": "./src/registrations.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json"
