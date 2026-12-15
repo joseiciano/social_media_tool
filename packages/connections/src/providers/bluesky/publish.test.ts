@@ -185,6 +185,45 @@ describe("publish", () => {
 	});
 });
 
+describe("facets in the record", () => {
+	it("sends the links and tags of the caption with byte offsets", async () => {
+		const { fake, ctx } = world();
+		const caption = "🎉 See https://example.com/a?b=1. #café @ada.bsky.social";
+		await publish(
+			ctx(),
+			blueskyPublishInput("facets-1", { caption }),
+			blueskyCred(),
+		);
+		const record = [...fake.records.values()][0]?.value as {
+			text: string;
+			facets: Array<{
+				index: { byteStart: number; byteEnd: number };
+				features: unknown[];
+			}>;
+		};
+		const data = new TextEncoder().encode(record.text);
+		expect(
+			record.facets.map((facet) => [
+				new TextDecoder().decode(
+					data.slice(facet.index.byteStart, facet.index.byteEnd),
+				),
+				facet.features,
+			]),
+		).toEqual([
+			[
+				"https://example.com/a?b=1",
+				[
+					{
+						$type: "app.bsky.richtext.facet#link",
+						uri: "https://example.com/a?b=1",
+					},
+				],
+			],
+			["#café", [{ $type: "app.bsky.richtext.facet#tag", tag: "café" }]],
+		]);
+	});
+});
+
 describe("limits and processing", () => {
 	it("canUpload false gives a PermanentError with Bluesky's message and no upload call", async () => {
 		const { fake, ctx } = world({

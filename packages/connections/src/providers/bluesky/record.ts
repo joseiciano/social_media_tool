@@ -1,5 +1,6 @@
 import type { OAuthSession } from "@atproto/oauth-client";
 import { PermanentError } from "../../errors";
+import type { Facet } from "./facets";
 import { REFUSED } from "./service-auth";
 import { typedErrorOfResponse } from "./vendor-errors";
 import type { BlobRef } from "./video-service";
@@ -8,6 +9,7 @@ export const POST_COLLECTION = "app.bsky.feed.post";
 
 export type PostRecordInput = {
 	text: string;
+	facets: Facet[];
 	createdAt: string;
 	blob: BlobRef;
 	alt: string | undefined;
@@ -15,12 +17,12 @@ export type PostRecordInput = {
 	height: number;
 };
 
-/** The post record: the caption, no facets yet (ticket 06 fills them), and the video embed. */
+/** The post record: the caption, its link and tag facets, and the video embed. */
 export function postRecordOf(input: PostRecordInput) {
 	return {
 		$type: POST_COLLECTION,
 		text: input.text,
-		facets: [] as unknown[],
+		facets: input.facets,
 		createdAt: input.createdAt,
 		embed: {
 			$type: "app.bsky.embed.video",
