@@ -92,7 +92,9 @@ test("Disconnect asks first; Cancel keeps the account; confirming removes the ca
 		name: "Disconnect Fake @ada?",
 	});
 	await expect(confirm).toContainText("Posts already published stay on Fake.");
-	await expect(confirm).not.toContainText("scheduled post");
+	await expect(confirm).toContainText(
+		"0 scheduled posts to this account are cancelled.",
+	);
 	await expect(confirm).not.toContainText("remove the app");
 	await axeBothThemes(page);
 

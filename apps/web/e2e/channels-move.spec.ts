@@ -55,7 +55,9 @@ test("Save moves the card into the Tech group and the sidebar counts change", as
 	});
 	await expect(review).toBeVisible();
 	await expect(review).toContainText("Profile: My content → Tech");
-	await expect(review).not.toContainText("scheduled post");
+	await expect(review).toContainText(
+		"0 scheduled posts move with this account.",
+	);
 	await expect(stagedCard(page)).toHaveCount(1);
 	await expect(stagedCard(page)).toHaveClass(/border-indigo-600/);
 	for (const theme of THEMES) await expectNoSeriousAxeViolations(page, theme);

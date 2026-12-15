@@ -1,3 +1,6 @@
+import { queuedPostsByChannel } from "@app/scheduler/registrations";
+import { registerChannelStats } from "./registry";
+
 export {
 	type ChannelStats,
 	type ChannelStatsSource,
@@ -14,3 +17,5 @@ export {
  * The scheduler and insights add one `registerChannelStats({ name, queuedPosts?, lastSync? })` line here.
  * Until they do, every card shows "0 queued" and "Not synced yet".
  */
+
+registerChannelStats({ name: "scheduler", queuedPosts: queuedPostsByChannel });

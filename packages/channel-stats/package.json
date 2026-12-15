@@ -7,5 +7,11 @@
 	},
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@app/scheduler": "workspace:*"
+	},
+	"devDependencies": {
+		"@app/testing": "workspace:*"
 	}
 }

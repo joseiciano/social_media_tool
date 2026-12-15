@@ -72,6 +72,11 @@ export {
 	runPublish,
 } from "./publish-job";
 export {
+	type ListPublishedPostsInput,
+	listPublishedPosts,
+	type PublishedPost,
+} from "./published-posts";
+export {
 	QUEUE_STATUS_FILTERS,
 	QUEUE_WINDOW_DAYS,
 	QUEUE_WINDOW_MAX_DAYS,
@@ -79,6 +84,7 @@ export {
 	QueueSince,
 	type QueueStatusFilter,
 } from "./queue-window";
+export { activePostsByVideo, queuedPostsByChannel } from "./registrations";
 export { reschedulePost } from "./reschedule-post";
 export { retryPost } from "./retry-post";
 export {

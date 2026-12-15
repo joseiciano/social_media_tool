@@ -11,7 +11,7 @@ import {
 import { getDb } from "@app/db";
 import { createTestUsers } from "@app/testing";
 import { createProfile } from "@app/workspace";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildChannelsPage } from "./channels-page";
 
 const users = createTestUsers({
@@ -21,6 +21,7 @@ const users = createTestUsers({
 const on = { ...env, DEV_ROUTES: "1" };
 
 afterAll(() => users.cleanup());
+beforeEach(clearChannelStats);
 afterEach(clearChannelStats);
 
 async function setup() {
