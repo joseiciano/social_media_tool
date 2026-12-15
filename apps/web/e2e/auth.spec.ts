@@ -16,8 +16,14 @@ function uniqueEmail(): string {
 	return `e2e-${crypto.randomUUID()}@example.test`;
 }
 
+/** The pages are server-rendered. A field filled before React hydrates is reset, and a click before it sends no request. Wait for the scripts to settle. */
+async function settle(page: Page) {
+	await page.waitForLoadState("networkidle");
+}
+
 async function signUp(page: Page, email: string) {
 	await page.goto("/sign-up");
+	await settle(page);
 	await page.getByLabel("Email").fill(email);
 	await page.getByLabel("Password").fill(PASSWORD);
 	await page.getByRole("button", { name: "Create account" }).click();
@@ -30,6 +36,7 @@ async function signOut(page: Page) {
 }
 
 async function signIn(page: Page, email: string, password = PASSWORD) {
+	await settle(page);
 	await page.getByLabel("Email").fill(email);
 	await page.getByLabel("Password").fill(password);
 	await page.getByRole("button", { name: "Sign in" }).click();
