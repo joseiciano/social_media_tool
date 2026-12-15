@@ -8,7 +8,9 @@ export type SecretGroup = {
  * One entry per provider that needs secrets, for example `{ provider: "x", keys: ["X_CLIENT_ID", "X_CLIENT_SECRET"] }`.
  * Each key is also an optional entry in the Worker schema. `checkEnv` reads this list.
  */
-export const providerSecretGroups: readonly SecretGroup[] = [];
+export const providerSecretGroups: readonly SecretGroup[] = [
+	{ provider: "bluesky", keys: ["BLUESKY_CLIENT_PRIVATE_JWK"] },
+];
 
 function isSet(value: unknown): boolean {
 	return typeof value === "string" && value.length > 0;

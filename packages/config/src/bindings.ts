@@ -32,6 +32,32 @@ export const optionalEncryptionKey = () =>
 export const originVar = () =>
 	z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin);
 
+/**
+ * An optional ES256 private JWK as a JSON string: kty EC, crv P-256, x, y, d and a kid.
+ * An empty value counts as not set. Never echoed in errors.
+ */
+export const optionalPrivateJwk = () =>
+	z.preprocess(
+		(value) => (value === "" ? undefined : value),
+		z
+			.string()
+			.refine((value) => {
+				try {
+					const jwk = JSON.parse(value) as Record<string, unknown>;
+					return (
+						jwk.kty === "EC" &&
+						jwk.crv === "P-256" &&
+						["x", "y", "d", "kid"].every(
+							(key) => typeof jwk[key] === "string" && jwk[key] !== "",
+						)
+					);
+				} catch {
+					return false;
+				}
+			})
+			.optional(),
+	);
+
 /** An optional string variable. */
 export const optionalVar = () => z.string().optional();
 

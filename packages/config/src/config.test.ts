@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, checkEnv, jobsEnvSchema, webEnvSchema } from "./index";
+import {
+	ConfigError,
+	checkEnv,
+	jobsEnvSchema,
+	providerSecretGroups,
+	webEnvSchema,
+} from "./index";
 
 const kv = { get: () => null, put: () => null };
 const r2 = { get: () => null, put: () => null, head: () => null };
@@ -250,4 +256,61 @@ describe.each([
 		expect(String(error)).toContain("MEDIA_LINK_KEY");
 		expect(String(error)).not.toContain(String(value || "\u0000"));
 	});
+});
+
+describe("Bluesky client key", () => {
+	const JWK = JSON.stringify({
+		kty: "EC",
+		crv: "P-256",
+		x: "Q-azCPnCXk6zp2aTIuKBdwMrUwx_-TuPaTYb2oyFiUw",
+		y: "sclTbWTjhBnBd9YcCJIlMJF1BSZAvwTYYKeX9NJKruc",
+		d: "T6GntbwuS9fjLqhIRVJKdkm01ouZi1sMxEFm8rDbMYQ",
+		kid: "bsky-test",
+	});
+
+	it("is a provider secret group of one key", () => {
+		expect(providerSecretGroups).toContainEqual({
+			provider: "bluesky",
+			keys: ["BLUESKY_CLIENT_PRIVATE_JWK"],
+		});
+	});
+
+	it.each([
+		["web", webEnvSchema, webEnv],
+		["jobs", jobsEnvSchema, jobsEnv],
+	] as const)(
+		"%s: accepts a missing or empty key and a valid JWK",
+		(worker, schema, makeEnv) => {
+			expect(() => checkEnv(worker, schema, makeEnv())).not.toThrow();
+			expect(() =>
+				checkEnv(worker, schema, {
+					...makeEnv(),
+					BLUESKY_CLIENT_PRIVATE_JWK: "",
+				}),
+			).not.toThrow();
+			expect(() =>
+				checkEnv(worker, schema, {
+					...makeEnv(),
+					BLUESKY_CLIENT_PRIVATE_JWK: JWK,
+				}),
+			).not.toThrow();
+		},
+	);
+
+	it.each([
+		["web", webEnvSchema, webEnv],
+		["jobs", jobsEnvSchema, jobsEnv],
+	] as const)(
+		"%s: rejects a key that is not an ES256 JWK with a kid, and never echoes it",
+		(worker, schema, makeEnv) => {
+			const withoutKid = JSON.stringify({ ...JSON.parse(JWK), kid: undefined });
+			const publicOnly = JSON.stringify({ ...JSON.parse(JWK), d: undefined });
+			for (const bad of ["not json", "{}", withoutKid, publicOnly]) {
+				const env = { ...makeEnv(), BLUESKY_CLIENT_PRIVATE_JWK: bad };
+				expect(missingOf(() => checkEnv(worker, schema, env))).toEqual([
+					"BLUESKY_CLIENT_PRIVATE_JWK",
+				]);
+			}
+		},
+	);
 });

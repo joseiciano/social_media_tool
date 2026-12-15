@@ -37,6 +37,7 @@ import { Route as Char91__devChar93WorkflowsIdRouteImport } from './routes/[__de
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ConnectProviderCallbackRouteImport } from './routes/connect.$provider.callback'
 import { Route as ConnectProviderStartRouteImport } from './routes/connect.$provider.start'
+import { Route as ConnectBlueskyClientMetadataDotjsonRouteImport } from './routes/connect.bluesky.client-metadata[.]json'
 import { Route as FilesVideosVideoIdRouteImport } from './routes/files.videos.$videoId'
 import { Route as FilesPublicLinkNameRouteImport } from './routes/files.public.$link.$name'
 import { Route as FilesUploadsVideoIdPartsPartNumberRouteImport } from './routes/files.uploads.$videoId.parts.$partNumber'
@@ -189,6 +190,12 @@ const ConnectProviderStartRoute = ConnectProviderStartRouteImport.update({
   path: '/connect/$provider/start',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConnectBlueskyClientMetadataDotjsonRoute =
+  ConnectBlueskyClientMetadataDotjsonRouteImport.update({
+    id: '/connect/bluesky/client-metadata.json',
+    path: '/connect/bluesky/client-metadata.json',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const FilesVideosVideoIdRoute = FilesVideosVideoIdRouteImport.update({
   id: '/files/videos/$videoId',
   path: '/files/videos/$videoId',
@@ -234,6 +241,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/connect/$provider/callback': typeof ConnectProviderCallbackRoute
   '/connect/$provider/start': typeof ConnectProviderStartRoute
+  '/connect/bluesky/client-metadata.json': typeof ConnectBlueskyClientMetadataDotjsonRoute
   '/files/videos/$videoId': typeof FilesVideosVideoIdRoute
   '/files/public/$link/$name': typeof FilesPublicLinkNameRoute
   '/files/uploads/$videoId/parts/$partNumber': typeof FilesUploadsVideoIdPartsPartNumberRoute
@@ -266,6 +274,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/connect/$provider/callback': typeof ConnectProviderCallbackRoute
   '/connect/$provider/start': typeof ConnectProviderStartRoute
+  '/connect/bluesky/client-metadata.json': typeof ConnectBlueskyClientMetadataDotjsonRoute
   '/files/videos/$videoId': typeof FilesVideosVideoIdRoute
   '/files/public/$link/$name': typeof FilesPublicLinkNameRoute
   '/files/uploads/$videoId/parts/$partNumber': typeof FilesUploadsVideoIdPartsPartNumberRoute
@@ -300,6 +309,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/connect/$provider/callback': typeof ConnectProviderCallbackRoute
   '/connect/$provider/start': typeof ConnectProviderStartRoute
+  '/connect/bluesky/client-metadata.json': typeof ConnectBlueskyClientMetadataDotjsonRoute
   '/files/videos/$videoId': typeof FilesVideosVideoIdRoute
   '/files/public/$link/$name': typeof FilesPublicLinkNameRoute
   '/files/uploads/$videoId/parts/$partNumber': typeof FilesUploadsVideoIdPartsPartNumberRoute
@@ -334,6 +344,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/connect/$provider/callback'
     | '/connect/$provider/start'
+    | '/connect/bluesky/client-metadata.json'
     | '/files/videos/$videoId'
     | '/files/public/$link/$name'
     | '/files/uploads/$videoId/parts/$partNumber'
@@ -366,6 +377,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/connect/$provider/callback'
     | '/connect/$provider/start'
+    | '/connect/bluesky/client-metadata.json'
     | '/files/videos/$videoId'
     | '/files/public/$link/$name'
     | '/files/uploads/$videoId/parts/$partNumber'
@@ -399,6 +411,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/connect/$provider/callback'
     | '/connect/$provider/start'
+    | '/connect/bluesky/client-metadata.json'
     | '/files/videos/$videoId'
     | '/files/public/$link/$name'
     | '/files/uploads/$videoId/parts/$partNumber'
@@ -427,6 +440,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ConnectProviderCallbackRoute: typeof ConnectProviderCallbackRoute
   ConnectProviderStartRoute: typeof ConnectProviderStartRoute
+  ConnectBlueskyClientMetadataDotjsonRoute: typeof ConnectBlueskyClientMetadataDotjsonRoute
   FilesVideosVideoIdRoute: typeof FilesVideosVideoIdRoute
   FilesPublicLinkNameRoute: typeof FilesPublicLinkNameRoute
   FilesUploadsVideoIdPartsPartNumberRoute: typeof FilesUploadsVideoIdPartsPartNumberRoute
@@ -630,6 +644,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnectProviderStartRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/connect/bluesky/client-metadata.json': {
+      id: '/connect/bluesky/client-metadata.json'
+      path: '/connect/bluesky/client-metadata.json'
+      fullPath: '/connect/bluesky/client-metadata.json'
+      preLoaderRoute: typeof ConnectBlueskyClientMetadataDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/files/videos/$videoId': {
       id: '/files/videos/$videoId'
       path: '/files/videos/$videoId'
@@ -712,6 +733,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ConnectProviderCallbackRoute: ConnectProviderCallbackRoute,
   ConnectProviderStartRoute: ConnectProviderStartRoute,
+  ConnectBlueskyClientMetadataDotjsonRoute:
+    ConnectBlueskyClientMetadataDotjsonRoute,
   FilesVideosVideoIdRoute: FilesVideosVideoIdRoute,
   FilesPublicLinkNameRoute: FilesPublicLinkNameRoute,
   FilesUploadsVideoIdPartsPartNumberRoute:
