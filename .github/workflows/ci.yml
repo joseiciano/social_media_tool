@@ -14,13 +14,18 @@ concurrency:
 
 jobs:
   check:
-    name: ${{ matrix.suite }}
+    name: ${{ matrix.suite }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, e2e]
+        include:
+          - suite: unit
+          - suite: e2e
+            shard: 1/2
+          - suite: e2e
+            shard: 2/2
     services:
       # The service id "postgres" is the hostname wsproxy resolves on the job network.
       # It matches ALLOW_ADDR_REGEX and the host in DATABASE_URL from .dev.vars.example.
@@ -70,12 +75,12 @@ jobs:
         if: matrix.suite == 'e2e'
         run: pnpm --filter @app/web exec playwright install --with-deps chromium
       - if: matrix.suite == 'e2e'
-        run: pnpm test:e2e
+        run: pnpm --filter @app/web exec playwright test --shard=${{ matrix.shard }}
       - name: Upload Playwright report
         if: failure() && matrix.suite == 'e2e'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-results
+          name: playwright-results-${{ strategy.job-index }}
           path: |
             apps/web/test-results
             apps/web/playwright-report
