@@ -141,6 +141,30 @@ export type FakePdsOptions = {
 	revocationStatus?: number;
 	/** The token endpoint answers a refresh with this status and a JSON error body. */
 	refreshFailure?: { status: number; error: string };
+	/** The public AppView of the fake world (`public.api.bsky.app`, no sign-in). */
+	appview?: FakeAppviewOptions;
+};
+
+export type FakePostCounts = {
+	likeCount?: number;
+	replyCount?: number;
+	repostCount?: number;
+	quoteCount?: number;
+};
+
+export type FakeAppviewOptions = {
+	/** Counts by post URI; a URI that is not here is not returned (a deleted post). */
+	posts?: Record<string, FakePostCounts>;
+	/** Follower count by DID; an account of the fake world without an entry has 12. */
+	followers?: Record<string, number>;
+	/** Every request gets this status and an empty JSON body. */
+	status?: number;
+};
+
+export type FakeAppviewRequest = {
+	url: string;
+	/** True when the request carried an `Authorization` or `DPoP` header. */
+	authenticated: boolean;
 };
 
 import {
@@ -159,6 +183,8 @@ export type FakePds = {
 	records: Map<string, { rkey: string; value: unknown }>;
 	/** The fake video service (uploads and polls). */
 	video: FakeVideoService;
+	/** Every request the public AppView got. */
+	appview: FakeAppviewRequest[];
 	/** The user signs in and approves: the callback parameters the app would receive. */
 	approve(
 		authorizeUrl: string,
@@ -188,6 +214,40 @@ export function createFakePds(
 	const video = createFakeVideoService(options.video ?? {}, (token) =>
 		serviceTokens.get(token),
 	);
+
+	const appview: FakeAppviewRequest[] = [];
+	function handleAppview(request: Request, url: URL): Response {
+		appview.push({
+			url: url.href,
+			authenticated:
+				request.headers.has("authorization") || request.headers.has("dpop"),
+		});
+		const status = options.appview?.status;
+		if (status) return Response.json({}, { status });
+		if (url.pathname === "/xrpc/app.bsky.feed.getPosts") {
+			const uris = url.searchParams.getAll("uris");
+			if (uris.length === 0 || uris.length > 25) {
+				return Response.json({ error: "InvalidRequest" }, { status: 400 });
+			}
+			const posts = options.appview?.posts ?? {};
+			return Response.json({
+				posts: uris.flatMap((uri) => {
+					const counts = posts[uri];
+					return counts ? [{ uri, ...counts }] : [];
+				}),
+			});
+		}
+		if (url.pathname === "/xrpc/app.bsky.actor.getProfile") {
+			const actor = url.searchParams.get("actor") ?? "";
+			const followers =
+				options.appview?.followers?.[actor] ??
+				(accounts.some((account) => account.did === actor) ? 12 : undefined);
+			return followers === undefined
+				? Response.json({ error: "InvalidRequest" }, { status: 400 })
+				: Response.json({ did: actor, followersCount: followers });
+		}
+		return notFound();
+	}
 
 	const issuers = new Set(accounts.map((account) => account.issuer));
 	const pdses = new Set(accounts.map((account) => account.pds));
@@ -578,6 +638,9 @@ export function createFakePds(
 					})
 				: notFound();
 		}
+		if (url.origin === "https://public.api.bsky.app") {
+			return handleAppview(request, url);
+		}
 		if (url.pathname === "/.well-known/atproto-did") return notFound();
 		if (url.pathname === "/.well-known/oauth-protected-resource") {
 			if (!pdses.has(url.origin) && !issuers.has(url.origin)) return notFound();
@@ -626,6 +689,7 @@ export function createFakePds(
 		calls,
 		records,
 		video,
+		appview,
 		parOf: (authorizeUrl) =>
 			pars.get(new URL(authorizeUrl).searchParams.get("request_uri") ?? "")
 				?.params,
