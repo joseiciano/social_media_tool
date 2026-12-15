@@ -7,6 +7,8 @@ import {
 	listAccounts,
 } from "./authorize";
 import { YOUTUBE_POST_OPTION_FIELDS, YoutubePostOptions } from "./options";
+import { refresh } from "./refresh";
+import { revoke } from "./revoke";
 import { countYoutubeCaption, YOUTUBE_VIDEO_RULES } from "./rules";
 import { YoutubeSecret } from "./secret";
 
@@ -27,8 +29,8 @@ export const youtubeAdapter = {
 	capabilities: {
 		metrics: false,
 		deletePost: false,
-		revoke: false,
-		refresh: false,
+		revoke: true,
+		refresh: true,
 	},
 
 	beginAuthorization: (ctx, input) => beginAuthorization(ctx, input),
@@ -36,6 +38,10 @@ export const youtubeAdapter = {
 	completeAuthorization: (ctx, input) => completeAuthorization(ctx, input),
 
 	listAccounts: (ctx, cred, platform) => listAccounts(ctx, cred, platform),
+
+	refresh: (ctx, cred) => refresh(ctx, cred),
+
+	revoke: (ctx, cred) => revoke(ctx, cred),
 
 	videoRules: (_platform: PlatformId) => YOUTUBE_VIDEO_RULES,
 

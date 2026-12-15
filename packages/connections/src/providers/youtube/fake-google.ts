@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { READONLY_SCOPE, UPLOAD_SCOPE } from "./authorize";
-import { AUTH_URL, CHANNELS_URL, TOKEN_URL } from "./google";
+import { AUTH_URL, CHANNELS_URL, REVOKE_URL, TOKEN_URL } from "./google";
 
 export type FakeChannel = { id: string; title: string; customUrl?: string };
 
@@ -23,6 +23,12 @@ export type FakeGoogleOptions = {
 	noRefreshToken?: boolean;
 	/** The channel of any access token the fake did not issue (a stored credential of a test). */
 	otherTokens?: FakeChannel;
+	/** Refresh tokens the fake already knows (a stored credential of a test) -> their channel. */
+	refreshTokens?: Record<string, FakeChannel>;
+	/** Answer the revoke call with this status and error. */
+	revokeFailure?: { status: number; error?: string };
+	/** The refresh answer carries a new refresh token (Google does not do this today). */
+	rotateRefreshToken?: boolean;
 	/** Answer the token call with this status and error. */
 	tokenFailure?: { status: number; error?: string };
 	/** Answer the channels call with this status and reason. */
@@ -48,6 +54,8 @@ export const BOTH_SCOPES = `${UPLOAD_SCOPE} ${READONLY_SCOPE}`;
 export type FakeGoogle = {
 	fetch: typeof fetch;
 	calls: FakeGoogleCall[];
+	/** Refresh tokens Google still honors. */
+	liveRefreshTokens(): string[];
 	/** The code Google would put on the callback after the user picked `channel`. */
 	approve(channel: FakeChannel): URLSearchParams;
 	/** The `state` of an authorization URL. */
@@ -60,6 +68,9 @@ export function createFakeGoogle(options: FakeGoogleOptions = {}): FakeGoogle {
 		Object.entries(options.codes ?? {}),
 	);
 	const tokens = new Map<string, FakeChannel>();
+	const refreshTokens = new Map<string, FakeChannel>(
+		Object.entries(options.refreshTokens ?? {}),
+	);
 	const calls: FakeGoogleCall[] = [];
 	let counter = 0;
 
@@ -83,6 +94,28 @@ export function createFakeGoogle(options: FakeGoogleOptions = {}): FakeGoogle {
 					{ status: options.tokenFailure.status },
 				);
 			}
+			if (body?.get("grant_type") === "refresh_token") {
+				const channel = refreshTokens.get(body.get("refresh_token") ?? "");
+				if (
+					body.get("client_id") !== FAKE_CLIENT_ID ||
+					body.get("client_secret") !== FAKE_CLIENT_SECRET ||
+					!channel
+				) {
+					return Response.json({ error: "invalid_grant" }, { status: 400 });
+				}
+				counter += 1;
+				const accessToken = `fake-access-token-${counter}`;
+				tokens.set(accessToken, channel);
+				const rotated = `fake-refresh-token-${counter}`;
+				if (options.rotateRefreshToken) refreshTokens.set(rotated, channel);
+				return Response.json({
+					access_token: accessToken,
+					expires_in: 3599,
+					token_type: "Bearer",
+					scope: options.scope ?? BOTH_SCOPES,
+					...(options.rotateRefreshToken ? { refresh_token: rotated } : {}),
+				});
+			}
 			const code = body?.get("code") ?? "";
 			const channel = codes.get(code);
 			if (
@@ -97,6 +130,9 @@ export function createFakeGoogle(options: FakeGoogleOptions = {}): FakeGoogle {
 			counter += 1;
 			const accessToken = `fake-access-token-${counter}`;
 			tokens.set(accessToken, channel);
+			if (!options.noRefreshToken) {
+				refreshTokens.set(`fake-refresh-token-${counter}`, channel);
+			}
 			return Response.json({
 				access_token: accessToken,
 				expires_in: 3599,
@@ -106,6 +142,19 @@ export function createFakeGoogle(options: FakeGoogleOptions = {}): FakeGoogle {
 					? {}
 					: { refresh_token: `fake-refresh-token-${counter}` }),
 			});
+		}
+		if (url.origin + url.pathname === REVOKE_URL) {
+			if (options.revokeFailure) {
+				return Response.json(
+					{ error: options.revokeFailure.error ?? "invalid_request" },
+					{ status: options.revokeFailure.status },
+				);
+			}
+			const token = body?.get("token") ?? "";
+			if (!refreshTokens.delete(token)) {
+				return Response.json({ error: "invalid_token" }, { status: 400 });
+			}
+			return new Response(null, { status: 200 });
 		}
 		if (url.origin + url.pathname === CHANNELS_URL) {
 			if (options.channelsRedirect) {
@@ -151,6 +200,7 @@ export function createFakeGoogle(options: FakeGoogleOptions = {}): FakeGoogle {
 	return {
 		fetch: fakeFetch,
 		calls,
+		liveRefreshTokens: () => [...refreshTokens.keys()],
 		approve(channel) {
 			counter += 1;
 			const code = `fake-code-${counter}`;

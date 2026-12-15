@@ -48,8 +48,8 @@ describe("provider registry", () => {
 				displayName: "YouTube",
 				platforms: ["youtube"],
 				configured: true,
-				revokes: false,
-				refreshes: false,
+				revokes: true,
+				refreshes: true,
 			},
 			{
 				id: "fake",
