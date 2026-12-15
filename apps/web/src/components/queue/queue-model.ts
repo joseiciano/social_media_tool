@@ -7,6 +7,16 @@ export const REFETCH_MS = 10_000;
 
 const PARTS = ["year", "month", "day"] as const;
 
+/** The text of a row's link: the caption, or a name for a post with no caption so the link is never empty. */
+export function rowLinkText(
+	post: Pick<QueuePost, "caption" | "videoName">,
+): string {
+	if (post.caption.trim() !== "") return post.caption;
+	return post.videoName === ""
+		? "Post with no caption"
+		: `Post with no caption (${post.videoName})`;
+}
+
 /** The calendar day of an instant in a time zone, as `YYYY-MM-DD`. The browser's zone when `timeZone` is absent. */
 export function dayKey(iso: string, timeZone?: string): string {
 	const parts = new Intl.DateTimeFormat("en-US", {

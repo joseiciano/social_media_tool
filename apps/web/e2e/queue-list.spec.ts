@@ -253,3 +253,20 @@ test("another user's posts never show", async ({ page }) => {
 	await expect(page.getByText("Pasta tomorrow")).toHaveCount(0);
 	for (const theme of THEMES) await expectNoSeriousAxeViolations(page, theme);
 });
+
+test("a post with no caption has a named link and no axe violations", async ({
+	page,
+}) => {
+	await addChannelFor(email, { platform: "tiktok", handle: "@tt" });
+	await addPostFor(email, {
+		handle: "@tt",
+		caption: "",
+		status: "scheduled",
+		scheduledAt: noon(1),
+	});
+	await openQueue(page);
+	await expect(
+		page.getByRole("link", { name: "Post with no caption (clip.mp4)" }),
+	).toBeVisible();
+	for (const theme of THEMES) await expectNoSeriousAxeViolations(page, theme);
+});

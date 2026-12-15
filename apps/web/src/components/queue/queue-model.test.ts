@@ -6,6 +6,7 @@ import {
 	formatTime,
 	groupByDay,
 	queueRefetchInterval,
+	rowLinkText,
 	statusChanges,
 	summaryLine,
 	untilNextDueSoon,
@@ -35,6 +36,21 @@ function post(patch: Partial<QueuePost> & { at?: string } = {}): QueuePost {
 		...rest,
 	};
 }
+
+describe("rowLinkText", () => {
+	it("is the caption when there is one", () => {
+		expect(rowLinkText(post({ caption: "Pasta" }))).toBe("Pasta");
+	});
+
+	it("names a post with an empty or blank caption, with its video", () => {
+		expect(rowLinkText(post({ caption: "", videoName: "clip.mp4" }))).toBe(
+			"Post with no caption (clip.mp4)",
+		);
+		expect(rowLinkText(post({ caption: "  \n ", videoName: "" }))).toBe(
+			"Post with no caption",
+		);
+	});
+});
 
 describe("day grouping", () => {
 	it("puts an instant on the day of the time zone, not of UTC", () => {

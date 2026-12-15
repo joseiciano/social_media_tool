@@ -8,6 +8,31 @@ export class PostChangedError extends Error {
 	}
 }
 
+/** A `publishing` post cannot be cancelled: the job already started. */
+export class PostNotCancellableError extends Error {
+	readonly code = "POST_NOT_CANCELLABLE";
+
+	constructor() {
+		super("This post is already publishing. It cannot be cancelled.");
+		this.name = "PostNotCancellableError";
+	}
+}
+
+/** The new time of `reschedulePost` is outside the bounds of `schedulePosts`. */
+export class RescheduleTimeError extends Error {
+	readonly code: "time_too_soon" | "time_too_far";
+
+	constructor(code: "time_too_soon" | "time_too_far") {
+		super(
+			code === "time_too_soon"
+				? "Choose a time at least a minute from now."
+				: "Choose a time less than a year from now.",
+		);
+		this.name = "RescheduleTimeError";
+		this.code = code;
+	}
+}
+
 export const SCHEDULE_REFUSAL_CODES = [
 	"invalid_input",
 	"no_targets",

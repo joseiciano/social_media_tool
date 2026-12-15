@@ -42,6 +42,7 @@ import {
 	type When,
 } from "./composer-model";
 import { scheduleFailureMessage } from "./schedule-failure";
+import { TimeFields } from "./time-fields";
 import { VideoPicker } from "./video-picker";
 
 const CHECK_DELAY_MS = 300;
@@ -480,43 +481,13 @@ function ComposerForm(props: {
 									/>
 								);
 							})}
-							<fieldset className="m-0 mt-4 min-w-0 border-0 p-0">
-								<legend className="text-sm font-medium">When</legend>
-								<div className="mt-2 flex gap-2">
-									<label className="sr-only" htmlFor="composer-date">
-										Date
-									</label>
-									<input
-										id="composer-date"
-										name="date"
-										type="date"
-										value={when.date}
-										onChange={(event) =>
-											setWhen({ ...when, date: event.currentTarget.value })
-										}
-										className={`min-w-0 flex-1 ${FIELD} ${FOCUS}`}
-									/>
-									<label className="sr-only" htmlFor="composer-time">
-										Time
-									</label>
-									<input
-										id="composer-time"
-										name="time"
-										type="time"
-										value={when.time}
-										onChange={(event) =>
-											setWhen({ ...when, time: event.currentTarget.value })
-										}
-										className={`w-32 ${FIELD} ${FOCUS}`}
-									/>
-								</div>
-								<p
-									aria-live="polite"
-									className="mt-1 min-h-4 text-xs text-red-800 dark:text-red-300"
-								>
-									{whenProblem}
-								</p>
-							</fieldset>
+							<TimeFields
+								idPrefix="composer"
+								legend="When"
+								when={when}
+								onChange={setWhen}
+								problem={whenProblem}
+							/>
 						</div>
 					</div>
 				</>

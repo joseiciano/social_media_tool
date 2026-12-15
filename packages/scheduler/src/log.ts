@@ -29,7 +29,9 @@ export function logPostEvent(
 		| "post_checked_failed"
 		| "post_failed"
 		| "post_late"
-		| "post_stuck",
+		| "post_stuck"
+		| "post_cancelled"
+		| "post_rescheduled",
 	fields: PostLogFields,
 ): void {
 	console.log(JSON.stringify({ level: "info", msg, ...fields }));
