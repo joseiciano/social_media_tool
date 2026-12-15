@@ -32,6 +32,13 @@ afterEach(() => vi.restoreAllMocks());
 
 const MIB = 1024 * 1024;
 
+/**
+ * The 40 MiB test builds the file, pushes three parts through R2, probes it, then reads the object
+ * back and hashes both copies. It takes about 1.5 s alone and over 5 s on a loaded machine, so the
+ * 5 s default is too short for the data it moves.
+ */
+const UPLOAD_40_MIB_TIMEOUT_MS = 30_000;
+
 async function profileOf(workspaceId: string): Promise<string> {
 	const r = await getDb().query(
 		"SELECT id FROM profile WHERE workspace_id = $1",
@@ -78,81 +85,85 @@ async function rowCount(workspaceId: string): Promise<number> {
 }
 
 describe("upload", () => {
-	it("uploads 40 MiB in three parts, out of order and with a repeated part, and completes twice", async () => {
-		const alice = await users.create("alice");
-		await users.inRequest(async () => {
-			const file = buildMp4({
-				durationSeconds: 12,
-				width: 1280,
-				height: 720,
-				extraBytes: 40 * MIB,
-			});
-			const profileId = await profileOf(alice.workspaceId);
-			const begun = await beginUpload({
-				env,
-				workspaceId: alice.workspaceId,
-				profileId,
-				fileName: "C:\\clips\\holiday.MP4",
-				sizeBytes: file.length,
-			});
-			expect(begun.partCount).toBe(3);
-			expect(begun.partSizeBytes).toBe(PART_SIZE_BYTES);
-			expect(Object.keys(begun).sort()).toEqual([
-				"partCount",
-				"partSizeBytes",
-				"videoId",
-			]);
-			const etags = new Map<number, string>();
-			for (const n of [3, 1, 2, 1]) {
-				const { etag } = await sendPart(
-					alice.workspaceId,
-					begun.videoId,
-					file,
-					n,
+	it(
+		"uploads 40 MiB in three parts, out of order and with a repeated part, and completes twice",
+		async () => {
+			const alice = await users.create("alice");
+			await users.inRequest(async () => {
+				const file = buildMp4({
+					durationSeconds: 12,
+					width: 1280,
+					height: 720,
+					extraBytes: 40 * MIB,
+				});
+				const profileId = await profileOf(alice.workspaceId);
+				const begun = await beginUpload({
+					env,
+					workspaceId: alice.workspaceId,
+					profileId,
+					fileName: "C:\\clips\\holiday.MP4",
+					sizeBytes: file.length,
+				});
+				expect(begun.partCount).toBe(3);
+				expect(begun.partSizeBytes).toBe(PART_SIZE_BYTES);
+				expect(Object.keys(begun).sort()).toEqual([
+					"partCount",
+					"partSizeBytes",
+					"videoId",
+				]);
+				const etags = new Map<number, string>();
+				for (const n of [3, 1, 2, 1]) {
+					const { etag } = await sendPart(
+						alice.workspaceId,
+						begun.videoId,
+						file,
+						n,
+					);
+					etags.set(n, etag);
+				}
+				const parts = [...etags].map(([partNumber, etag]) => ({
+					partNumber,
+					etag,
+				}));
+				const ready = await completeUpload({
+					env,
+					workspaceId: alice.workspaceId,
+					videoId: begun.videoId,
+					parts,
+				});
+				expect(ready).toMatchObject({
+					id: begun.videoId,
+					name: "holiday.MP4",
+					status: "ready",
+					sizeBytes: file.length,
+					container: "mp4",
+					durationSeconds: 12,
+					width: 1280,
+					height: 720,
+					videoCodec: "h264",
+					profileId,
+				});
+				const again = await completeUpload({
+					env,
+					workspaceId: alice.workspaceId,
+					videoId: begun.videoId,
+					parts,
+				});
+				expect(again).toEqual(ready);
+				const object = await env.MEDIA.get(
+					`${alice.workspaceId}/videos/${begun.videoId}`,
 				);
-				etags.set(n, etag);
-			}
-			const parts = [...etags].map(([partNumber, etag]) => ({
-				partNumber,
-				etag,
-			}));
-			const ready = await completeUpload({
-				env,
-				workspaceId: alice.workspaceId,
-				videoId: begun.videoId,
-				parts,
+				const stored = new Uint8Array((await object?.arrayBuffer()) ?? []);
+				expect(stored.length).toBe(file.length);
+				expect(await sha256(stored)).toBe(await sha256(file));
+				expect(await listVideos(alice.workspaceId)).toHaveLength(1);
+				expect(await listVideos(alice.workspaceId, { profileId })).toHaveLength(
+					1,
+				);
 			});
-			expect(ready).toMatchObject({
-				id: begun.videoId,
-				name: "holiday.MP4",
-				status: "ready",
-				sizeBytes: file.length,
-				container: "mp4",
-				durationSeconds: 12,
-				width: 1280,
-				height: 720,
-				videoCodec: "h264",
-				profileId,
-			});
-			const again = await completeUpload({
-				env,
-				workspaceId: alice.workspaceId,
-				videoId: begun.videoId,
-				parts,
-			});
-			expect(again).toEqual(ready);
-			const object = await env.MEDIA.get(
-				`${alice.workspaceId}/videos/${begun.videoId}`,
-			);
-			const stored = new Uint8Array((await object?.arrayBuffer()) ?? []);
-			expect(stored.length).toBe(file.length);
-			expect(await sha256(stored)).toBe(await sha256(file));
-			expect(await listVideos(alice.workspaceId)).toHaveLength(1);
-			expect(await listVideos(alice.workspaceId, { profileId })).toHaveLength(
-				1,
-			);
-		});
-	});
+		},
+		UPLOAD_40_MIB_TIMEOUT_MS,
+	);
 
 	it("refuses bad names, big files and another workspace's profile, leaving no row", async () => {
 		const { alice, bob } = await users.pair();

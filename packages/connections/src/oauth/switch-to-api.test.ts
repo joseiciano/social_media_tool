@@ -141,6 +141,18 @@ async function bufferChannel(ctx: Ctx, who: Person, accountIndex = 1) {
 		bufferChannelId: `fake-buffer-channel-${id}`,
 		deps: { env: on, keyRing: ctx.keyRing },
 	});
+	// Moving the channel to Buffer frees the Fake credential, and its release job deletes the row in the
+	// background. Wait for that, or the job deletes the row a later sign-in as `ada` stores again.
+	await vi.waitFor(
+		async () => {
+			const left = await getDb().query(
+				"SELECT 1 FROM provider_credential WHERE id = $1",
+				[stored.id],
+			);
+			expect(left.rows).toHaveLength(0);
+		},
+		{ timeout: 10_000, interval: 50 },
+	);
 	const buffer = await getDb().query<{ credential_id: string }>(
 		"SELECT credential_id FROM channel WHERE id = $1",
 		[channel.id],
@@ -262,7 +274,7 @@ describe("switch_to_api", () => {
 				channel: channel.id,
 			});
 			if (started.kind !== "redirect") throw new Error("expected a sign-in");
-			await finish(
+			const done = await finish(
 				ctx,
 				ctx.alice,
 				"fake",
@@ -273,6 +285,7 @@ describe("switch_to_api", () => {
 					refreshDays: 60,
 				}),
 			);
+			expect(done.outcome.code).toBe("switched_to_api");
 			const credentialId = z
 				.string()
 				.parse((await rowOf(channel.id))?.credential_id);
