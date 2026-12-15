@@ -95,6 +95,7 @@ describe("buildChannelsPage", () => {
 					placeholder: "you.bsky.social",
 				},
 			}),
+			expect.objectContaining({ id: "youtube", configured: true }),
 			expect.objectContaining({ id: "fake", configured: true }),
 			expect.objectContaining({ id: "buffer", configured: true }),
 		]);
@@ -210,7 +211,10 @@ describe("buildChannelsPage", () => {
 				profile: undefined,
 			}),
 		);
-		expect(page.providers.map((provider) => provider.id)).toEqual(["bluesky"]);
+		expect(page.providers.map((provider) => provider.id)).toEqual([
+			"bluesky",
+			"youtube",
+		]);
 	});
 });
 

@@ -52,7 +52,7 @@ test("a short video shows a green chip with an icon and text", async ({
 }) => {
 	const card = await upload(page, "short.mp4", 65);
 	const chips = card.getByRole("list", { name: "Platform checks" });
-	await expect(chips.getByRole("listitem")).toHaveCount(2);
+	await expect(chips.getByRole("listitem")).toHaveCount(3);
 	const chip = chips.getByRole("listitem").filter({ hasText: "Fake" });
 	await expect(chip).toHaveCount(1);
 	await expect(chip).toContainText(": fits");

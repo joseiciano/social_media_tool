@@ -10,7 +10,7 @@ describe("provider registry", () => {
 		expect(getAdapter("fake", on).id).toBe("fake");
 		expect(listProviders(on).map((p) => p.id)).toContain("fake");
 		expect(() => getAdapter("fake", off)).toThrow(UnknownProviderError);
-		expect(listProviders(off).map((p) => p.id)).toEqual(["bluesky"]);
+		expect(listProviders(off).map((p) => p.id)).toEqual(["bluesky", "youtube"]);
 		expect(() => getAdapter("fake", { ...env, DEV_ROUTES: "0" })).toThrow(
 			UnknownProviderError,
 		);
@@ -44,6 +44,14 @@ describe("provider registry", () => {
 				},
 			},
 			{
+				id: "youtube",
+				displayName: "YouTube",
+				platforms: ["youtube"],
+				configured: true,
+				revokes: false,
+				refreshes: false,
+			},
+			{
 				id: "fake",
 				displayName: "Fake",
 				platforms: ["fake"],
@@ -71,6 +79,18 @@ describe("provider registry", () => {
 		expect(
 			listProviders(bare).find((entry) => entry.id === "bluesky")?.configured,
 		).toBe(false);
+	});
+
+	it("lists YouTube as not configured unless both secrets are set", () => {
+		const youtube = (overrides: Partial<Env>) =>
+			listProviders({ ...off, ...overrides } as Env).find(
+				(entry) => entry.id === "youtube",
+			)?.configured;
+		expect(youtube({ YOUTUBE_CLIENT_ID: "", YOUTUBE_CLIENT_SECRET: "" })).toBe(
+			false,
+		);
+		expect(youtube({ YOUTUBE_CLIENT_SECRET: "" })).toBe(false);
+		expect(youtube({})).toBe(true);
 	});
 
 	it("throws for an unknown id", () => {

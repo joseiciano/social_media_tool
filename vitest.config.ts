@@ -75,6 +75,9 @@ export default defineConfig({
 						alg: "ES256",
 						use: "sig",
 					}),
+					YOUTUBE_CLIENT_ID:
+						"fake-youtube-client-id.apps.googleusercontent.com",
+					YOUTUBE_CLIENT_SECRET: "fake-youtube-client-secret",
 				},
 			},
 		}),

@@ -25,6 +25,12 @@ export const jobsEnvSchema = z.object({
 	TOKEN_ENCRYPTION_KEY_PREVIOUS: optionalEncryptionKey(),
 	/** The Bluesky client key: an ES256 JWK as JSON. Make one with `node packages/connections/scripts/make-bluesky-key.mjs`. Same value on both Workers. */
 	BLUESKY_CLIENT_PRIVATE_JWK: optionalPrivateJwk(),
+	/** The Google OAuth client id of the YouTube provider. Set with `YOUTUBE_CLIENT_SECRET` or not at all. Same value on both Workers. */
+	YOUTUBE_CLIENT_ID: optionalVar(),
+	/** The Google OAuth client secret of the YouTube provider. Same value on both Workers. */
+	YOUTUBE_CLIENT_SECRET: optionalVar(),
+	/** `1` when the Google project is in "Testing" status, where refresh tokens last 7 days. */
+	YOUTUBE_OAUTH_TESTING: optionalVar(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),
