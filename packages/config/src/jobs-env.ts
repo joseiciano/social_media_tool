@@ -3,6 +3,7 @@ import {
 	encryptionKey,
 	kvBinding,
 	optionalEncryptionKey,
+	optionalPrivateJwk,
 	optionalVar,
 	originVar,
 	r2Binding,
@@ -22,6 +23,8 @@ export const jobsEnvSchema = z.object({
 	MEDIA_LINK_KEY: encryptionKey(),
 	/** The key before a rotation. Reads only. */
 	TOKEN_ENCRYPTION_KEY_PREVIOUS: optionalEncryptionKey(),
+	/** The Bluesky client key: an ES256 JWK as JSON. Make one with `node packages/connections/scripts/make-bluesky-key.mjs`. Same value on both Workers. */
+	BLUESKY_CLIENT_PRIVATE_JWK: optionalPrivateJwk(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),

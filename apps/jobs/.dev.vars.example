@@ -7,3 +7,5 @@ BETTER_AUTH_URL=http://localhost:5173
 TOKEN_ENCRYPTION_KEY=ZGV2LW9ubHktbm90LWEtc2VjcmV0LWtleS0wMTIzNDU=
 # Fixed dev-only value, NOT a secret. Signs the temporary public video links. Make a real one with: openssl rand -base64 32
 MEDIA_LINK_KEY=ZGV2LW9ubHktbWVkaWEtbGluay1rZXktMDEyMzQ1Njc=
+# Fixed dev-only ES256 key, NOT a secret (no real server trusts it). Make a real one with: node packages/connections/scripts/make-bluesky-key.mjs
+BLUESKY_CLIENT_PRIVATE_JWK='{"kty":"EC","crv":"P-256","x":"Q-azCPnCXk6zp2aTIuKBdwMrUwx_-TuPaTYb2oyFiUw","y":"sclTbWTjhBnBd9YcCJIlMJF1BSZAvwTYYKeX9NJKruc","d":"T6GntbwuS9fjLqhIRVJKdkm01ouZi1sMxEFm8rDbMYQ","kid":"bsky-2026-12-15-3c1857bc","alg":"ES256","use":"sig"}'

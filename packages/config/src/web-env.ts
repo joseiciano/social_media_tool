@@ -3,6 +3,7 @@ import {
 	encryptionKey,
 	kvBinding,
 	optionalEncryptionKey,
+	optionalPrivateJwk,
 	optionalVar,
 	originVar,
 	r2Binding,
@@ -28,6 +29,8 @@ export const webEnvSchema = z.object({
 	LEGAL_OPERATOR_NAME: secret(),
 	/** Shown on the home page, the footer and both legal pages. Public, not a secret. */
 	LEGAL_CONTACT_EMAIL: secret(),
+	/** The Bluesky client key: an ES256 JWK as JSON. Make one with `node packages/connections/scripts/make-bluesky-key.mjs`. Same value on both Workers. */
+	BLUESKY_CLIENT_PRIVATE_JWK: optionalPrivateJwk(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),

@@ -124,6 +124,18 @@ export {
 	startAuthorization,
 } from "./oauth/start-authorization";
 export {
+	BLUESKY_SCOPE,
+	buildClientMetadata,
+	clientIdOf,
+	handleClientMetadata,
+	isLoopback,
+	type PrivateJwk,
+	type PublicJwk,
+	parsePrivateJwk,
+	publicJwkOf,
+	redirectUriOf,
+} from "./providers/bluesky/client-metadata";
+export {
 	FakeSignIn,
 	isAllowedFakeRedirect,
 	makeFakeAuthorizationCode,
