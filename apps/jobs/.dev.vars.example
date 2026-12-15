@@ -12,3 +12,5 @@ BLUESKY_CLIENT_PRIVATE_JWK='{"kty":"EC","crv":"P-256","x":"Q-azCPnCXk6zp2aTIuKBd
 # YouTube is off until both values are set. Remove the # to try it with these fake, non-working values, or set your Google OAuth client.
 # YOUTUBE_CLIENT_ID=fake-youtube-client-id.apps.googleusercontent.com
 # YOUTUBE_CLIENT_SECRET=fake-youtube-client-secret
+# Set to 1 when the Google project is in "Testing" status (refresh tokens last 7 days).
+# YOUTUBE_OAUTH_TESTING=1

@@ -49,6 +49,15 @@ describe("adapter kit: youtube", () => {
 	}
 });
 
+describe("adapter kit filter", () => {
+	it("names only kit cases that exist, so a rename fails here", () => {
+		const names = new Set(
+			adapterKitCases(youtubeAdapter, options).map((kitCase) => kitCase.name),
+		);
+		for (const name of NEEDS_VENDOR) expect(names.has(name)).toBe(true);
+	});
+});
+
 describe("not-ready stubs", () => {
 	const ctx = youtubeCtx();
 	const cred = youtubeCred();
