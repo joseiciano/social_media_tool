@@ -26,7 +26,10 @@ const options: AdapterKitOptions<typeof youtubeAdapter.secretSchema> = {
 		youtubeCtx({
 			fetch:
 				scenario.kind === "ok"
-					? createFakeGoogle({ otherTokens: FAKE_CHANNEL_1 }).fetch
+					? createFakeGoogle({
+							otherTokens: FAKE_CHANNEL_1,
+							refreshTokens: { [youtubeSecret().refreshToken]: FAKE_CHANNEL_1 },
+						}).fetch
 					: failingFetch(scenario.kind),
 		}),
 	cred: youtubeCred(),
@@ -221,8 +224,8 @@ describe("registry", () => {
 			displayName: "YouTube",
 			platforms: ["youtube"],
 			configured: true,
-			revokes: false,
-			refreshes: false,
+			revokes: true,
+			refreshes: true,
 		});
 		expect(listing).not.toHaveProperty("connectInput");
 		expect(getAdapter("youtube", youtubeEnv).id).toBe("youtube");
