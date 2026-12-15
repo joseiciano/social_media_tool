@@ -7,6 +7,7 @@ import {
 import { isTypedError, PermanentError } from "../../errors";
 import { getAdapter, listProviders } from "../../registry";
 import { youtubeAdapter } from "./adapter";
+import { createFakeGoogle, FAKE_CHANNEL_1 } from "./fake-google";
 import { madeForKidsOf, YoutubePostOptions } from "./options";
 import { YOUTUBE_VIDEO_RULES } from "./rules";
 import { YoutubeSecret } from "./secret";
@@ -25,22 +26,18 @@ const options: AdapterKitOptions<typeof youtubeAdapter.secretSchema> = {
 		youtubeCtx({
 			fetch:
 				scenario.kind === "ok"
-					? async () => Response.json({})
+					? createFakeGoogle({ otherTokens: FAKE_CHANNEL_1 }).fetch
 					: failingFetch(scenario.kind),
 		}),
 	cred: youtubeCred(),
 	channel: youtubeChannel,
 	publishInput: youtubePublishInput(),
-	// publish: staged publish has its own per-step error table (ticket 07). listAccounts: temporary, the stub throws; ticket 02 removes it.
-	skipErrorMapping: ["publish", "listAccounts"],
+	// publish: staged publish has its own per-step error table (ticket 07).
+	skipErrorMapping: ["publish"],
 };
 
-/** Cases that need a working vendor call. Tickets 02 and 04 replace the not-ready stubs and drop each name from this list. */
-const NEEDS_VENDOR = new Set([
-	"publish returns an externalPostId",
-	"beginAuthorization returns a url and pending",
-	"listAccounts returns well-formed candidates",
-]);
+/** Cases that need a working vendor call. Ticket 04 replaces the publish stub and drops its name from this list. */
+const NEEDS_VENDOR = new Set(["publish returns an externalPostId"]);
 
 describe("adapter kit: youtube", () => {
 	for (const kitCase of adapterKitCases(youtubeAdapter, options)) {
@@ -58,22 +55,10 @@ describe("adapter kit filter", () => {
 	});
 });
 
-describe("not-ready stubs", () => {
+describe("not-ready stub", () => {
 	const ctx = youtubeCtx();
 	const cred = youtubeCred();
 	const calls: Record<string, () => Promise<unknown>> = {
-		beginAuthorization: () =>
-			youtubeAdapter.beginAuthorization(ctx, {
-				redirectUri: "https://app.example/connect/youtube/callback",
-				state: "s",
-			}),
-		completeAuthorization: () =>
-			youtubeAdapter.completeAuthorization(ctx, {
-				redirectUri: "https://app.example/connect/youtube/callback",
-				params: new URLSearchParams(),
-				pending: null,
-			}),
-		listAccounts: () => youtubeAdapter.listAccounts(ctx, cred, "youtube"),
 		publish: () => youtubeAdapter.publish(ctx, youtubePublishInput(), cred),
 	};
 
