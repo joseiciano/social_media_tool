@@ -112,3 +112,58 @@ export function youtubePublishInput(
 		...overrides,
 	};
 }
+
+/** The byte at `index` of a `streamedVideoSource`. */
+export function patternByte(index: number): number {
+	return index % 251;
+}
+
+/** The sum of the first `size` pattern bytes: what a fake upload server should have received. */
+export function patternChecksum(size: number): number {
+	let sum = 0;
+	for (let index = 0; index < size; index++) sum += patternByte(index);
+	return sum;
+}
+
+export type StreamedVideo = VideoSource & {
+	/** Every `read` range asked for, in order. */
+	reads: { offset: number; length: number }[];
+};
+
+/**
+ * A video of `sizeBytes` that never exists in memory: `read` streams the pattern bytes of the asked
+ * range in 64 KiB chunks. Use it for sizes where holding the file would hide a bug.
+ */
+export function streamedVideoSource(
+	sizeBytes: number,
+	overrides: Partial<VideoSource> = {},
+): StreamedVideo {
+	const reads: { offset: number; length: number }[] = [];
+	const video = fakeVideoSource(new Uint8Array(0), {
+		sizeBytes,
+		read: async (range) => {
+			const offset = range?.offset ?? 0;
+			const length = range?.length ?? sizeBytes - offset;
+			reads.push({ offset, length });
+			const end = Math.min(offset + length, sizeBytes);
+			let at = offset;
+			return new ReadableStream<Uint8Array>({
+				pull(controller) {
+					const next = Math.min(64 * 1024, end - at);
+					if (next <= 0) {
+						controller.close();
+						return;
+					}
+					const chunk = new Uint8Array(next);
+					for (let index = 0; index < next; index++) {
+						chunk[index] = patternByte(at + index);
+					}
+					at += next;
+					controller.enqueue(chunk);
+				},
+			});
+		},
+		...overrides,
+	});
+	return Object.assign(video, { reads });
+}
