@@ -130,8 +130,8 @@ describe("registry", () => {
 		expect(listing).toMatchObject({
 			displayName: "Bluesky",
 			platforms: ["bluesky"],
-			revokes: false,
-			refreshes: false,
+			revokes: true,
+			refreshes: true,
 			connectInput: { label: "Bluesky handle", placeholder: "you.bsky.social" },
 		});
 		expect(getAdapter("bluesky", blueskyEnv).id).toBe("bluesky");

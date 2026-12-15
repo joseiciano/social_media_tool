@@ -16,6 +16,7 @@ import {
 	recordingFetch,
 } from "./runtime";
 import { AuthMethod, BlueskySecret, DpopJwk } from "./secret";
+import { clientForSecret } from "./session";
 import {
 	mapAuthError,
 	mapSessionError,
@@ -219,25 +220,13 @@ export async function listAccounts(
 			message: "The Bluesky sign-in needs a refresh first.",
 		});
 	}
-	const recorded = recordingFetch(ctx);
+	let recorded:
+		| Awaited<ReturnType<typeof clientForSecret>>["recorded"]
+		| undefined;
 	try {
-		const dpopKey = await keyFromPrivateJwk(secret.dpopJwk);
-		const sessions = memoryStore<Session>([
-			secret.did,
-			{
-				dpopKey,
-				authMethod: secret.authMethod,
-				tokenSet: secret.tokenSet as Session["tokenSet"],
-			},
-		]);
-		const { client } = await createBlueskyClient({
-			env: ctx.env,
-			fetch: recorded.fetch,
-			stores: {
-				stateStore: memoryStore<InternalStateData>().store,
-				sessionStore: sessions.store,
-			},
-		});
+		const built = await clientForSecret(ctx, secret);
+		recorded = built.recorded;
+		const { client } = built;
 		const session = await client.restore(secret.did, false);
 		const response = await session.fetchHandler(
 			`/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(secret.did)}`,
@@ -264,6 +253,6 @@ export async function listAccounts(
 			},
 		];
 	} catch (error) {
-		throw mapSessionError(error, recorded.lastFailure());
+		throw mapSessionError(error, recorded?.lastFailure());
 	}
 }

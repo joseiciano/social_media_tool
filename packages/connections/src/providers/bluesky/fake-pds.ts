@@ -130,6 +130,17 @@ type ParEntry = {
 
 type CodeEntry = ParEntry & { account: FakeAccount };
 
+export type FakePdsOptions = {
+	/** The authorization server metadata has no `revocation_endpoint`. */
+	noRevocationEndpoint?: boolean;
+	/** The revocation endpoint answers with this status and revokes nothing. */
+	revocationStatus?: number;
+	/** The token endpoint answers a refresh with this status and a JSON error body. */
+	refreshFailure?: { status: number; error: string };
+};
+
+export const FAKE_ADA_REFRESH_TOKEN = "refresh-token-value";
+
 export type FakePds = {
 	fetch: typeof fetch;
 	calls: FakeCall[];
@@ -144,6 +155,7 @@ export type FakePds = {
 
 export function createFakePds(
 	accounts: FakeAccount[] = [FAKE_ADA, FAKE_GRACE],
+	options: FakePdsOptions = {},
 ): FakePds {
 	const calls: FakeCall[] = [];
 	const nonce = "fake-server-nonce-1";
@@ -152,6 +164,8 @@ export function createFakePds(
 	const tokens = new Map<string, FakeAccount>();
 	const ada = accounts.find((account) => account.did === FAKE_ADA.did);
 	if (ada) tokens.set(FAKE_ADA_TOKEN, ada);
+	const refreshTokens = new Map<string, FakeAccount>();
+	if (ada) refreshTokens.set(FAKE_ADA_REFRESH_TOKEN, ada);
 	let counter = 0;
 
 	const issuers = new Set(accounts.map((account) => account.issuer));
@@ -165,7 +179,9 @@ export function createFakePds(
 			issuer,
 			authorization_endpoint: `${issuer}/oauth/authorize`,
 			token_endpoint: `${issuer}/oauth/token`,
-			revocation_endpoint: `${issuer}/oauth/revoke`,
+			...(options.noRevocationEndpoint
+				? {}
+				: { revocation_endpoint: `${issuer}/oauth/revoke` }),
 			pushed_authorization_request_endpoint: `${issuer}/oauth/par`,
 			require_pushed_authorization_requests: true,
 			response_types_supported: ["code"],
@@ -257,6 +273,31 @@ export function createFakePds(
 			url: url.href,
 			clientAuth: params.has("client_assertion") ? "private_key_jwt" : "none",
 		});
+		if (params.get("grant_type") === "refresh_token") {
+			if (options.refreshFailure) {
+				return json(
+					{ error: options.refreshFailure.error },
+					options.refreshFailure.status,
+				);
+			}
+			const presented = params.get("refresh_token") ?? "";
+			const owner = refreshTokens.get(presented);
+			refreshTokens.delete(presented);
+			if (!owner) return json({ error: "invalid_grant" }, 400);
+			counter += 1;
+			const access = `fake-access-${counter}`;
+			const refreshed = `fake-refresh-${counter}`;
+			tokens.set(access, owner);
+			refreshTokens.set(refreshed, owner);
+			return json({
+				access_token: access,
+				refresh_token: refreshed,
+				token_type: "DPoP",
+				expires_in: 1800,
+				sub: owner.did,
+				scope: "atproto transition:generic",
+			});
+		}
 		const entry = codes.get(params.get("code") ?? "");
 		codes.delete(params.get("code") ?? "");
 		if (params.get("grant_type") !== "authorization_code" || !entry) {
@@ -275,6 +316,7 @@ export function createFakePds(
 		counter += 1;
 		const access = `fake-access-${counter}`;
 		tokens.set(access, entry.account);
+		refreshTokens.set(`fake-refresh-${counter}`, entry.account);
 		return json({
 			access_token: access,
 			refresh_token: `fake-refresh-${counter}`,
@@ -283,6 +325,43 @@ export function createFakePds(
 			sub: entry.account.did,
 			scope: entry.params.get("scope"),
 		});
+	}
+
+	async function handleRevoke(request: Request, url: URL): Promise<Response> {
+		const dpop = await readProof(
+			request.headers.get("dpop"),
+			request.method,
+			url,
+			nonce,
+		);
+		if ("error" in dpop) {
+			return json(
+				{
+					error:
+						dpop.error === "nonce" ? "use_dpop_nonce" : "invalid_dpop_proof",
+				},
+				400,
+			);
+		}
+		const params = await formOf(request);
+		calls.push({
+			method: "POST",
+			url: url.href,
+			clientAuth: params.has("client_assertion") ? "private_key_jwt" : "none",
+		});
+		if (options.revocationStatus) {
+			return json({ error: "server_error" }, options.revocationStatus);
+		}
+		const token = params.get("token") ?? "";
+		const owner = tokens.get(token) ?? refreshTokens.get(token);
+		if (owner) {
+			for (const [key, value] of tokens)
+				if (value === owner) tokens.delete(key);
+			for (const [key, value] of refreshTokens) {
+				if (value === owner) refreshTokens.delete(key);
+			}
+		}
+		return json({});
 	}
 
 	async function handleProfile(request: Request, url: URL): Promise<Response> {
@@ -396,6 +475,7 @@ export function createFakePds(
 		if (issuers.has(url.origin) && request.method === "POST") {
 			if (url.pathname === "/oauth/par") return handlePar(request, url);
 			if (url.pathname === "/oauth/token") return handleToken(request, url);
+			if (url.pathname === "/oauth/revoke") return handleRevoke(request, url);
 		}
 		if (
 			pdses.has(url.origin) &&
