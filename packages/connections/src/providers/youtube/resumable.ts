@@ -23,8 +23,10 @@ const RENEW_WAIT_SECONDS = 601;
 
 const SESSION_HOSTS = new Set(["www.googleapis.com", "upload.googleapis.com"]);
 
+/** `expired` means YouTube no longer knows the session (`404`): the caller starts a new one and uploads from byte 0. */
 export type PartResult =
 	| { done: false; next: number }
+	| { done: false; expired: true }
 	| { done: true; videoId: string };
 
 function refused(message: string): PermanentError {
@@ -116,7 +118,7 @@ export async function startSession(
 }
 
 /** The next byte YouTube wants, from a `Range: bytes=0-<last>` header; no header means it has nothing. */
-function nextByteOf(headers: Headers): number {
+export function nextByteOf(headers: Headers): number {
 	const header = headers.get("range");
 	if (header === null) return 0;
 	const match = /^bytes=0-(\d+)$/.exec(header);
@@ -143,6 +145,10 @@ async function outcomeOf(
 	response: Response,
 	size: number,
 ): Promise<PartResult> {
+	if (response.status === 404) {
+		await response.body?.cancel();
+		return { done: false, expired: true };
+	}
 	if (response.status === 308) {
 		await response.body?.cancel();
 		const next = nextByteOf(response.headers);
@@ -200,7 +206,7 @@ export async function uploadPart(
 		},
 		{ resumeIncomplete: true },
 	);
-	if (status.status === 200 || status.status === 201) {
+	if (status.status === 200 || status.status === 201 || status.status === 404) {
 		return outcomeOf(status, size);
 	}
 	if (status.status !== 308) throw await partFailure(status);
