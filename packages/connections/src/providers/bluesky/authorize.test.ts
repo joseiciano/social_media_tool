@@ -1,6 +1,7 @@
 import type { InternalStateData, Session } from "@atproto/oauth-client";
 import { describe, expect, it } from "vitest";
 import {
+	isTypedError,
 	PermanentError,
 	ReconnectNeededError,
 	RetryableError,
@@ -419,6 +420,26 @@ describe("hosts that are not allowed", () => {
 			expect(() => refuseUnsafeUrl(url)).toThrow(PermanentError);
 		}
 		expect(() => refuseUnsafeUrl("https://bsky.social/x")).not.toThrow();
+	});
+
+	it("refuses a DID document that sits behind a redirect", async () => {
+		const fake = createFakePds();
+		const redirecting: typeof fetch = async (input, init) =>
+			new Request(input, init).url.startsWith("https://plc.directory")
+				? new Response(null, {
+						status: 302,
+						headers: { location: "https://evil.example/doc" },
+					})
+				: fake.fetch(input, init);
+		const error = await caught(() =>
+			blueskyAdapter.beginAuthorization(blueskyCtx({ fetch: redirecting }), {
+				redirectUri: "x",
+				state: "x",
+				hint: FAKE_ADA.handle,
+			}),
+		);
+		expect(isTypedError(error)).toBe(true);
+		expect(fake.calls).toEqual([]);
 	});
 
 	it("maps a 401 from the sign-in servers to a permanent error, not a reconnect", async () => {

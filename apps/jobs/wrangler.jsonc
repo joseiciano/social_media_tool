@@ -3,7 +3,7 @@
 	"name": "app-jobs",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-08-04",
-	"compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
+	"compatibility_flags": ["nodejs_compat"],
 	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "app-media" }],
 	"kv_namespaces": [
 		{ "binding": "HEARTBEAT_KV", "id": "00000000000000000000000000000000" }

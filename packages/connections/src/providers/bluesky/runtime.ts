@@ -1,6 +1,9 @@
 import { WebcryptoKey } from "@atproto/jwk-webcrypto";
 import {
 	atprotoLoopbackClientMetadata,
+	DidError,
+	type DidResolver,
+	didDocumentValidator,
 	type Fetch,
 	type Key,
 	OAuthClient,
@@ -80,13 +83,82 @@ export function refuseUnsafeUrl(input: string | URL | Request): void {
 	}
 }
 
+function isRedirect(response: Response): boolean {
+	return (
+		response.type === "opaqueredirect" ||
+		(response.status >= 300 && response.status < 400)
+	);
+}
+
+/**
+ * Resolves `did:plc` and `did:web` documents through the guarded fetch. The library's own resolver
+ * builds a `Request` with `redirect: "error"`, which a Worker rejects unless a compatibility flag
+ * is on, so the library gets this resolver instead. A redirect is refused here.
+ */
+function createDidResolver(fetch: Fetch): DidResolver {
+	return {
+		async resolve(did: string, options?: { signal?: AbortSignal }) {
+			let url: URL;
+			if (did.startsWith("did:plc:")) {
+				url = new URL(`/${encodeURIComponent(did)}`, "https://plc.directory/");
+			} else if (did.startsWith("did:web:")) {
+				const [host, ...path] = did
+					.slice("did:web:".length)
+					.split(":")
+					.map(decodeURIComponent);
+				url = new URL(
+					path.length > 0
+						? `https://${host}/${path.join("/")}/did.json`
+						: `https://${host}/.well-known/did.json`,
+				);
+			} else {
+				throw new DidError(
+					did,
+					"This DID method is not supported",
+					"did-method-unsupported",
+				);
+			}
+			const response = await fetch(url, {
+				headers: { accept: "application/did+ld+json,application/json" },
+				redirect: "error",
+				...(options?.signal ? { signal: options.signal } : {}),
+			});
+			if (!response.ok) {
+				await response.body?.cancel();
+				throw new DidError(
+					did,
+					"The DID document was not found",
+					"did-not-found",
+				);
+			}
+			const document = didDocumentValidator.parse(await response.json());
+			if (document.id !== did) {
+				throw new DidError(
+					did,
+					"The DID document is for another DID",
+					"did-invalid",
+				);
+			}
+			return document;
+		},
+	} as DidResolver;
+}
+
 /** Wraps the context fetch. Every vendor call of the library goes through it. */
 export function recordingFetch(ctx: AdapterCtx): RecordingFetch {
 	let last: HttpFailure | undefined;
 	const wrapped: Fetch = async (input, init) => {
 		refuseUnsafeUrl(input);
 		try {
-			const response = await ctx.fetch(input, init);
+			const refuseRedirect = init?.redirect === "error";
+			const response = await ctx.fetch(
+				input,
+				refuseRedirect ? { ...init, redirect: "manual" } : init,
+			);
+			if (refuseRedirect && isRedirect(response)) {
+				await response.body?.cancel();
+				throw new TypeError("A redirect was refused.");
+			}
 			last =
 				response.status >= 400
 					? {
@@ -221,6 +293,7 @@ export async function createBlueskyClient(input: {
 				),
 			requestLock: async (_name, fn) => fn(),
 		},
+		didResolver: createDidResolver(input.fetch) as never,
 		handleResolver: new AtprotoDohHandleResolver({
 			dohEndpoint: DOH_ENDPOINT,
 			fetch: input.fetch,
