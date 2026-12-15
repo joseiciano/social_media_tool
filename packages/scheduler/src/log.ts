@@ -33,6 +33,7 @@ export function logPostEvent(
 		| "post_late"
 		| "post_stuck"
 		| "post_cancelled"
+		| "post_job_cancel_failed"
 		| "post_rescheduled"
 		| "post_retried",
 	fields: PostLogFields,

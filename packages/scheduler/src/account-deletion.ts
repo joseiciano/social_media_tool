@@ -63,7 +63,18 @@ export async function cleanupScheduler(
 			await Promise.all(
 				cancelled.slice(i, i + CANCEL_PARALLEL).map(async (row) => {
 					const jobId = publishPostJobId(row.id, row.version);
-					await cancelJob(PUBLISH_POST_JOB_TYPE, jobId);
+					try {
+						await cancelJob(PUBLISH_POST_JOB_TYPE, jobId);
+					} catch {
+						logPostEvent("post_job_cancel_failed", {
+							workspaceId,
+							postId: row.id,
+							channelId: row.channel_id,
+							platform: row.platform ?? "unknown",
+							version: row.version,
+							jobId,
+						});
+					}
 					logPostEvent("post_cancelled", {
 						workspaceId,
 						postId: row.id,
@@ -75,6 +86,6 @@ export async function cleanupScheduler(
 				}),
 			);
 		}
-		if (cancelled.length < CANCEL_BATCH) return;
+		if (cancelled.length === 0) return;
 	}
 }
