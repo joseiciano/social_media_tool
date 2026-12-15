@@ -4,10 +4,10 @@ import {
 	adapterKitCases,
 	failingFetch,
 } from "../../../testing";
-import { isTypedError, PermanentError } from "../../errors";
 import { getAdapter, listProviders } from "../../registry";
 import { youtubeAdapter } from "./adapter";
 import { createFakeGoogle, FAKE_CHANNEL_1 } from "./fake-google";
+import { createFakeUploadServer } from "./fake-upload-server";
 import { madeForKidsOf, YoutubePostOptions } from "./options";
 import { YOUTUBE_VIDEO_RULES } from "./rules";
 import { YoutubeSecret } from "./secret";
@@ -21,59 +21,37 @@ import {
 	youtubeSecret,
 } from "./test-support";
 
+/** One fetch for the kit: uploads go to the fake upload server, everything else to the fake Google. */
+function okFetch(): typeof fetch {
+	const google = createFakeGoogle({
+		otherTokens: FAKE_CHANNEL_1,
+		refreshTokens: { [youtubeSecret().refreshToken]: FAKE_CHANNEL_1 },
+	});
+	const uploads = createFakeUploadServer();
+	return ((input: RequestInfo | URL, init?: RequestInit) => {
+		const request = new Request(input, init);
+		return new URL(request.url).pathname.startsWith("/upload/")
+			? uploads.fetch(request)
+			: google.fetch(request);
+	}) as typeof fetch;
+}
+
 const options: AdapterKitOptions<typeof youtubeAdapter.secretSchema> = {
 	vendor: (scenario) =>
 		youtubeCtx({
-			fetch:
-				scenario.kind === "ok"
-					? createFakeGoogle({
-							otherTokens: FAKE_CHANNEL_1,
-							refreshTokens: { [youtubeSecret().refreshToken]: FAKE_CHANNEL_1 },
-						}).fetch
-					: failingFetch(scenario.kind),
+			fetch: scenario.kind === "ok" ? okFetch() : failingFetch(scenario.kind),
 		}),
 	cred: youtubeCred(),
 	channel: youtubeChannel,
 	publishInput: youtubePublishInput(),
-	// publish: staged publish has its own per-step error table (ticket 07).
+	// The kit treats publish as a create (a lost answer is UnknownOutcome). An upload session creates no
+	// video, so steps are classified as reads; publish.test.ts has the per-step error table instead.
 	skipErrorMapping: ["publish"],
 };
 
-/** Cases that need a working vendor call. Ticket 04 replaces the publish stub and drops its name from this list. */
-const NEEDS_VENDOR = new Set(["publish returns an externalPostId"]);
-
 describe("adapter kit: youtube", () => {
 	for (const kitCase of adapterKitCases(youtubeAdapter, options)) {
-		if (NEEDS_VENDOR.has(kitCase.name)) continue;
 		it(kitCase.name, kitCase.run);
-	}
-});
-
-describe("adapter kit filter", () => {
-	it("names only kit cases that exist, so a rename fails here", () => {
-		const names = new Set(
-			adapterKitCases(youtubeAdapter, options).map((kitCase) => kitCase.name),
-		);
-		for (const name of NEEDS_VENDOR) expect(names.has(name)).toBe(true);
-	});
-});
-
-describe("not-ready stub", () => {
-	const ctx = youtubeCtx();
-	const cred = youtubeCred();
-	const calls: Record<string, () => Promise<unknown>> = {
-		publish: () => youtubeAdapter.publish(ctx, youtubePublishInput(), cred),
-	};
-
-	for (const [name, call] of Object.entries(calls)) {
-		it(`${name} fails with a permanent "not ready" error and no vendor call`, async () => {
-			const error = await call().catch((caught: unknown) => caught);
-			expect(error).toBeInstanceOf(PermanentError);
-			expect(isTypedError(error)).toBe(true);
-			expect((error as PermanentError).userMessage).toBe(
-				"YouTube is not ready yet.",
-			);
-		});
 	}
 });
 

@@ -1,23 +1,16 @@
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId } from "../../contract/types";
-import { PermanentError } from "../../errors";
 import {
 	beginAuthorization,
 	completeAuthorization,
 	listAccounts,
 } from "./authorize";
 import { YOUTUBE_POST_OPTION_FIELDS, YoutubePostOptions } from "./options";
+import { publish } from "./publish";
 import { refresh } from "./refresh";
 import { revoke } from "./revoke";
 import { countYoutubeCaption, YOUTUBE_VIDEO_RULES } from "./rules";
 import { YoutubeSecret } from "./secret";
-
-function notReady(): PermanentError {
-	return new PermanentError({
-		message: "YouTube is not ready yet.",
-		userMessage: "YouTube is not ready yet.",
-	});
-}
 
 export const youtubeAdapter = {
 	id: "youtube",
@@ -54,7 +47,5 @@ export const youtubeAdapter = {
 
 	postOptionsSchema: (_platform: PlatformId) => YoutubePostOptions,
 
-	async publish(_ctx, _input, _cred) {
-		throw notReady();
-	},
+	publish: (ctx, input, cred) => publish(ctx, input, cred),
 } satisfies ProviderAdapter<typeof YoutubeSecret>;

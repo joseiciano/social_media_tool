@@ -11,12 +11,14 @@ export const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 export const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 export const CHANNELS_URL = "https://www.googleapis.com/youtube/v3/channels";
+export const UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos";
 
 /** The only hosts a call may reach. Every URL in this folder is a fixed constant; this is a second guard. */
 const GOOGLE_HOSTS = new Set([
 	"accounts.google.com",
 	"oauth2.googleapis.com",
 	"www.googleapis.com",
+	"upload.googleapis.com",
 	"youtube.googleapis.com",
 	"youtubeanalytics.googleapis.com",
 ]);
@@ -28,6 +30,7 @@ const QUOTA_REASONS = new Set([
 	"dailyLimitExceeded",
 	"rateLimitExceeded",
 	"userRateLimitExceeded",
+	"uploadLimitExceeded",
 ]);
 
 export const SIGN_IN_FAILED =
@@ -40,11 +43,13 @@ function refuse(message: string): PermanentError {
 /**
  * One call to Google through `ctx.fetch`: https and a known Google host only, and no redirect is
  * followed. A network failure is a `RetryableError`. The caller reads the status.
+ * `resumeIncomplete` lets a `308` through: on a resumable upload it means "continue", not a redirect.
  */
 export async function googleFetch(
 	ctx: AdapterCtx,
 	url: string,
 	init: RequestInit = {},
+	options: { resumeIncomplete?: boolean } = {},
 ): Promise<Response> {
 	const target = new URL(url);
 	if (target.protocol !== "https:" || !GOOGLE_HOSTS.has(target.hostname)) {
@@ -58,7 +63,11 @@ export async function googleFetch(
 	} catch {
 		throw new RetryableError({ message: "Google could not be reached." });
 	}
-	if (response.status >= 300 && response.status < 400) {
+	if (
+		response.status >= 300 &&
+		response.status < 400 &&
+		!(options.resumeIncomplete && response.status === 308)
+	) {
 		await response.body?.cancel();
 		throw refuse("Google answered with a redirect.");
 	}
@@ -83,7 +92,9 @@ const ErrorBody = z.object({
 });
 
 /** The vendor reason of a failed answer ("invalid_grant", "quotaExceeded"), or undefined. The body is never copied into a message. */
-async function reasonOf(response: Response): Promise<string | undefined> {
+export async function reasonOf(
+	response: Response,
+): Promise<string | undefined> {
 	try {
 		const parsed = ErrorBody.safeParse(await response.json());
 		if (!parsed.success) return undefined;
