@@ -179,7 +179,9 @@ describe("publish", () => {
 		const error = await failureOf(run(server));
 
 		expect(error).toBeInstanceOf(PermanentError);
-		expect(server.calls.filter((call) => call.kind === "part")).toHaveLength(4);
+		expect(server.calls.filter((call) => call.kind === "part")).toHaveLength(
+			12,
+		);
 	});
 });
 

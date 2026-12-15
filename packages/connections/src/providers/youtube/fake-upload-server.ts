@@ -1,6 +1,8 @@
 /** The id the fake gives every video it creates. */
 export const FAKE_VIDEO_ID = "fakeVideo_01-x";
-const SESSION_ID = "fake-session-0001";
+const SESSION_PREFIX = "fake-session-";
+const sessionName = (number: number) =>
+	`${SESSION_PREFIX}${String(number).padStart(4, "0")}`;
 const UPLOAD_PATH = "/upload/youtube/v3/videos";
 
 export type FakeUploadFailure = Response | Error;
@@ -16,6 +18,13 @@ export type FakeUploadOptions = {
 	};
 	/** The `Location` the session answer carries. Default: a Google upload address. */
 	location?: string;
+	/**
+	 * Called with the number of each part request (1-based, across sessions). Return a byte count to
+	 * keep only that many bytes of the part and then drop the connection (a network error).
+	 */
+	dropPart?: (partRequest: number) => number | undefined;
+	/** Called with each part request number. Return true to store the part and then lose the response. */
+	loseResponse?: (partRequest: number) => boolean;
 };
 
 export type FakeUploadCall = {
@@ -37,6 +46,10 @@ export type FakeUploadServer = {
 	checksum(): number;
 	/** How many videos it created. */
 	videos(): number;
+	/** Forgets the current session: every later call on it answers `404`. */
+	expireSession(): void;
+	/** How many sessions `start upload` opened. */
+	sessions(): number;
 };
 
 /**
@@ -53,6 +66,10 @@ export function createFakeUploadServer(
 	let held = 0;
 	let sum = 0;
 	let created = 0;
+	let sessionNumber = 0;
+	let expired = false;
+	let finishedSession = false;
+	let partRequests = 0;
 
 	const deny = (status: number) => Response.json({ error: {} }, { status });
 
@@ -87,18 +104,26 @@ export function createFakeUploadServer(
 			total = Number(request.headers.get("x-upload-content-length"));
 			held = 0;
 			sum = 0;
+			sessionNumber += 1;
+			expired = false;
+			finishedSession = false;
 			return new Response(null, {
 				status: 200,
 				headers: {
 					location:
 						options.location ??
-						`https://www.googleapis.com${UPLOAD_PATH}?uploadType=resumable&upload_id=${SESSION_ID}`,
+						`https://www.googleapis.com${UPLOAD_PATH}?uploadType=resumable&upload_id=${sessionName(sessionNumber)}`,
 				},
 			});
 		}
 
 		if (request.method !== "PUT") return deny(405);
-		if (url.searchParams.get("upload_id") !== SESSION_ID) return deny(404);
+		if (
+			expired ||
+			url.searchParams.get("upload_id") !== sessionName(sessionNumber)
+		) {
+			return deny(404);
+		}
 
 		const progress = () =>
 			new Response(null, {
@@ -106,7 +131,8 @@ export function createFakeUploadServer(
 				headers: held > 0 ? { range: `bytes=0-${held - 1}` } : {},
 			});
 		const finished = () => {
-			created = 1;
+			if (!finishedSession) created += 1;
+			finishedSession = true;
 			return Response.json({ id: FAKE_VIDEO_ID, kind: "youtube#video" });
 		};
 
@@ -119,6 +145,7 @@ export function createFakeUploadServer(
 		}
 
 		record("part");
+		partRequests += 1;
 		const failure = options.fail?.part?.();
 		if (failure instanceof Error) throw failure;
 		if (failure) return failure;
@@ -127,19 +154,37 @@ export function createFakeUploadServer(
 		const first = Number(match[1]);
 		const last = Number(match[2]);
 		if (first !== held || Number(match[3]) !== total) return deny(400);
+		const keep = options.dropPart?.(partRequests);
 		const reader = request.body?.getReader();
 		let count = 0;
 		let partSum = 0;
+		let kept = 0;
+		let keptSum = 0;
 		for (;;) {
 			const chunk = await reader?.read();
 			if (!chunk || chunk.done) break;
-			for (const byte of chunk.value) partSum += byte;
+			for (const byte of chunk.value) {
+				partSum += byte;
+				if (keep !== undefined && kept < keep) {
+					kept += 1;
+					keptSum += byte;
+				}
+			}
 			count += chunk.value.byteLength;
+		}
+		if (keep !== undefined) {
+			held += kept;
+			sum += keptSum;
+			throw new TypeError("Network connection lost");
 		}
 		if (count !== last - first + 1) return deny(400);
 		held += count;
 		sum += partSum;
-		return held === total ? finished() : progress();
+		const answer = held === total ? finished() : progress();
+		if (options.loseResponse?.(partRequests)) {
+			throw new TypeError("Network connection lost");
+		}
+		return answer;
 	}) as typeof fetch;
 
 	return {
@@ -149,5 +194,9 @@ export function createFakeUploadServer(
 		received: () => held,
 		checksum: () => sum,
 		videos: () => created,
+		expireSession: () => {
+			expired = true;
+		},
+		sessions: () => sessionNumber,
 	};
 }

@@ -23,6 +23,23 @@ async function vendorCall<T>(call: () => Promise<T>): Promise<T> {
 	}
 }
 
+/** A session YouTube forgets (404) starts again from byte 0, at most this many times. */
+const MAX_SESSION_RESTARTS = 2;
+
+/**
+ * Before a part, a sign-in that ends within this time makes the adapter sleep once, so the job reruns
+ * the body and reads a fresh credential. connections-core refreshes at 5 minutes; this is wider, so
+ * the part that follows the sleep is not the one that finds the token dead.
+ */
+export const RENEW_SIGN_IN_WITHIN_MS = 10 * 60 * 1000;
+
+function renewalDue(cred: Cred<YoutubeSecret>, now: Date): boolean {
+	return (
+		cred.accessExpiresAt !== null &&
+		cred.accessExpiresAt.getTime() - now.getTime() < RENEW_SIGN_IN_WITHIN_MS
+	);
+}
+
 /**
  * Publishes one video in steps: `start upload`, then `upload part <n>` until YouTube returns the video.
  * Step results are plain data. The session URI is a capability: it lives only in the step result and is
@@ -50,19 +67,29 @@ export async function publish(
 	const { accessToken } = cred.secret;
 	const body = insertBodyOf(input.caption, options.data);
 
-	const { sessionUri } = await ctx.step("start upload", () =>
-		vendorCall(async () => ({
-			sessionUri: await startSession(ctx, accessToken, {
-				body,
-				video,
-				notifySubscribers: options.data.notifySubscribers,
-			}),
-		})),
-	);
+	const begin = async (tag: string) =>
+		(
+			await ctx.step(`start upload${tag}`, () =>
+				vendorCall(async () => ({
+					sessionUri: await startSession(ctx, accessToken, {
+						body,
+						video,
+						notifySubscribers: options.data.notifySubscribers,
+					}),
+				})),
+			)
+		).sessionUri;
 
-	const maxParts = Math.ceil(video.sizeBytes / PART_BYTES) * 2 + 2;
-	for (let part = 1; part <= maxParts; part++) {
-		const result = await ctx.step(`upload part ${part}`, () =>
+	let session = 1;
+	let tag = "";
+	let sessionUri = await begin(tag);
+	let part = 1;
+	const maxSteps = (Math.ceil(video.sizeBytes / PART_BYTES) * 2 + 2) * 3;
+	for (let used = 0; used < maxSteps; used++) {
+		if (renewalDue(cred, ctx.now())) {
+			await ctx.sleep(`renew sign-in ${part}${tag}`, 1);
+		}
+		const result = await ctx.step(`upload part ${part}${tag}`, () =>
 			vendorCall(() => uploadPart(ctx, accessToken, { sessionUri, video })),
 		);
 		if (result.done) {
@@ -71,6 +98,20 @@ export async function publish(
 				url: videoUrlOf(result.videoId),
 			};
 		}
+		if ("expired" in result) {
+			if (session > MAX_SESSION_RESTARTS) {
+				throw new PermanentError({
+					message: "YouTube dropped the upload session again and again.",
+					userMessage: "YouTube did not keep the upload session.",
+				});
+			}
+			session++;
+			tag = ` (session ${session})`;
+			sessionUri = await begin(tag);
+			part = 1;
+			continue;
+		}
+		part++;
 	}
 	throw new PermanentError({
 		message: "The upload did not finish after too many parts.",
