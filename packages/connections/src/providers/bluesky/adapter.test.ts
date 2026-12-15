@@ -41,10 +41,10 @@ describe("adapter kit: bluesky", () => {
 });
 
 describe("capabilities", () => {
-	it("can delete a post, and has no metrics yet", () => {
+	it("can delete a post and read metrics", () => {
 		expect(blueskyAdapter.capabilities).toMatchObject({
 			deletePost: true,
-			metrics: false,
+			metrics: true,
 		});
 	});
 });

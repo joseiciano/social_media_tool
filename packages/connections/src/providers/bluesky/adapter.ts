@@ -7,6 +7,7 @@ import {
 } from "./authorize";
 import { isLoopback } from "./client-metadata";
 import { deletePost } from "./delete";
+import { fetchAccountMetrics, fetchPostMetrics } from "./metrics";
 import { BLUESKY_POST_OPTION_FIELDS, BlueskyPostOptions } from "./options";
 import { publish } from "./publish";
 import { refresh } from "./refresh";
@@ -22,7 +23,7 @@ export const blueskyAdapter = {
 	isConfigured: (env) =>
 		Boolean(env.BLUESKY_CLIENT_PRIVATE_JWK) || isLoopback(env.BETTER_AUTH_URL),
 	capabilities: {
-		metrics: false,
+		metrics: true,
 		deletePost: true,
 		revoke: true,
 		refresh: true,
@@ -49,4 +50,9 @@ export const blueskyAdapter = {
 
 	deletePost: (ctx, cred, _channel, externalPostId) =>
 		deletePost(ctx, cred, externalPostId),
+
+	fetchPostMetrics: (ctx, cred, _channel, externalPostIds) =>
+		fetchPostMetrics(ctx, cred, externalPostIds),
+
+	fetchAccountMetrics: (ctx, cred, _channel) => fetchAccountMetrics(ctx, cred),
 } satisfies ProviderAdapter<typeof BlueskySecret>;
