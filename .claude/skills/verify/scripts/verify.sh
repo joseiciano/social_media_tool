@@ -694,7 +694,7 @@ print(json.dumps({"t": {"t": 10, "i": 0, "p": {"k": ["data", "context"], "v": [d
   tag="verify$RANDOM$RANDOM"
   capA="Caption A $tag publish"; capB="Caption B $tag fault"; capC="Caption C $tag cancel"; capD="Caption D $tag reschedule"
   [ "${VERIFY_SCHEDULER_BREAK:-}" = nopublish ] && curl -s -o /dev/null -XPOST "$BASE/__dev/fake-platform/faults" -H 'content-type: application/json' -d '{"publish":"permanent"}'
-  for pair in "$capA|65" "$capB|100" "$capC|1800" "$capD|2400"; do
+  for pair in "$capA|65" "$capB|150" "$capC|1800" "$capD|2400"; do
     [ "$(schedule "${pair%%|*}" "${pair##*|}")" = 200 ] || fail scheduler-schedule "schedulePosts for '${pair%%|*}' did not answer 200 (see $EV/scheduler-fn.json)"
   done
   [ "$(psqlq "SELECT count(*) FROM post WHERE workspace_id = '$wid' AND status = 'scheduled' AND version = 1")" = 4 ] || fail scheduler-schedule "expected 4 scheduled posts (SELECT ... FROM post)"
@@ -744,6 +744,9 @@ print(json.dumps({"t": {"t": 10, "i": 0, "p": {"k": ["data", "context"], "v": [d
   [ "$(psqlq "SELECT status || ' ' || version FROM post WHERE id = '$pd'")" = "scheduled $((before + 1))" ] || fail scheduler-reschedule "post D is not scheduled with version $((before + 1))"
   [ "$(psqlq "SELECT scheduled_at > now() + interval '45 minutes' FROM post WHERE id = '$pd'")" = t ] || fail scheduler-reschedule "post D's time did not move to 50 minutes ahead"
   [ "$(call "$rid" "{\"postId\":\"$pd\",\"scheduledAt\":\"$(iso 5)\"}")" = 400 ] || fail scheduler-reschedule "reschedulePost to 5 seconds ahead did not answer 400"
+  sleep 2
+  tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/scheduler-log-r.txt"
+  grep -q "\"jobId\":\"publish-$pd-v$((before + 1))\"" "$EV/scheduler-log-r.txt" || fail scheduler-reschedule "no job_started line for publish-$pd-v$((before + 1)) after the reschedule"
   echo "PASS scheduler-reschedule: reschedulePost moved post D to 50 minutes ahead (version $((before + 1))); a time 5 seconds ahead answered 400"
 
   curl -fs -o "$EV/scheduler-channels.html" -H "cookie: $cookie" "$BASE/channels" || fail scheduler-registrations "GET /channels failed"
@@ -766,6 +769,7 @@ print(json.dumps({"t": {"t": 10, "i": 0, "p": {"k": ["data", "context"], "v": [d
 
   tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/scheduler-log.txt"
   [ "${VERIFY_SCHEDULER_BREAK:-}" = captionlog ] && echo "{\"level\":\"info\",\"msg\":\"planted\",\"caption\":\"$capA\"}" >> "$EV/scheduler-log.txt"
+  ! grep -q "\"msg\":\"post_published\".*\"postId\":\"$pd\"" "$EV/scheduler-log.txt" || fail scheduler-logs "post D (rescheduled, then deleted with the account) was published"
   for ev in post_scheduled post_claimed post_published post_failed post_retried post_cancelled; do
     grep -q "\"msg\":\"$ev\"" "$EV/scheduler-log.txt" || fail scheduler-logs "no $ev line in the dev server log"
   done
