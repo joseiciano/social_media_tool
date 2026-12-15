@@ -30,7 +30,8 @@ describe("safeRedirect", () => {
 
 	it.each([
 		"/connect/bluesky/start?hint=evil.example",
-		"/connect/bluesky/start?profile=p&hint=",
+		"/a/../connect/bluesky/start?hint=evil.example",
+		"/connect%2Fbluesky%2Fstart?hint=evil.example",
 		"/connect/bluesky/start?hint=&hint=evil.example",
 		"/connect/bluesky/start?h%69nt=evil.example",
 		"/%63onnect/bluesky/start?hint=evil.example",
@@ -42,6 +43,8 @@ describe("safeRedirect", () => {
 	it("keeps a connect start without a hint", () => {
 		const path = "/connect/bluesky/start?profile=p&platform=bluesky";
 		expect(safeRedirect(path, ORIGIN)).toBe(path);
+		const blank = "/connect/bluesky/start?profile=p&hint=";
+		expect(safeRedirect(blank, ORIGIN)).toBe(blank);
 		expect(safeRedirect("/queue?hint=x", ORIGIN)).toBe("/queue?hint=x");
 	});
 });
