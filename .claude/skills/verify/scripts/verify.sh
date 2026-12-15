@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | deletion | deletion-request | ratelimit | health | channels | media | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | deletion | deletion-request | ratelimit | health | channels | media | scheduler | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -611,6 +611,178 @@ media)
   ! grep -qF "$wid/videos/" "$EV/media-log.txt" || fail media-logs "a storage key appears in the dev server log"
   echo "PASS media-logs: upload_started, ready, rejected, deleted and link created, released and refused logged; no mac, link URL or storage key in the log"
   echo "PASS media" ;;
+scheduler)
+  pw="correct horse battery"
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  handle="ada$RANDOM"
+  psqlq() { (cd "$ROOT" && docker compose exec -T postgres psql -U postgres app -At -F, -c "$1") || fail setup "psql failed (is COMPOSE_PROJECT_NAME set and Postgres running?)"; }
+  fail() {
+    echo "FAIL scheduler step $1: $2" >&2
+    curl -s -o /dev/null -XPOST "$BASE/__dev/fake-platform/faults" -H 'content-type: application/json' -d '{"publish":"ok"}' || true
+    exit 1
+  }
+  fnid() { curl -fs "$BASE/src/server/$1.ts" | grep "^export const $2 " | grep -o 'createClientRpc("[^"]*")' | head -1 | sed 's/createClientRpc("//; s/")//' || true; }
+  # a server function call; $1 = function id, $2 = the data as JSON (strings, numbers, objects and arrays); prints the HTTP code, the body is in $EV/scheduler-fn.json
+  call() {
+    local body
+    body="$(python3 -c '
+import json, sys
+n = [0]
+def enc(v):
+    n[0] += 1
+    i = n[0]
+    if isinstance(v, str): return {"t": 1, "s": v}
+    if isinstance(v, (int, float)): return {"t": 0, "s": v}
+    if isinstance(v, list): return {"t": 9, "i": i, "a": [enc(x) for x in v], "o": 0}
+    return {"t": 10, "i": i, "p": {"k": list(v.keys()), "v": [enc(x) for x in v.values()]}, "o": 0}
+data = enc(json.loads(sys.argv[1]))
+ctx = enc({})
+print(json.dumps({"t": {"t": 10, "i": 0, "p": {"k": ["data", "context"], "v": [data, ctx]}, "o": 0}, "f": 127, "m": []}))
+' "$2")"
+    curl -s -o "$EV/scheduler-fn.json" -w '%{http_code}' -XPOST "$BASE/_serverFn/$1" -H 'x-tsr-serverFn: true' -H 'content-type: application/json' -H "origin: $BASE" -H "cookie: $cookie" -d "$body"
+  }
+  uuid() { python3 -c 'import uuid;print(uuid.uuid4())'; }
+  iso() { python3 -c 'import sys,datetime as d;print((d.datetime.now(d.timezone.utc)+d.timedelta(seconds=int(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%S.000Z"))' "$1"; }
+  status() { psqlq "SELECT status FROM post WHERE id = '$1'"; }
+  # waits up to $3 seconds for post $1 to reach status $2 (stops early on failed or cancelled); prints the last status
+  waitfor() {
+    local s=""
+    for _ in $(seq 1 "$3"); do
+      s="$(status "$1")"
+      [ "$s" = "$2" ] && break
+      case "$s" in failed | cancelled) [ "$2" = "$s" ] || break ;; esac
+      sleep 1
+    done
+    echo "$s"
+  }
+  postid() { psqlq "SELECT id FROM post WHERE workspace_id = '$wid' AND caption = '$1'"; }
+  schedule() { # $1 = caption, $2 = seconds from now; prints the HTTP code
+    call "$sid" "{\"submissionId\":\"$(uuid)\",\"profileId\":\"$pid\",\"videoId\":\"$vid\",\"targets\":[{\"channelId\":\"$cid\",\"options\":{\"visibility\":\"private\"}}],\"caption\":\"$1\",\"scheduledAt\":\"$(iso "$2")\"}"
+  }
+  loc="" ru="" st="" cb=""
+  node "$(dirname "${BASH_SOURCE[0]}")/build-mp4.mjs" "$EV/scheduler-clip.mp4" 1048576 || fail setup "build-mp4.mjs failed (node 22.18 or newer runs the .ts import)"
+  curl -s -D "$EV/scheduler-up-headers.txt" -o /dev/null -XPOST "$BASE/api/auth/sign-up/email" -H 'content-type: application/json' -H "origin: $BASE" \
+    -d "{\"email\":\"$email\",\"password\":\"$pw\",\"name\":\"$email\"}"
+  cookie="$(grep -i '^set-cookie: .*session_token' "$EV/scheduler-up-headers.txt" | head -1 | sed 's/^[^:]*: //; s/;.*//' | tr -d '\r' || true)"
+  [ -n "$cookie" ] || fail setup "sign-up gave no session cookie (POST $BASE/api/auth/sign-up/email)"
+  wid="$(psqlq "SELECT w.id FROM workspace w JOIN \"user\" u ON u.id = w.owner_user_id WHERE u.email = '$email'")"
+  pid="$(psqlq "SELECT id FROM profile WHERE workspace_id = '$wid'")"
+  [ -n "$wid" ] && [ -n "$pid" ] || fail setup "no workspace or profile for $email"
+  sid="$(fnid posts schedulePosts)"; xid="$(fnid posts cancelPost)"; rid="$(fnid posts reschedulePost)"; tid="$(fnid posts retryPost)"
+  [ -n "$sid" ] && [ -n "$xid" ] && [ -n "$rid" ] && [ -n "$tid" ] || fail setup "no schedulePosts, cancelPost, reschedulePost or retryPost server function id in $BASE/src/server/posts.ts"
+  bid="$(fnid media beginUpload)"; mid="$(fnid media completeUpload)"; did="$(fnid media deleteVideo)"
+  [ -n "$bid" ] && [ -n "$mid" ] && [ -n "$did" ] || fail setup "no beginUpload, completeUpload or deleteVideo server function id in $BASE/src/server/media.ts"
+  log0="$(wc -l < "$EV/dev-server.log")"
+  curl -s -o /dev/null -XPOST "$BASE/__dev/fake-platform/faults" -H 'content-type: application/json' -d '{"publish":"ok","postOptions":"default"}'
+
+  # one Fake account and one video
+  start="$(curl -s -o /dev/null -w '%{redirect_url}' -H "cookie: $cookie" "$BASE/connect/fake/start?intent=connect&profile=$pid")"
+  case "$start" in "$BASE/__dev/fake-oauth/authorize?"*) ;; *) fail setup "connect start gave: ${start%%\?*}" ;; esac
+  ru="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["redirect_uri"][0])' "$start")"
+  st="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["state"][0])' "$start")"
+  cb="$(curl -s -o /dev/null -w '%{redirect_url}' -XPOST "$start" --data-urlencode "redirect_uri=$ru" --data-urlencode "state=$st" --data-urlencode "handle=$handle" --data-urlencode accounts=1 --data-urlencode decision=allow)"
+  curl -s -o /dev/null -H "cookie: $cookie" "$cb"
+  cid="$(psqlq "SELECT id FROM channel WHERE workspace_id = '$wid'")"
+  credid="$(psqlq "SELECT credential_id FROM channel WHERE id = '$cid'")"
+  [ -n "$cid" ] || fail setup "the Fake sign-in made no channel row"
+  [ "$(call "$bid" "{\"profileId\":\"$pid\",\"fileName\":\"clip.mp4\",\"sizeBytes\":$(wc -c < "$EV/scheduler-clip.mp4" | tr -d ' ')}")" = 200 ] || fail setup "beginUpload did not answer 200"
+  vid="$(grep -o '"s":"[0-9a-f-]\{36\}"' "$EV/scheduler-fn.json" | head -1 | sed 's/"s":"//; s/"//')"
+  etag="$(curl -s -XPUT "$BASE/files/uploads/$vid/parts/1" -H "origin: $BASE" -H "cookie: $cookie" --data-binary "@$EV/scheduler-clip.mp4" | python3 -c 'import json,sys;print(json.load(sys.stdin)["etag"])')"
+  [ "$(call "$mid" "{\"videoId\":\"$vid\",\"parts\":[{\"partNumber\":1,\"etag\":\"$etag\"}]}")" = 200 ] || fail setup "completeUpload did not answer 200 (see $EV/scheduler-fn.json)"
+  [ "$(psqlq "SELECT status FROM video WHERE id = '$vid'")" = ready ] || fail setup "the video is not ready"
+
+  tag="verify$RANDOM$RANDOM"
+  capA="Caption A $tag publish"; capB="Caption B $tag fault"; capC="Caption C $tag cancel"; capD="Caption D $tag reschedule"
+  [ "${VERIFY_SCHEDULER_BREAK:-}" = nopublish ] && curl -s -o /dev/null -XPOST "$BASE/__dev/fake-platform/faults" -H 'content-type: application/json' -d '{"publish":"permanent"}'
+  for pair in "$capA|65" "$capB|150" "$capC|1800" "$capD|2400"; do
+    [ "$(schedule "${pair%%|*}" "${pair##*|}")" = 200 ] || fail scheduler-schedule "schedulePosts for '${pair%%|*}' did not answer 200 (see $EV/scheduler-fn.json)"
+  done
+  [ "$(psqlq "SELECT count(*) FROM post WHERE workspace_id = '$wid' AND status = 'scheduled' AND version = 1")" = 4 ] || fail scheduler-schedule "expected 4 scheduled posts (SELECT ... FROM post)"
+  pa="$(postid "$capA")"; pb="$(postid "$capB")"; pc="$(postid "$capC")"; pd="$(postid "$capD")"
+  [ -n "$pa" ] && [ -n "$pb" ] && [ -n "$pc" ] && [ -n "$pd" ] || fail scheduler-schedule "a post row is missing"
+  [ "$(call "$sid" "{\"submissionId\":\"$(uuid)\",\"profileId\":\"$pid\",\"videoId\":\"$vid\",\"targets\":[{\"channelId\":\"$cid\",\"options\":{}}],\"caption\":\"too soon\",\"scheduledAt\":\"$(iso 5)\"}")" = 400 ] || fail scheduler-schedule "a post 5 seconds from now was not refused with 400"
+  [ "$(psqlq "SELECT count(*) FROM post WHERE workspace_id = '$wid'")" = 4 ] || fail scheduler-schedule "the refused post left a row"
+  tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/scheduler-log-1.txt"
+  for p in "$pa" "$pb" "$pc" "$pd"; do
+    grep -q "\"jobId\":\"publish-$p-v1\"" "$EV/scheduler-log-1.txt" || fail scheduler-schedule "no job_started line for publish-$p-v1 in the dev server log"
+  done
+  echo "PASS scheduler-schedule: schedulePosts made 4 scheduled posts (version 1), each with a started publish job; a post 5 seconds ahead was refused with 400 and left no row"
+
+  s="$(waitfor "$pa" published 150)"
+  [ "$s" = published ] || fail scheduler-publish "post A is '$s', expected published within 150 seconds of its time (see $EV/dev-server.log)"
+  row="$(psqlq "SELECT external_post_id <> '' AND published_at IS NOT NULL AND error_kind IS NULL FROM post WHERE id = '$pa'")"
+  [ "$row" = t ] || fail scheduler-publish "post A is published without an external post id or with an error kind"
+  [ "$(status "$pb")" = scheduled ] || fail scheduler-publish "post B left 'scheduled' before its time"
+  curl -fs "$BASE/__dev/fake-platform/calls?credentialId=$credid" > "$EV/scheduler-calls.json" || fail scheduler-publish "GET /__dev/fake-platform/calls failed"
+  python3 -c 'import json,sys;sys.exit(0 if any(x["call"]=="publish" and x["outcome"]=="ok" for x in json.load(open(sys.argv[1]))["calls"]) else 1)' "$EV/scheduler-calls.json" || fail scheduler-publish "no publish call with outcome ok in the Fake calls"
+  echo "PASS scheduler-publish: post A went from scheduled to published at its time with an external post id, and the Fake calls list one publish"
+
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -XPOST "$BASE/__dev/fake-platform/faults" -H 'content-type: application/json' -d '{"publish":"permanent"}')" = 200 ] || fail scheduler-fault "POST /__dev/fake-platform/faults refused"
+  s="$(waitfor "$pb" failed 120)"
+  [ "$s" = failed ] || fail scheduler-fault "post B is '$s' 120 seconds after it was due with the publish fault set, expected failed"
+  [ "$(psqlq "SELECT error_kind || ' ' || (error_message <> '') FROM post WHERE id = '$pb'")" = "permanent true" ] || fail scheduler-fault "post B has the wrong error kind or no message (expected 'permanent' and a message)"
+  [ "$(psqlq "SELECT external_post_id IS NULL FROM post WHERE id = '$pb'")" = t ] || fail scheduler-fault "post B has an external post id although it failed"
+  echo "PASS scheduler-fault: with the publish fault set, post B ended failed with error kind permanent and a message, and no external post id"
+
+  curl -s -o /dev/null -XPOST "$BASE/__dev/fake-platform/faults" -H 'content-type: application/json' -d '{"publish":"ok"}'
+  [ "$(call "$tid" "{\"postId\":\"$pb\"}")" = 200 ] || fail scheduler-retry "retryPost did not answer 200 (see $EV/scheduler-fn.json)"
+  s="$(waitfor "$pb" published 60)"
+  [ "$s" = published ] || fail scheduler-retry "post B is '$s' 60 seconds after the retry, expected published"
+  [ "$(psqlq "SELECT attempts || ' ' || version || ' ' || (error_kind IS NULL) || ' ' || (external_post_id <> '') FROM post WHERE id = '$pb'")" = "2 2 true true" ] || fail scheduler-retry "post B should have attempts 2, version 2, no error kind and an external post id"
+  [ "$(call "$tid" "{\"postId\":\"$pb\"}")" = 409 ] || fail scheduler-retry "retryPost on a published post did not answer 409"
+  echo "PASS scheduler-retry: retryPost on failed post B ran the job again: published, attempts 2, version 2, error cleared; retry of a published post answered 409"
+
+  [ "$(call "$xid" "{\"postId\":\"$pc\"}")" = 200 ] || fail scheduler-cancel "cancelPost did not answer 200 (see $EV/scheduler-fn.json)"
+  [ "$(status "$pc")" = cancelled ] || fail scheduler-cancel "post C is '$(status "$pc")' after cancelPost, expected cancelled"
+  [ "$(call "$xid" "{\"postId\":\"$pc\"}")" = 409 ] || fail scheduler-cancel "a second cancelPost did not answer 409"
+  tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/scheduler-log-2.txt"
+  grep -q "\"msg\":\"post_cancelled\".*\"postId\":\"$pc\"" "$EV/scheduler-log-2.txt" || fail scheduler-cancel "no post_cancelled line for post C in the dev server log"
+  echo "PASS scheduler-cancel: cancelPost moved post C to cancelled and logged post_cancelled; a second cancel answered 409"
+
+  before="$(psqlq "SELECT version FROM post WHERE id = '$pd'")"
+  [ "$(call "$rid" "{\"postId\":\"$pd\",\"scheduledAt\":\"$(iso 3000)\"}")" = 200 ] || fail scheduler-reschedule "reschedulePost did not answer 200 (see $EV/scheduler-fn.json)"
+  [ "$(psqlq "SELECT status || ' ' || version FROM post WHERE id = '$pd'")" = "scheduled $((before + 1))" ] || fail scheduler-reschedule "post D is not scheduled with version $((before + 1))"
+  [ "$(psqlq "SELECT scheduled_at > now() + interval '45 minutes' FROM post WHERE id = '$pd'")" = t ] || fail scheduler-reschedule "post D's time did not move to 50 minutes ahead"
+  [ "$(call "$rid" "{\"postId\":\"$pd\",\"scheduledAt\":\"$(iso 5)\"}")" = 400 ] || fail scheduler-reschedule "reschedulePost to 5 seconds ahead did not answer 400"
+  sleep 2
+  tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/scheduler-log-r.txt"
+  grep -q "\"jobId\":\"publish-$pd-v$((before + 1))\"" "$EV/scheduler-log-r.txt" || fail scheduler-reschedule "no job_started line for publish-$pd-v$((before + 1)) after the reschedule"
+  echo "PASS scheduler-reschedule: reschedulePost moved post D to 50 minutes ahead (version $((before + 1))); a time 5 seconds ahead answered 400"
+
+  curl -fs -o "$EV/scheduler-channels.html" -H "cookie: $cookie" "$BASE/channels" || fail scheduler-registrations "GET /channels failed"
+  sed 's/<!-- -->//g' "$EV/scheduler-channels.html" | grep -q '<span>1 queued</span>' || fail scheduler-registrations "the Fake channel card does not say '1 queued' (post D is the only scheduled post)"
+  [ "$(call "$did" "{\"videoId\":\"$vid\"}")" = 409 ] || fail scheduler-registrations "deleteVideo for a video that post D uses did not answer 409"
+  [ "$(psqlq "SELECT count(*) FROM video WHERE id = '$vid'")" = 1 ] || fail scheduler-registrations "the refused delete removed the video row"
+  published="$(psqlq "SELECT count(*) FROM post WHERE workspace_id = '$wid' AND channel_id = '$cid' AND status = 'published' AND external_post_id IS NOT NULL AND published_at IS NOT NULL")"
+  [ "$published" = 2 ] || fail scheduler-registrations "listPublishedPosts reads status published rows with an external post id and a time: expected 2 (A and B), found $published"
+  echo "PASS scheduler-registrations: the channel card says 1 queued; deleteVideo answered 409 while post D uses the video and kept the row; 2 published posts with external ids and times (the rows listPublishedPosts reads)"
+
+  dfn="$(fnid account-deletion requestAccountDeletion)"
+  [ -n "$dfn" ] || fail scheduler-deletion "no requestAccountDeletion server function id in $BASE/src/server/account-deletion.ts"
+  [ "$(call "$dfn" "{\"email\":\"$email\",\"password\":\"$pw\"}")" = 200 ] || fail scheduler-deletion "requestAccountDeletion did not answer 200"
+  for _ in $(seq 1 90); do [ "$(psqlq "SELECT count(*) FROM workspace WHERE id = '$wid'")" = 0 ] && break; sleep 1; done
+  [ "$(psqlq "SELECT count(*) FROM workspace WHERE id = '$wid'")" = 0 ] || fail scheduler-deletion "the workspace is still there 90s after the request"
+  [ "$(psqlq "SELECT count(*) FROM post WHERE workspace_id = '$wid'")" = 0 ] || fail scheduler-deletion "post rows remain after the deletion"
+  tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/scheduler-log-3.txt"
+  grep -q "\"msg\":\"post_cancelled\".*\"postId\":\"$pd\"" "$EV/scheduler-log-3.txt" || fail scheduler-deletion "no post_cancelled line for the scheduled post D during the deletion"
+  echo "PASS scheduler-deletion: the AccountDeletion Workflow cancelled the scheduled post D (post_cancelled logged) and removed the workspace and every post row"
+
+  tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/scheduler-log.txt"
+  [ "${VERIFY_SCHEDULER_BREAK:-}" = captionlog ] && echo "{\"level\":\"info\",\"msg\":\"planted\",\"caption\":\"$capA\"}" >> "$EV/scheduler-log.txt"
+  ! grep -q "\"msg\":\"post_published\".*\"postId\":\"$pd\"" "$EV/scheduler-log.txt" || fail scheduler-logs "post D (rescheduled, then deleted with the account) was published"
+  for ev in post_scheduled post_claimed post_published post_failed post_retried post_cancelled; do
+    grep -q "\"msg\":\"$ev\"" "$EV/scheduler-log.txt" || fail scheduler-logs "no $ev line in the dev server log"
+  done
+  for needle in "$tag" "$capA" "$capB" "fake-at-" "fake-rt-" "accessToken" "refreshToken" '"options"' '"caption"' '"visibility"'; do
+    ! grep -qF -- "$needle" "$EV/scheduler-log.txt" || fail scheduler-logs "'$needle' appears in the dev server log (see $EV/scheduler-log.txt)"
+  done
+  echo "PASS scheduler-logs: post_scheduled, claimed, published, failed, retried and cancelled are logged; no caption, option value, token or options field in the log"
+
+  (cd "$ROOT" && pnpm vitest run --coverage --coverage.reporter=json-summary --coverage.reportsDirectory="$EV/scheduler-coverage" --coverage.thresholds.lines=0 --coverage.include='packages/scheduler/src/**/*.ts' packages/scheduler > "$EV/scheduler-coverage.log" 2>&1) || fail scheduler-coverage "vitest failed (see $EV/scheduler-coverage.log)"
+  pct="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["total"]["lines"]["pct"])' "$EV/scheduler-coverage/coverage-summary.json")" || fail scheduler-coverage "no coverage summary at $EV/scheduler-coverage"
+  python3 -c 'import sys;sys.exit(0 if float(sys.argv[1]) >= 80 else 1)' "$pct" || fail scheduler-coverage "line coverage of packages/scheduler is $pct%, below 80%"
+  echo "PASS scheduler-coverage: packages/scheduler has $pct% line coverage (at least 80%)"
+  echo "PASS scheduler" ;;
 cleanup)
   if [ -f "$STATE/pid" ]; then
     pid="$(cat "$STATE/pid")"
@@ -624,5 +796,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|deletion|deletion-request|ratelimit|health|channels|media|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|deletion|deletion-request|ratelimit|health|channels|media|scheduler|cleanup" >&2; exit 2 ;;
 esac
