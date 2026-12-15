@@ -1,9 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
 	cancelPost,
 	type PostDetails,
 	reschedulePost,
+	retryPost,
 } from "../../server/posts";
 import { instantOf, timeProblem, type When } from "../composer/composer-model";
 import { scheduleFailureMessage } from "../composer/schedule-failure";
@@ -17,6 +19,9 @@ import {
 	movedLine,
 	PUBLISHING_LINE,
 	RESCHEDULE_FAILED_LINE,
+	RETRY_FAILED_LINE,
+	RETRY_STARTED_LINE,
+	retryStateOf,
 	startingWhen,
 } from "./actions-model";
 
@@ -26,7 +31,14 @@ const SECONDARY = `rounded-md border border-slate-300 bg-white px-3 py-1.5 text-
 const PRIMARY = `rounded-md bg-indigo-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`;
 const DANGER = `rounded-md bg-red-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-900 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`;
 
-type FocusTarget = "cancel" | "reschedule" | "keep" | "date" | "message";
+type FocusTarget =
+	| "cancel"
+	| "reschedule"
+	| "keep"
+	| "date"
+	| "message"
+	| "retry"
+	| "do-not-retry";
 
 /**
  * Cancel and Reschedule for a scheduled post, and the Close button. Cancel asks inline first (no second
@@ -50,6 +62,8 @@ export function PostActions(props: {
 	const rescheduleRef = useRef<HTMLButtonElement | null>(null);
 	const keepRef = useRef<HTMLButtonElement | null>(null);
 	const messageRef = useRef<HTMLParagraphElement | null>(null);
+	const retryRef = useRef<HTMLButtonElement | null>(null);
+	const doNotRetryRef = useRef<HTMLButtonElement | null>(null);
 
 	useEffect(() => {
 		if (focusTo === null) return;
@@ -62,7 +76,11 @@ export function PostActions(props: {
 						? keepRef.current
 						: focusTo === "message"
 							? messageRef.current
-							: document.getElementById("reschedule-date");
+							: focusTo === "retry"
+								? retryRef.current
+								: focusTo === "do-not-retry"
+									? doNotRetryRef.current
+									: document.getElementById("reschedule-date");
 		target?.focus();
 		setFocusTo(null);
 	}, [focusTo]);
@@ -87,6 +105,31 @@ export function PostActions(props: {
 			setError(await scheduleFailureMessage(cause, CANCEL_FAILED_LINE));
 			setMode("idle");
 			setFocusTo("cancel");
+		} finally {
+			setBusy(false);
+			await reload();
+		}
+	};
+
+	const retry = post ? retryStateOf(post) : null;
+	const runRetry = async (confirmUnknown: boolean) => {
+		if (!post || busy) return;
+		setBusy(true);
+		setError(null);
+		try {
+			await retryPost({
+				data: {
+					postId: post.id,
+					...(confirmUnknown ? { confirmUnknown } : {}),
+				},
+			});
+			setMode("idle");
+			setMessage(RETRY_STARTED_LINE);
+			setFocusTo("message");
+		} catch (cause) {
+			setError(await scheduleFailureMessage(cause, RETRY_FAILED_LINE));
+			setMode("idle");
+			setFocusTo("retry");
 		} finally {
 			setBusy(false);
 			await reload();
@@ -139,6 +182,37 @@ export function PostActions(props: {
 				<p className="mt-3 text-sm text-slate-700 dark:text-slate-300">
 					{PUBLISHING_LINE}
 				</p>
+			) : null}
+			{post && retry?.kind === "confirm" && mode === "confirm-retry" ? (
+				<div className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+					<p id="retry-confirm-sentence" className="text-sm font-medium">
+						{retry.sentence}
+					</p>
+					<div className="mt-3 flex flex-wrap gap-2">
+						<button
+							type="button"
+							disabled={busy}
+							aria-describedby="retry-confirm-sentence"
+							onClick={() => void runRetry(true)}
+							className={DANGER}
+						>
+							Retry anyway
+						</button>
+						<button
+							ref={doNotRetryRef}
+							type="button"
+							aria-describedby="retry-confirm-sentence"
+							disabled={busy}
+							onClick={() => {
+								setMode("idle");
+								setFocusTo("retry");
+							}}
+							className={SECONDARY}
+						>
+							Do not retry
+						</button>
+					</div>
+				</div>
 			) : null}
 			{post && offer === "buttons" && mode === "confirm-cancel" ? (
 				<div className="mt-4 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
@@ -206,7 +280,54 @@ export function PostActions(props: {
 					</div>
 				</form>
 			) : null}
+			{retry?.kind === "blocked" ? (
+				<p
+					id="retry-blocked-reason"
+					className="mt-3 text-sm text-slate-700 dark:text-slate-300"
+				>
+					{retry.reason}
+					{retry.reconnect ? (
+						<>
+							{" "}
+							<Link
+								to="/channels"
+								search={(previous) => ({
+									profile: previous.profile,
+									selected: post?.account.id,
+								})}
+								className="font-medium text-indigo-700 underline hover:no-underline dark:text-indigo-300"
+							>
+								Reconnect
+							</Link>
+						</>
+					) : null}
+					{retry.hint ? ` ${retry.hint}` : ""}
+				</p>
+			) : null}
 			<div className="mt-5 flex flex-wrap justify-end gap-2">
+				{retry && retry.kind !== "none" && mode !== "confirm-retry" ? (
+					<button
+						ref={retryRef}
+						type="button"
+						aria-disabled={retry.kind === "blocked" || busy}
+						aria-describedby={
+							retry.kind === "blocked" ? "retry-blocked-reason" : undefined
+						}
+						onClick={() => {
+							if (retry.kind === "blocked" || busy) return;
+							setError(null);
+							if (retry.kind === "confirm") {
+								setMode("confirm-retry");
+								setFocusTo("do-not-retry");
+								return;
+							}
+							void runRetry(false);
+						}}
+						className={`${PRIMARY} aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
+					>
+						Retry now
+					</button>
+				) : null}
 				{post && offer === "buttons" && mode === "idle" ? (
 					<>
 						<button

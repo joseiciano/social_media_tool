@@ -33,6 +33,25 @@ export class RescheduleTimeError extends Error {
 	}
 }
 
+export const RETRY_REFUSAL_CODES = [
+	"confirmation_required",
+	"reconnect_needed",
+	"video_missing",
+	"check_failed",
+] as const;
+export type RetryRefusalCode = (typeof RETRY_REFUSAL_CODES)[number];
+
+/** `retryPost` refused and changed nothing. The message is a sentence for the user. */
+export class RetryRefusedError extends Error {
+	readonly code: RetryRefusalCode;
+
+	constructor(code: RetryRefusalCode, message: string) {
+		super(message);
+		this.name = "RetryRefusedError";
+		this.code = code;
+	}
+}
+
 export const SCHEDULE_REFUSAL_CODES = [
 	"invalid_input",
 	"no_targets",

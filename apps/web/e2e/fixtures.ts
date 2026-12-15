@@ -318,6 +318,10 @@ export type PostFixture = {
 	errorMessage?: string;
 	/** Stored on a published post only. */
 	externalUrl?: string;
+	/** A failed post's end kind. Default `permanent`. */
+	errorKind?: "permanent" | "unknown_outcome" | "stopped" | "check_failed";
+	/** The name of an uploaded video of the workspace; the post points at it. Default: no video row. */
+	videoName?: string;
 };
 
 /** A post row for the channel with this handle, as `schedulePosts` and the job leave it. Returns the post id. */
@@ -327,10 +331,12 @@ export async function addPostFor(
 ): Promise<string> {
 	return withStepDb(dbConfig, async () => {
 		const result = await getDb().query(
-			`INSERT INTO post (workspace_id, channel_id, video_name, caption, scheduled_at, submission_id,
+			`INSERT INTO post (workspace_id, channel_id, video_id, video_name, caption, scheduled_at, submission_id,
 				status, error_kind, error_message, external_post_id, published_at, external_url)
-			SELECT c.workspace_id, c.id, 'clip.mp4', $3, $4, gen_random_uuid(), $5,
-				CASE WHEN $5 = 'failed' THEN 'permanent' END, $6,
+			SELECT c.workspace_id, c.id,
+				(SELECT v.id FROM video v WHERE v.workspace_id = c.workspace_id AND v.name = $8),
+				COALESCE($8, 'clip.mp4'), $3, $4, gen_random_uuid(), $5,
+				CASE WHEN $5 = 'failed' THEN COALESCE($9, 'permanent') END, $6,
 				CASE WHEN $5 = 'published' THEN 'e2e-ext' END,
 				CASE WHEN $5 = 'published' THEN $4::timestamptz END,
 				CASE WHEN $5 = 'published' THEN $7 END
@@ -347,6 +353,8 @@ export async function addPostFor(
 				post.status,
 				post.errorMessage ?? null,
 				post.externalUrl ?? null,
+				post.videoName ?? null,
+				post.errorKind ?? null,
 			],
 		);
 		const id = result.rows[0]?.id;
