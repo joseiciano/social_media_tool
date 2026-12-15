@@ -12,6 +12,11 @@ import {
 	typedErrorOfResponse,
 	UPLOAD_URL,
 } from "./google";
+import {
+	DAILY_QUOTA_REASONS,
+	recordQuotaError,
+	recordUploadStarted,
+} from "./quota";
 import { VideoResource } from "./video-resource";
 
 /** One upload part: 8 MiB, a multiple of the 256 KiB step Google needs for every part but the last. */
@@ -66,6 +71,21 @@ function bearer(token: string): Record<string, string> {
 	return { authorization: `Bearer ${token}` };
 }
 
+/** The typed error of a failed answer; a daily quota refusal is logged first and waits until the next Pacific midnight. */
+async function failureOf(
+	ctx: AdapterCtx,
+	response: Response,
+): Promise<TypedError> {
+	if (response.status === 403) {
+		const reason = await reasonOf(response.clone());
+		if (reason && DAILY_QUOTA_REASONS.has(reason)) await recordQuotaError(ctx);
+	}
+	return typedErrorOfResponse(response, {
+		connecting: false,
+		now: ctx.now(),
+	});
+}
+
 /** The sentence for a `400` on `videos.insert`: the reason Google names, in words. */
 async function insertRefusal(response: Response): Promise<PermanentError> {
 	const reason = await reasonOf(response);
@@ -109,12 +129,14 @@ export async function startSession(
 	});
 	if (!response.ok) {
 		if (response.status === 400) throw await insertRefusal(response);
-		throw await typedErrorOfResponse(response, { connecting: false });
+		throw await failureOf(ctx, response);
 	}
 	await response.body?.cancel();
 	const location = response.headers.get("location");
 	if (!location) throw refused("Google sent no upload address.");
-	return assertSessionUri(location);
+	const sessionUri = assertSessionUri(location);
+	await recordUploadStarted(ctx);
+	return sessionUri;
 }
 
 /** The next byte YouTube wants, from a `Range: bytes=0-<last>` header; no header means it has nothing. */
@@ -130,7 +152,10 @@ export function nextByteOf(headers: Headers): number {
 	return Number(match[1]) + 1;
 }
 
-async function partFailure(response: Response): Promise<TypedError> {
+async function partFailure(
+	ctx: AdapterCtx,
+	response: Response,
+): Promise<TypedError> {
 	if (response.status === 401) {
 		await response.body?.cancel();
 		return new RetryableError({
@@ -138,10 +163,11 @@ async function partFailure(response: Response): Promise<TypedError> {
 			retryAfterSeconds: RENEW_WAIT_SECONDS,
 		});
 	}
-	return typedErrorOfResponse(response, { connecting: false });
+	return failureOf(ctx, response);
 }
 
 async function outcomeOf(
+	ctx: AdapterCtx,
 	response: Response,
 	size: number,
 ): Promise<PartResult> {
@@ -160,7 +186,7 @@ async function outcomeOf(
 		const resource = await parseGoogle(response, VideoResource);
 		return { done: true, videoId: resource.id };
 	}
-	throw await partFailure(response);
+	throw await partFailure(ctx, response);
 }
 
 /** The body as a stream of exactly `size` bytes, so the request carries a `Content-Length`. */
@@ -207,9 +233,9 @@ export async function uploadPart(
 		{ resumeIncomplete: true },
 	);
 	if (status.status === 200 || status.status === 201 || status.status === 404) {
-		return outcomeOf(status, size);
+		return outcomeOf(ctx, status, size);
 	}
-	if (status.status !== 308) throw await partFailure(status);
+	if (status.status !== 308) throw await partFailure(ctx, status);
 	await status.body?.cancel();
 	const start = nextByteOf(status.headers);
 	if (start >= size) {
@@ -246,5 +272,5 @@ export async function uploadPart(
 		if (isTypedError(source)) throw source;
 		throw error;
 	}
-	return outcomeOf(response, size);
+	return outcomeOf(ctx, response, size);
 }
