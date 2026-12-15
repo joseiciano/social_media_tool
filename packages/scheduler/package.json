@@ -8,7 +8,8 @@
 		"./queue-window": "./src/queue-window.ts",
 		"./schedule-window": "./src/schedule-window.ts",
 		"./register-video-usage": "./src/register-video-usage.ts",
-		"./registrations": "./src/registrations.ts"
+		"./registrations": "./src/registrations.ts",
+		"./testing": "./testing/support.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json"
