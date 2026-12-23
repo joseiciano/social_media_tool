@@ -37,6 +37,38 @@ export type FakeXOptions = {
 	usersMeRedirect?: boolean;
 	/** The media upload and post create calls. */
 	media?: FakeXMedia;
+	/** The post and account reads, and the post delete. */
+	reads?: FakeXReads;
+};
+
+export type FakePublicMetrics = {
+	impression_count?: number;
+	like_count?: number;
+	reply_count?: number;
+	retweet_count?: number;
+	quote_count?: number;
+};
+
+export type FakeXReads = {
+	/** Post id -> counts. With no map every asked id is returned with `DEFAULT_PUBLIC_METRICS`; with one only the listed ids are. */
+	posts?: Record<string, FakePublicMetrics>;
+	/** Answer the posts lookup with this status and error body. */
+	postsStatus?: number;
+	/** The account's `followers_count` (default 12), or `null` to leave `public_metrics` out. */
+	followers?: number | null;
+	/** Answer the user lookup with this status. */
+	userStatus?: number;
+	/** Answer the delete with this status, or lose the answer. */
+	deleteStatus?: number;
+	deleteNetworkError?: boolean;
+};
+
+export const DEFAULT_PUBLIC_METRICS: Required<FakePublicMetrics> = {
+	impression_count: 100,
+	like_count: 10,
+	reply_count: 2,
+	retweet_count: 3,
+	quote_count: 1,
 };
 
 export const FAKE_MEDIA_ID = "3_1900000000000000001";
@@ -85,6 +117,7 @@ export type FakeX = {
 };
 
 const POST_URL = "https://api.x.com/2/tweets";
+const USERS_URL_PREFIX = "https://api.x.com/2/users/";
 
 const BASIC = `Basic ${btoa(`${FAKE_CLIENT_ID}:${FAKE_CLIENT_SECRET}`)}`;
 
@@ -191,13 +224,50 @@ export function createFakeX(options: FakeXOptions = {}): FakeX {
 		return new Response("not found", { status: 404 });
 	}
 
+	function readAnswer(
+		request: Request,
+		url: string,
+		reads: FakeXReads,
+	): Response {
+		if (url === POST_URL) {
+			if (reads.postsStatus)
+				return json({ title: "Failed" }, reads.postsStatus);
+			const asked = (new URL(request.url).searchParams.get("ids") ?? "")
+				.split(",")
+				.filter(Boolean);
+			const data = asked.flatMap((id) => {
+				const counts = reads.posts ? reads.posts[id] : DEFAULT_PUBLIC_METRICS;
+				return counts ? [{ id, text: "", public_metrics: counts }] : [];
+			});
+			return json(data.length > 0 ? { data } : { meta: { result_count: 0 } });
+		}
+		if (url.startsWith(`${POST_URL}/`) && request.method === "DELETE") {
+			if (reads.deleteNetworkError) throw new TypeError("network down");
+			if (reads.deleteStatus) return json({}, reads.deleteStatus);
+			return json({ data: { deleted: true } });
+		}
+		if (url.startsWith(USERS_URL_PREFIX) && url !== USERS_ME_URL) {
+			if (reads.userStatus) return json({}, reads.userStatus);
+			const followers = reads.followers === undefined ? 12 : reads.followers;
+			return json({
+				data: {
+					id: url.slice(USERS_URL_PREFIX.length),
+					...(followers === null
+						? {}
+						: { public_metrics: { followers_count: followers } }),
+				},
+			});
+		}
+		return new Response("not found", { status: 404 });
+	}
+
 	const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const request = new Request(input, init);
 		const url = request.url.split("?")[0] ?? request.url;
 		const authorization = request.headers.get("authorization");
 		const media = options.media ?? {};
 		const isMedia = url.startsWith(MEDIA_UPLOAD_URL);
-		const isPost = url === POST_URL;
+		const isPost = url === POST_URL && request.method === "POST";
 		let body: URLSearchParams | null = null;
 		let jsonBody: unknown = null;
 		let segment: FakeXCall["segment"] = null;
@@ -229,11 +299,17 @@ export function createFakeX(options: FakeXOptions = {}): FakeX {
 			search: new URL(request.url).search,
 			segment,
 		});
-		if (isMedia || isPost) {
+		const reads = options.reads ?? {};
+		const isRead =
+			(url === POST_URL && request.method === "GET") ||
+			url.startsWith(`${POST_URL}/`) ||
+			(url.startsWith(USERS_URL_PREFIX) && url !== USERS_ME_URL);
+		if (isMedia || isPost || isRead) {
 			if (!authorization?.startsWith("Bearer ")) {
 				return json({ title: "Unauthorized" }, 401);
 			}
 		}
+		if (isRead) return readAnswer(request, url, reads);
 		if (isMedia) return mediaAnswer(request, url, media, segment);
 		if (isPost) {
 			if (media.postNetworkError) throw new TypeError("network down");

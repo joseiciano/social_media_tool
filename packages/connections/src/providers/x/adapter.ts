@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId } from "../../contract/types";
 import { countCaption } from "./count-caption";
+import { deletePost } from "./delete-post";
+import { fetchAccountMetrics, fetchPostMetrics } from "./metrics";
 import {
 	beginAuthorization,
 	completeAuthorization,
@@ -23,8 +25,8 @@ export const xAdapter = {
 	isConfigured: (env) =>
 		Boolean(env.X_CLIENT_ID) && Boolean(env.X_CLIENT_SECRET),
 	capabilities: {
-		metrics: false,
-		deletePost: false,
+		metrics: true,
+		deletePost: true,
 		revoke: true,
 		refresh: true,
 	},
@@ -48,4 +50,12 @@ export const xAdapter = {
 	postOptionsSchema: (_platform: PlatformId) => NoOptions,
 
 	publish: (ctx, input, cred) => publish(ctx, input, cred),
+
+	deletePost: (ctx, cred, _channel, externalPostId) =>
+		deletePost(ctx, cred, externalPostId),
+
+	fetchPostMetrics: (ctx, cred, _channel, externalPostIds) =>
+		fetchPostMetrics(ctx, cred, externalPostIds),
+
+	fetchAccountMetrics: (ctx, cred, _channel) => fetchAccountMetrics(ctx, cred),
 } satisfies ProviderAdapter<typeof XSecret>;
