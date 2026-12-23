@@ -266,12 +266,13 @@ describe("cleanupBufferPosts", () => {
 		expect(await statusOf(workspaceId, String(ids[1]))).toBe("pending");
 	});
 
-	it("logs a rejected sign-in and goes on without throwing", async () => {
-		const { workspaceId, ids } = await seed(["pending"]);
-		const { done } = run(workspaceId, {
+	it("logs a rejected sign-in, stops after one call and does not throw", async () => {
+		const { workspaceId, ids } = await seed(["pending", "pending"]);
+		const { fake, done } = run(workspaceId, {
 			knownAccessTokens: ["someone-else"],
 		});
 		await expect(done).resolves.toBeUndefined();
+		expect(deletesOf(fake)).toHaveLength(1);
 		expect(await statusOf(workspaceId, String(ids[0]))).toBe("pending");
 		expect(
 			logs.some(

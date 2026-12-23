@@ -5,7 +5,11 @@ import { withBufferCredential } from "../../buffer/with-buffer-credential";
 import type { AdapterCtx } from "../../contract/types";
 import { SecretDecryptionError } from "../../crypto/encrypt-secret";
 import { createKeyRing } from "../../crypto/key-ring";
-import { isTypedError, RetryableError } from "../../errors";
+import {
+	isTypedError,
+	ReconnectNeededError,
+	RetryableError,
+} from "../../errors";
 import { logConnectEvent } from "../../oauth/log";
 import { CredentialNotFoundError } from "../../stores/errors";
 import { callBuffer, typedErrorOfMutation } from "./buffer-api";
@@ -253,7 +257,7 @@ async function deleteOne(input: {
 				...fields,
 				reason: timed.timedOut() ? "timeout" : reasonOf(error),
 			});
-			return "failed";
+			return error instanceof ReconnectNeededError ? "stop" : "failed";
 		} finally {
 			timed.done();
 		}
