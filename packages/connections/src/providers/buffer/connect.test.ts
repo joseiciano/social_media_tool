@@ -174,7 +174,12 @@ describe("connect Buffer through the app", () => {
 					choiceId: z.string().parse(done.outcome.choiceId),
 					organizationId: "org-2",
 				});
-				expect(picked.choiceId).toBeNull();
+				const channels = await getChoice(
+					ctx.who.workspaceId,
+					ctx.who.userId,
+					z.string().parse(picked.choiceId),
+				);
+				expect(channels?.candidates.map((c) => c.platform)).toEqual(["x"]);
 				expect((await storedCredential(ctx))?.secret.organizationId).toBe(
 					"org-2",
 				);

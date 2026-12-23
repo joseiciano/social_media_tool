@@ -17,6 +17,7 @@ import {
 	reasonOf,
 	SIGN_IN_NOT_COMPLETED,
 } from "./buffer-api";
+import { listChannels } from "./channels";
 import type { BufferSecret } from "./secret";
 
 export const BUFFER_SCOPES = [
@@ -209,14 +210,16 @@ export async function completeAuthorization(
 
 /**
  * Before an organization is chosen: the account's organizations, as candidates with no platform. After: the
- * organization's channels, which ticket 02 adds (none until then).
+ * organization's channels for the platform.
  */
 export async function listAccounts(
 	ctx: AdapterCtx,
 	cred: Cred<BufferSecret>,
-	_platform: PlatformId,
+	platform: PlatformId,
 ): Promise<AccountCandidate[]> {
-	if (cred.secret.organizationId) return [];
+	if (cred.secret.organizationId) {
+		return listChannels(ctx, cred, cred.secret.organizationId, platform);
+	}
 	const account = await readAccount(ctx, cred.secret.accessToken);
 	return account.organizations.map((organization) => ({
 		platform: null,

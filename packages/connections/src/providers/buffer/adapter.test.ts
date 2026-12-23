@@ -43,6 +43,27 @@ describe("adapter kit: buffer", () => {
 	}
 });
 
+describe("adapter kit: buffer with a chosen organization", () => {
+	const chosen = {
+		...options,
+		vendor: (scenario: { kind: string }) =>
+			bufferCtx({
+				fetch:
+					scenario.kind === "ok"
+						? createFakeBuffer({
+								knownAccessTokens: [secret.accessToken],
+								knownRefreshTokens: [secret.refreshToken],
+							}).fetch
+						: failingFetch(scenario.kind as Parameters<typeof failingFetch>[0]),
+			}),
+		cred: bufferCred({ secret: { ...secret, organizationId: "org-1" } }),
+	} satisfies Parameters<typeof adapterKitCases<typeof BufferSecret>>[1];
+	for (const kitCase of adapterKitCases(testBufferAdapter, chosen)) {
+		if (kitCase.name === "publish returns an externalPostId") continue;
+		it(kitCase.name, kitCase.run);
+	}
+});
+
 describe("shell", () => {
 	it("cannot revoke, has no metrics or post delete, and refreshes", () => {
 		expect(testBufferAdapter.capabilities).toEqual({

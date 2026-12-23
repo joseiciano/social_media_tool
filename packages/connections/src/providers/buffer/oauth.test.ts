@@ -265,12 +265,15 @@ describe("organizations", () => {
 		]);
 	});
 
-	it("lists no channels yet once an organization is chosen, with no call", async () => {
+	it("lists the chosen organization's channels with one Channels call", async () => {
 		const buffer = createFakeBuffer();
 		const { ctx, cred } = await connected(buffer);
 		const before = buffer.calls.length;
-		expect(await listAccounts(ctx, cred, "x")).toEqual([]);
-		expect(buffer.calls.length).toBe(before);
+		const accounts = await listAccounts(ctx, cred, "x");
+		expect(accounts.map((entry) => entry.platform)).toEqual(["x"]);
+		expect(buffer.calls.slice(before).map((call) => call.operation)).toEqual([
+			"Channels",
+		]);
 	});
 
 	it("selects an organization of the account and rejects another", async () => {

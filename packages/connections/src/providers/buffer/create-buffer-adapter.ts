@@ -9,6 +9,7 @@ import {
 	refresh,
 	selectOrganization,
 } from "./oauth";
+import { planLimits } from "./plan-limits";
 import { BufferSecret } from "./secret";
 
 /** The platforms Buffer can post to for this tool. A platform is offered only when a direct adapter lists it. */
@@ -62,6 +63,8 @@ export function createBufferAdapter({ directAdapters }: BufferAdapterDeps) {
 
 		selectOrganization: (ctx, cred, organizationId) =>
 			selectOrganization(ctx, cred, organizationId),
+
+		planLimits: (ctx, cred) => planLimits(ctx, cred),
 
 		refresh: (ctx, cred) => refresh(ctx, cred),
 
