@@ -38,6 +38,7 @@ export type FakeLinkedinCall = {
 	url: string;
 	method: string;
 	authorization: string | null;
+	redirect: RequestRedirect;
 	body: URLSearchParams | null;
 };
 
@@ -72,6 +73,7 @@ export function createFakeLinkedin(
 			url: request.url,
 			method: request.method,
 			authorization: request.headers.get("authorization"),
+			redirect: request.redirect,
 			body,
 		});
 		const where = url.origin + url.pathname;

@@ -118,6 +118,10 @@ describe("completeAuthorization", () => {
 		const info = linkedin.calls.find((call) => call.method === "GET");
 		expect(info?.url).toBe("https://api.linkedin.com/v2/userinfo");
 		expect(info?.authorization).toBe("Bearer fake-access-token-2");
+		expect(linkedin.calls.map((call) => call.redirect)).toEqual([
+			"manual",
+			"manual",
+		]);
 	});
 
 	it("uses the requested scopes when the token answer names none", async () => {

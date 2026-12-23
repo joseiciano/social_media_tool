@@ -15,7 +15,10 @@ import {
 import { z } from "zod";
 import { cleanupConnections, summarizeConnections } from "../account-deletion";
 import { disconnectChannel } from "../channels/disconnect-channel";
-import { signInExpiresAt } from "../credentials/sign-in-expiry";
+import {
+	expiresWithinWarning,
+	signInExpiresAt,
+} from "../credentials/sign-in-expiry";
 import { withChannelCredential } from "../credentials/with-channel-credential";
 import { createKeyRing } from "../crypto/key-ring";
 import { ReconnectNeededError } from "../errors";
@@ -264,7 +267,7 @@ describe("connect LinkedIn through the app", () => {
 });
 
 describe("a LinkedIn sign-in that ends", () => {
-	it("is not a warning at first, then lists the end date 6 days before it", async () => {
+	it("is no warning far from its end and a warning with the end date 6 days before it", async () => {
 		const ctx = await setup();
 		await users.inRequest(async () => {
 			const { credentialId } = await connected(ctx);
@@ -281,9 +284,11 @@ describe("a LinkedIn sign-in that ends", () => {
 			expect(canRefresh).toBe(false);
 			const far = await endsAt();
 			expect((far?.getTime() ?? 0) - Date.now()).toBeGreaterThan(50 * DAY);
+			expect(expiresWithinWarning(far, new Date())).toBe(false);
 			await setExpiry(credentialId, 6 * DAY);
 			const near = await endsAt();
 			expect(near).not.toBeNull();
+			expect(expiresWithinWarning(near, new Date())).toBe(true);
 			expect((near?.getTime() ?? 0) - Date.now()).toBeLessThanOrEqual(6 * DAY);
 		});
 	});
