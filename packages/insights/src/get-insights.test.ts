@@ -678,6 +678,7 @@ describe("getInsights profile rows", () => {
 			});
 			await publish(alice.workspaceId, buffer.channel.id, 2, {
 				via: "buffer",
+				readings: [reading(7777, 777, 77)],
 			});
 			const sumsOf = (
 				r: Awaited<ReturnType<typeof ask>>,
@@ -771,11 +772,13 @@ describe("getInsights profile rows", () => {
 			await publish(bob.workspaceId, theirs.channel.id, 2, {
 				readings: [reading(9999, 9, 9)],
 			});
+			await publish(alice.workspaceId, mine.channel.id, 2, {
+				readings: [reading(5, 1, 1)],
+			});
 			const result = await ask(alice.workspaceId);
 			expect(result.profiles).toHaveLength(2);
 			expect(result.profiles.reduce((n, row) => n + row.channels, 0)).toBe(1);
-			expect(result.profiles.every((row) => row.views === null)).toBe(true);
-			expect(mine.channel.id).toBeTruthy();
+			expect(result.profiles.map((row) => row.views).sort()).toEqual([5, null]);
 		});
 	});
 });

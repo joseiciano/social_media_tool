@@ -82,14 +82,9 @@ test("the By profile table sums each profile and sits above By channel", async (
 	expect(texts.indexOf("By profile")).toBeGreaterThan(-1);
 	expect(texts.indexOf("By profile")).toBeLessThan(texts.indexOf("By channel"));
 
-	const mine = rowOf(page, "My content");
-	await expect(mine).toContainText("1");
-	await expect(mine).toContainText("1,000");
-	await expect(mine).toContainText("100");
-	const cooking = rowOf(page, "Cooking");
-	await expect(cooking.getByRole("cell").nth(0)).toHaveText("2");
-	await expect(cooking).toContainText("40");
-	await expect(cooking).toContainText("4");
+	const cells = (name: string) => rowOf(page, name).getByRole("cell");
+	await expect(cells("My content")).toHaveText(["1", "1,000", "100", "10"]);
+	await expect(cells("Cooking")).toHaveText(["2", "40", "4", "1"]);
 	for (const theme of THEMES) await expectNoSeriousAxeViolations(page, theme);
 });
 
@@ -100,13 +95,24 @@ test("a profile with no reading shows dashes, and a moved account takes its numb
 	await addChannelFor(email, { platform: "tiktok", handle: "@tt" });
 	await publish("@tt", { views: 50, likes: 5, comments: 2 });
 	await openInsights(page);
-	await expect(rowOf(page, "Cooking")).toContainText("No data");
-	await expect(rowOf(page, "My content")).toContainText("50");
+	const cells = (name: string) => rowOf(page, name).getByRole("cell");
+	await expect(cells("Cooking")).toHaveText([
+		"0",
+		"—No data",
+		"—No data",
+		"—No data",
+	]);
+	await expect(cells("My content")).toHaveText(["1", "50", "5", "2"]);
 
 	await moveChannelFor(email, "@tt", "Cooking");
 	await openInsights(page);
-	await expect(rowOf(page, "Cooking")).toContainText("50");
-	await expect(rowOf(page, "My content")).toContainText("No data");
+	await expect(cells("Cooking")).toHaveText(["1", "50", "5", "2"]);
+	await expect(cells("My content")).toHaveText([
+		"0",
+		"—No data",
+		"—No data",
+		"—No data",
+	]);
 });
 
 test("clicking a profile name selects it and keeps the range", async ({
