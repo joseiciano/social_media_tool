@@ -162,3 +162,37 @@ describe("metrics-sweep timer", () => {
 		).rejects.toThrow();
 	}, 30_000);
 });
+
+describe("scheduled Postgres access", () => {
+	const crons = (): string[] => {
+		const block = /"crons"\s*:\s*\[([^\]]*)\]/.exec(wranglerConfig)?.[1] ?? "";
+		return [...block.matchAll(/"([^"]+)"/g)].map((match) => match[1] ?? "");
+	};
+
+	it("registers only the heartbeat and the metrics sweep", () => {
+		expect(timers.map((timer) => timer.name).sort()).toEqual([
+			"heartbeat",
+			"metrics-sweep",
+		]);
+	});
+
+	it("fires the sweep at most once an hour: one fixed minute, every hour", () => {
+		const [minute, hour, day, month, weekday] =
+			metricsSweepTimer.cron.split(" ");
+		expect(minute).toMatch(/^\d+$/);
+		expect([hour, day, month, weekday]).toEqual(["*", "*", "*", "*"]);
+	});
+
+	it("runs every timer except the sweep with a database that cannot be reached", async () => {
+		for (const timer of timers) {
+			if (timer.name === metricsSweepTimer.name) continue;
+			await expect(timer.run(unusableDb, new Date())).resolves.toBeUndefined();
+		}
+	});
+
+	it("lists in the Wrangler triggers only the crons of registered timers", () => {
+		expect(crons().sort()).toEqual(
+			[...new Set(timers.map((timer) => timer.cron))].sort(),
+		);
+	});
+});

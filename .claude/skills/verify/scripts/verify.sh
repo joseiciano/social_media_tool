@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | deletion | deletion-request | ratelimit | health | channels | media | scheduler | cleanup
+# Usage: verify.sh launch | doctor | home | workflow | jobs | db | signup | signin | shell | profiles | reset | deletion | deletion-request | ratelimit | health | channels | media | scheduler | insights | cleanup
 # Env: VERIFY_PORT (default 5199), VERIFY_RUN (default: timestamp, persisted in state dir)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
@@ -783,6 +783,272 @@ print(json.dumps({"t": {"t": 10, "i": 0, "p": {"k": ["data", "context"], "v": [d
   python3 -c 'import sys;sys.exit(0 if float(sys.argv[1]) >= 80 else 1)' "$pct" || fail scheduler-coverage "line coverage of packages/scheduler is $pct%, below 80%"
   echo "PASS scheduler-coverage: packages/scheduler has $pct% line coverage (at least 80%)"
   echo "PASS scheduler" ;;
+insights)
+  pw="correct horse battery"
+  email="verify-$(date +%s)-$RANDOM@example.test"
+  ha="ada$RANDOM"; hb="bob$RANDOM"; bh="buf$RANDOM"
+  brk="${VERIFY_INSIGHTS_BREAK:-}"
+  psqlq() { (cd "$ROOT" && docker compose exec -T postgres psql -U postgres app -At -F, -c "$1") || fail setup "psql failed (is COMPOSE_PROJECT_NAME set and Postgres running?)"; }
+  faults() { curl -s -o /dev/null -XPOST "$BASE/__dev/fake-platform/faults" -H 'content-type: application/json' -d "$1" || true; }
+  fail() {
+    echo "FAIL insights step $1: $2" >&2
+    faults '{"publish":"ok","metrics":"ok"}'
+    exit 1
+  }
+  fnid() { curl -fs "$BASE/src/server/$1.ts" | grep "^export const $2 " | grep -o 'createClientRpc("[^"]*")' | head -1 | sed 's/createClientRpc("//; s/")//' || true; }
+  # a server function call; $1 = function id, $2 = the data as JSON; prints the HTTP code, the body is in $EV/insights-fn.json
+  call() {
+    local body
+    body="$(python3 -c '
+import json, sys
+n = [0]
+def enc(v):
+    n[0] += 1
+    i = n[0]
+    if isinstance(v, str): return {"t": 1, "s": v}
+    if isinstance(v, (int, float)): return {"t": 0, "s": v}
+    if isinstance(v, list): return {"t": 9, "i": i, "a": [enc(x) for x in v], "o": 0}
+    return {"t": 10, "i": i, "p": {"k": list(v.keys()), "v": [enc(x) for x in v.values()]}, "o": 0}
+data = enc(json.loads(sys.argv[1]))
+ctx = enc({})
+print(json.dumps({"t": {"t": 10, "i": 0, "p": {"k": ["data", "context"], "v": [data, ctx]}, "o": 0}, "f": 127, "m": []}))
+' "$2")"
+    curl -s -o "$EV/insights-fn.json" -w '%{http_code}' -XPOST "$BASE/_serverFn/$1" -H 'x-tsr-serverFn: true' -H 'content-type: application/json' -H "origin: $BASE" -H "cookie: $cookie" -d "$body"
+  }
+  # a GET server function; $1 = function id, $2 = the data as JSON; prints the HTTP code, the decoded result is in $EV/insights-get.json
+  getfn() {
+    local payload code
+    payload="$(python3 -c '
+import json, sys, urllib.parse
+n = [0]
+def enc(v):
+    n[0] += 1
+    i = n[0]
+    if isinstance(v, str): return {"t": 1, "s": v}
+    if isinstance(v, (int, float)): return {"t": 0, "s": v}
+    return {"t": 10, "i": i, "p": {"k": list(v.keys()), "v": [enc(x) for x in v.values()]}, "o": 0}
+data = enc(json.loads(sys.argv[1]))
+ctx = enc({})
+print(urllib.parse.quote(json.dumps({"t": {"t": 10, "i": 0, "p": {"k": ["data", "context"], "v": [data, ctx]}, "o": 0}, "f": 127, "m": []})))
+' "$2")"
+    code="$(curl -s -o "$EV/insights-get-raw.json" -w '%{http_code}' "$BASE/_serverFn/$1?payload=$payload" -H 'x-tsr-serverFn: true' -H "origin: $BASE" -H "cookie: $cookie")"
+    python3 -c '
+import json, sys
+C = {0: None, 1: None, 2: True, 3: False}
+def dec(v):
+    t = v["t"]
+    if t in (0, 1): return v["s"]
+    if t == 2: return C[v["s"]]
+    if t == 9: return [dec(x) for x in v["a"]]
+    if t == 10: return dict(zip(v["p"]["k"], [dec(x) for x in v["p"]["v"]]))
+    raise SystemExit("unknown seroval node " + str(t))
+try:
+    out = dec(json.load(open(sys.argv[1]))).get("result")
+except Exception:
+    out = None
+json.dump(out, open(sys.argv[2], "w"))
+' "$EV/insights-get-raw.json" "$EV/insights-get.json" || true
+    echo "$code"
+  }
+  uuid() { python3 -c 'import uuid;print(uuid.uuid4())'; }
+  iso() { python3 -c 'import sys,datetime as d;print((d.datetime.now(d.timezone.utc)+d.timedelta(seconds=int(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%S.000Z"))' "$1"; }
+  # waits up to $2 seconds until the SQL in $1 prints t
+  until_sql() {
+    for _ in $(seq 1 "$2"); do
+      [ "$(psqlq "$1")" = t ] && return 0
+      sleep 1
+    done
+    return 1
+  }
+  # runs a pending reading now through the dev route; $1 = JSON body, prints the HTTP code
+  readnow() { curl -s -o "$EV/insights-read.json" -w '%{http_code}' -XPOST "$BASE/__dev/insights/read" -H 'content-type: application/json' -H "origin: $BASE" -H "cookie: $cookie" -d "$1"; }
+  connect_direct() { # $1 = handle
+    local start ru st cb
+    start="$(curl -s -o /dev/null -w '%{redirect_url}' -H "cookie: $cookie" "$BASE/connect/fake/start?intent=connect&profile=$pid")"
+    case "$start" in "$BASE/__dev/fake-oauth/authorize?"*) ;; *) fail setup "connect start gave: ${start%%\?*}" ;; esac
+    ru="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["redirect_uri"][0])' "$start")"
+    st="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["state"][0])' "$start")"
+    cb="$(curl -s -o /dev/null -w '%{redirect_url}' -XPOST "$start" --data-urlencode "redirect_uri=$ru" --data-urlencode "state=$st" --data-urlencode "handle=$1" --data-urlencode accounts=1 --data-urlencode decision=allow)"
+    curl -s -o /dev/null -H "cookie: $cookie" "$cb"
+  }
+
+  node "$(dirname "${BASH_SOURCE[0]}")/build-mp4.mjs" "$EV/insights-clip.mp4" 1048576 || fail setup "build-mp4.mjs failed (node 22.18 or newer runs the .ts import)"
+  curl -s -D "$EV/insights-up-headers.txt" -o /dev/null -XPOST "$BASE/api/auth/sign-up/email" -H 'content-type: application/json' -H "origin: $BASE" \
+    -d "{\"email\":\"$email\",\"password\":\"$pw\",\"name\":\"$email\"}"
+  cookie="$(grep -i '^set-cookie: .*session_token' "$EV/insights-up-headers.txt" | head -1 | sed 's/^[^:]*: //; s/;.*//' | tr -d '\r' || true)"
+  [ -n "$cookie" ] || fail setup "sign-up gave no session cookie (POST $BASE/api/auth/sign-up/email)"
+  wid="$(psqlq "SELECT w.id FROM workspace w JOIN \"user\" u ON u.id = w.owner_user_id WHERE u.email = '$email'")"
+  pid="$(psqlq "SELECT id FROM profile WHERE workspace_id = '$wid'")"
+  [ -n "$wid" ] && [ -n "$pid" ] || fail setup "no workspace or profile for $email"
+  sid="$(fnid posts schedulePosts)"; bid="$(fnid media beginUpload)"; mid="$(fnid media completeUpload)"
+  gid="$(fnid insights getInsights)"; xid="$(fnid channels disconnectChannel)"
+  cfn="$(fnid channels chooseAccounts)"; sfn="$(fnid account-deletion getAccountDeletionSummary)"; rfn="$(fnid account-deletion requestAccountDeletion)"
+  [ -n "$sid" ] && [ -n "$bid" ] && [ -n "$mid" ] || fail setup "no schedulePosts, beginUpload or completeUpload server function id"
+  [ -n "$gid" ] && [ -n "$xid" ] && [ -n "$cfn" ] && [ -n "$sfn" ] && [ -n "$rfn" ] || fail setup "no getInsights, disconnectChannel, chooseAccounts, getAccountDeletionSummary or requestAccountDeletion server function id"
+  log0="$(wc -l < "$EV/dev-server.log")"
+  faults '{"publish":"ok","metrics":"ok","postOptions":"default"}'
+
+  # two direct Fake accounts (ada, bob) and one Fake Buffer account, one video
+  connect_direct "$ha"; connect_direct "$hb"
+  cida="$(psqlq "SELECT id FROM channel WHERE workspace_id = '$wid' AND external_account_id = '$ha'")"
+  cidb="$(psqlq "SELECT id FROM channel WHERE workspace_id = '$wid' AND external_account_id = '$hb'")"
+  [ -n "$cida" ] && [ -n "$cidb" ] || fail setup "the Fake sign-ins made no channel rows"
+  credb="$(psqlq "SELECT credential_id FROM channel WHERE id = '$cidb'")"
+  bstart="$BASE/connect/buffer/start?intent=connect_buffer&profile=$pid&platform=fake"
+  loc="$(curl -s -o /dev/null -w '%{redirect_url}' -H "cookie: $cookie" "$bstart")"
+  case "$loc" in "$BASE/__dev/fake-oauth/authorize?"*) ;; *) fail setup "buffer start gave: ${loc%%\?*}" ;; esac
+  ru="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["redirect_uri"][0])' "$loc")"
+  st="$(python3 -c 'import sys,urllib.parse as u;print(u.parse_qs(u.urlparse(sys.argv[1]).query)["state"][0])' "$loc")"
+  cb="$(curl -s -o /dev/null -w '%{redirect_url}' -XPOST "$loc" --data-urlencode "redirect_uri=$ru" --data-urlencode "state=$st" --data-urlencode "handle=$bh" --data-urlencode accounts=2 --data-urlencode decision=allow)"
+  back="$(curl -s -o /dev/null -w '%{redirect_url}' -H "cookie: $cookie" "$cb")"
+  case "$back" in "$BASE/channels?choice="*) ;; *) fail setup "buffer callback gave: ${back%%\?*}" ;; esac
+  choose() { call "$cfn" "{\"choiceId\":\"$1\",\"vendorChannelIds\":[\"$2\"]}"; }
+  [ "$(choose "${back##*choice=}" "$bh-org-2")" = 200 ] || fail setup "chooseAccounts for the Buffer organization did not answer 200"
+  chid="$(psqlq "SELECT id FROM account_choice WHERE workspace_id = '$wid' ORDER BY created_at DESC LIMIT 1")"
+  [ "$(choose "$chid" "fake-buffer-channel-$bh-o2-1")" = 200 ] || fail setup "chooseAccounts for the Buffer channel did not answer 200"
+  cidf="$(psqlq "SELECT id FROM channel WHERE workspace_id = '$wid' AND publish_via = 'buffer'")"
+  credf="$(psqlq "SELECT credential_id FROM channel WHERE id = '$cidf'")"
+  [ -n "$cidf" ] || fail setup "no Buffer channel row"
+  [ "$(call "$bid" "{\"profileId\":\"$pid\",\"fileName\":\"clip.mp4\",\"sizeBytes\":$(wc -c < "$EV/insights-clip.mp4" | tr -d ' ')}")" = 200 ] || fail setup "beginUpload did not answer 200"
+  vid="$(grep -o '"s":"[0-9a-f-]\{36\}"' "$EV/insights-fn.json" | head -1 | sed 's/"s":"//; s/"//')"
+  etag="$(curl -s -XPUT "$BASE/files/uploads/$vid/parts/1" -H "origin: $BASE" -H "cookie: $cookie" --data-binary "@$EV/insights-clip.mp4" | python3 -c 'import json,sys;print(json.load(sys.stdin)["etag"])')"
+  [ "$(call "$mid" "{\"videoId\":\"$vid\",\"parts\":[{\"partNumber\":1,\"etag\":\"$etag\"}]}")" = 200 ] || fail setup "completeUpload did not answer 200 (see $EV/insights-fn.json)"
+  [ "$(psqlq "SELECT status FROM video WHERE id = '$vid'")" = ready ] || fail setup "the video is not ready"
+
+  # insights-publish: one submission, three targets (ada and bob direct, one Buffer account), due in 65 seconds
+  tag="verify$RANDOM$RANDOM"
+  cap="Caption $tag insights"
+  [ "$(call "$sid" "{\"submissionId\":\"$(uuid)\",\"profileId\":\"$pid\",\"videoId\":\"$vid\",\"targets\":[{\"channelId\":\"$cida\",\"options\":{\"visibility\":\"private\"}},{\"channelId\":\"$cidb\",\"options\":{\"visibility\":\"private\"}},{\"channelId\":\"$cidf\",\"options\":{}}],\"caption\":\"$cap\",\"scheduledAt\":\"$(iso 65)\"}")" = 200 ] || fail insights-publish "schedulePosts for three targets did not answer 200 (see $EV/insights-fn.json)"
+  until_sql "SELECT count(*) = 3 FROM post WHERE workspace_id = '$wid' AND status = 'published' AND external_post_id <> ''" 170 || fail insights-publish "the three posts are not all published 170 seconds after scheduling (see $EV/dev-server.log)"
+  pa="$(psqlq "SELECT id FROM post WHERE channel_id = '$cida'")"; pb="$(psqlq "SELECT id FROM post WHERE channel_id = '$cidb'")"; pf="$(psqlq "SELECT id FROM post WHERE channel_id = '$cidf'")"
+  [ "$(psqlq "SELECT string_agg(published_via, ',' ORDER BY published_via) FROM post WHERE workspace_id = '$wid'")" = "api,api,buffer" ] || fail insights-publish "expected published_via api, api and buffer on the three posts"
+  echo "PASS insights-publish: one Fake post to each of two direct accounts and one to a Fake Buffer account went out with an external post id; published_via is api, api and buffer"
+
+  # insights-sweep: the dev timer route plans four readings for each direct post and one follower plan for each direct account
+  sweep() { curl -s -o "$EV/insights-sweep-$1.json" -w '%{http_code}' -XPOST "$BASE/__dev/timers/metrics-sweep" -H "origin: $BASE"; }
+  log1="$(wc -l < "$EV/dev-server.log")"
+  [ "$brk" = nosweep ] || [ "$(sweep 1)" = 200 ] || fail insights-sweep "POST /__dev/timers/metrics-sweep did not answer 200 (see $EV/insights-sweep-1.json)"
+  grep -q '"ran":true' "$EV/insights-sweep-1.json" 2>/dev/null || [ "$brk" = nosweep ] || fail insights-sweep "the timer route did not report ran true"
+  [ "$(psqlq "SELECT count(*) FROM post_metric_sample WHERE workspace_id = '$wid' AND state = 'pending' AND attempt = 0")" = 8 ] || fail insights-sweep "expected 8 pending post readings (four for each direct post)"
+  [ "$(psqlq "SELECT string_agg(sample_key, ',' ORDER BY sample_key) FROM post_metric_sample WHERE post_id = '$pa'")" = "1h,24h,30d,7d" ] || fail insights-sweep "post ada does not have the keys 1h, 24h, 7d and 30d"
+  [ "$(psqlq "SELECT count(*) FROM channel_metric_plan WHERE workspace_id = '$wid' AND state = 'pending'")" = 2 ] || fail insights-sweep "expected 2 pending follower plans (one for each direct account)"
+  [ "$(psqlq "SELECT bool_and(extract(minute FROM due_at) = 7) FROM post_metric_sample WHERE workspace_id = '$wid'")" = t ] || fail insights-sweep "a reading is not due at minute 7"
+  tail -n +"$((log1 + 1))" "$EV/dev-server.log" > "$EV/insights-log-sweep-1.txt"
+  [ "$(grep -c "\"msg\":\"metrics_planned\".*\"workspaceId\":\"$wid\"" "$EV/insights-log-sweep-1.txt")" = 10 ] || fail insights-sweep "expected 10 metrics_planned lines for the workspace in the dev server log"
+  grep -q '"msg":"metrics_sweep"' "$EV/insights-log-sweep-1.txt" || fail insights-sweep "no metrics_sweep line in the dev server log"
+  log2="$(wc -l < "$EV/dev-server.log")"
+  [ "$(sweep 2)" = 200 ] || fail insights-sweep "the second POST /__dev/timers/metrics-sweep did not answer 200"
+  tail -n +"$((log2 + 1))" "$EV/dev-server.log" > "$EV/insights-log-sweep-2.txt"
+  [ "$(psqlq "SELECT count(*) FROM post_metric_sample WHERE workspace_id = '$wid'")" = 8 ] || fail insights-sweep "the second sweep changed the number of post readings"
+  ! grep -q "\"msg\":\"metrics_planned\".*\"workspaceId\":\"$wid\"" "$EV/insights-log-sweep-2.txt" || fail insights-sweep "the second sweep planned a reading again"
+  echo "PASS insights-sweep: the sweep timer planned 8 post readings (1h, 24h, 7d, 30d for each direct post, all due at minute 7) and 2 follower plans, and logged 10 metrics_planned lines; a second sweep planned nothing"
+
+  # insights-buffer: no reading is planned for the Buffer account or its post, and no metrics call reaches its credential
+  [ "$(psqlq "SELECT count(*) FROM channel_metric_plan WHERE channel_id = '$cidf'")" = 0 ] || fail insights-buffer "the Buffer account has a follower plan"
+  [ "$(psqlq "SELECT count(*) FROM post_metric_sample WHERE post_id = '$pf'")" = 0 ] || fail insights-buffer "the Buffer post has readings"
+
+  # insights-readings: each pending reading runs now through the dev route; the Fake gives 100 views, 10 likes, 2 comments, 1 share and 1000 followers
+  [ "$brk" = nodone ] && faults '{"metrics":"permanent"}'
+  for pair in "$pb|1h" "$pb|24h" "$pb|7d" "$pb|30d" "$pa|1h" "$pa|24h"; do
+    [ "$(readnow "{\"postId\":\"${pair%%|*}\",\"sampleKey\":\"${pair##*|}\"}")" = 200 ] || fail insights-readings "POST /__dev/insights/read for ${pair##*|} answered another status than 200 (see $EV/insights-read.json)"
+  done
+  for c in "$cida" "$cidb"; do
+    [ "$(readnow "{\"channelId\":\"$c\"}")" = 200 ] || fail insights-readings "POST /__dev/insights/read for a follower plan answered another status than 200 (see $EV/insights-read.json)"
+  done
+  until_sql "SELECT count(*) = 6 FROM post_metric_sample WHERE workspace_id = '$wid' AND state = 'done' AND views = 100 AND likes = 10 AND comments = 2 AND shares = 1 AND captured_at IS NOT NULL" 90 || fail insights-readings "6 readings did not reach done with the Fake's numbers within 90 seconds (see $EV/dev-server.log)"
+  until_sql "SELECT count(*) = 2 FROM channel_metric_sample WHERE workspace_id = '$wid' AND followers = 1000" 60 || fail insights-readings "the two follower readings (1000 followers each) are not stored"
+  [ "$(psqlq "SELECT count(*) FROM channel_metric_plan WHERE workspace_id = '$wid' AND state = 'pending' AND attempt >= 1")" = 2 ] || fail insights-readings "the follower plans did not move to the next attempt"
+  # a permanent fault ends a reading skipped / rejected, a sign-in fault ends it blocked / reconnect_needed
+  faults '{"metrics":"permanent"}'
+  [ "$(readnow "{\"postId\":\"$pa\",\"sampleKey\":\"7d\"}")" = 200 ] || fail insights-readings "POST /__dev/insights/read for ada 7d did not answer 200"
+  until_sql "SELECT count(*) = 1 FROM post_metric_sample WHERE post_id = '$pa' AND sample_key = '7d' AND state = 'skipped' AND reason = 'rejected'" 60 || fail insights-readings "ada 7d did not end skipped / rejected under a permanent fault"
+  faults '{"metrics":"reconnect"}'
+  [ "$(readnow "{\"postId\":\"$pa\",\"sampleKey\":\"30d\"}")" = 200 ] || fail insights-readings "POST /__dev/insights/read for ada 30d did not answer 200"
+  until_sql "SELECT count(*) = 1 FROM post_metric_sample WHERE post_id = '$pa' AND sample_key = '30d' AND state = 'blocked' AND reason = 'reconnect_needed'" 60 || fail insights-readings "ada 30d did not end blocked / reconnect_needed under a reconnect fault"
+  faults '{"metrics":"ok"}'
+  [ "$(readnow "{\"postId\":\"$pa\",\"sampleKey\":\"1h\"}")" = 404 ] || fail insights-readings "a reading that is done was started again"
+  echo "PASS insights-readings: 6 post readings ended done with 100 views, 10 likes, 2 comments and 1 share, 2 follower readings stored 1000, the plans moved on; a permanent fault ended ada 7d skipped / rejected, a reconnect fault ended ada 30d blocked / reconnect_needed; a done reading cannot be started again"
+
+  # insights-dashboard: the getInsights server function for all profiles and 30 days
+  [ "$(getfn "$gid" '{"profile":"all","rangeDays":30,"tzOffsetMinutes":0}')" = 200 ] || fail insights-dashboard "GET /_serverFn/<getInsights> did not answer 200 (see $EV/insights-get-raw.json)"
+  want_views=200
+  python3 - "$EV/insights-get.json" "$ha" "$hb" "$bh" "$want_views" <<'PYEOF' || fail insights-dashboard "the dashboard data is wrong (see $EV/insights-get.json)"
+import json, sys
+d = json.load(open(sys.argv[1]))
+ha, hb, bh, want = sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
+tiles = {t["key"]: t["value"] for t in d["tiles"]}
+ch = {c["handle"].lstrip("@"): c for c in d["channels"]}
+def need(ok, msg):
+    if not ok:
+        print(msg, file=sys.stderr); sys.exit(1)
+need(tiles["views"] == want and tiles["likes"] == want // 10 and tiles["comments"] == want // 50, "tiles are " + json.dumps(tiles))
+need(len(d["posts"]) == 3 and sum(1 for p in d["posts"] if p["hasReading"]) == 2, "posts: " + str(len(d["posts"])))
+need(all(p["views"] is None for p in d["posts"] if p["publishedVia"] == "buffer"), "a Buffer post shows a number")
+need(sum(day["views"] or 0 for day in d["days"]) == want, "the chart total is not " + str(want))
+need(ch[hb]["kind"] == "numbers" and ch[hb]["followers"] == 1000 and ch[hb]["views"] == 100 and not ch[hb]["paused"], "bob row: " + json.dumps(ch[hb]))
+need(ch[ha]["kind"] == "numbers" and ch[ha]["followers"] == 1000 and ch[ha]["paused"], "ada row: " + json.dumps(ch[ha]))
+need(any(c["kind"] == "buffer" and c["views"] is None and c["followers"] is None for c in d["channels"]), "no Buffer row with dashes")
+need(d["capped"] is False and d["profiles"] == [], "capped or profiles set")
+PYEOF
+  [ "$(getfn "$gid" '{"profile":"00000000-0000-4000-8000-000000000000","rangeDays":30,"tzOffsetMinutes":0}')" = 404 ] || fail insights-dashboard "a profile id of no workspace was not refused with 404"
+  echo "PASS insights-dashboard: getInsights shows 200 views, 20 likes and 4 comments in the tiles and chart, 3 posts (2 with readings), bob with 100 views and 1000 followers, ada paused, the Buffer account with dashes; an unknown profile answered 404"
+  metrics_calls() { curl -fs "$BASE/__dev/fake-platform/calls?credentialId=$1" > "$EV/insights-calls-$1.json" && python3 -c 'import json,sys;print(sum(1 for x in json.load(open(sys.argv[1]))["calls"] if x["call"]=="metrics"))' "$EV/insights-calls-$1.json"; }
+  [ "$(metrics_calls "$credb")" -gt 0 ] || fail insights-buffer "the Fake calls list no metrics call for bob's credential (the check would be empty)"
+  [ "$(metrics_calls "$credf")" = 0 ] || fail insights-buffer "the Fake calls list a metrics call for the Buffer credential"
+  echo "PASS insights-buffer: no follower plan, no reading and no metrics call for the Buffer account and its post; the dashboard row has dashes"
+
+  # insights-disconnect: ada's history goes with ada, bob's stays
+  adahist() { psqlq "SELECT (SELECT count(*) FROM post_metric_sample WHERE channel_id = '$cida') + (SELECT count(*) FROM channel_metric_plan WHERE channel_id = '$cida') + (SELECT count(*) FROM channel_metric_sample WHERE channel_id = '$cida')"; }
+  [ "$(adahist)" -gt 0 ] || fail insights-disconnect "ada has no history before the disconnect"
+  if [ "$brk" = nodisconnect ]; then code=200; else code="$(call "$xid" "{\"channelId\":\"$cida\"}")"; fi
+  [ "$code" = 200 ] || fail insights-disconnect "POST /_serverFn/<disconnectChannel> answered $code"
+  [ "$(adahist)" = 0 ] || fail insights-disconnect "ada still has $(adahist) history rows after the disconnect"
+  [ "$(psqlq "SELECT count(*) FROM post_metric_sample WHERE workspace_id = '$wid' AND channel_id = '$cidb'")" = 4 ] || fail insights-disconnect "bob's four post readings are not all there"
+  [ "$(psqlq "SELECT count(*) FROM channel_metric_sample WHERE channel_id = '$cidb'")" = 1 ] || fail insights-disconnect "bob's follower reading is gone"
+  echo "PASS insights-disconnect: disconnecting ada deleted her post readings, follower plan and follower readings at once; bob's 4 post readings and follower reading stay"
+
+  # insights-deletion: the confirmation line, then the AccountDeletion Workflow leaves no row
+  curl -s -o "$EV/insights-deletion-summary.json" -H 'x-tsr-serverFn: true' -H "cookie: $cookie" -H "origin: $BASE" "$BASE/_serverFn/$sfn" || fail insights-deletion "GET /_serverFn/<getAccountDeletionSummary> failed"
+  want="Metric history of 1 post and 1 account is deleted."
+  [ "$brk" = summarytext ] && want="$want."
+  grep -qF "$want" "$EV/insights-deletion-summary.json" || fail insights-deletion "the deletion summary does not say: $want (see $EV/insights-deletion-summary.json)"
+  [ "$(call "$rfn" "{\"email\":\"$email\",\"password\":\"$pw\"}")" = 200 ] || fail insights-deletion "requestAccountDeletion did not answer 200"
+  until_sql "SELECT count(*) = 0 FROM workspace WHERE id = '$wid'" 120 || fail insights-deletion "the workspace is still there 120s after the request"
+  [ "$(psqlq "SELECT (SELECT count(*) FROM post_metric_sample WHERE workspace_id = '$wid') + (SELECT count(*) FROM channel_metric_plan WHERE workspace_id = '$wid') + (SELECT count(*) FROM channel_metric_sample WHERE workspace_id = '$wid')")" = 0 ] || fail insights-deletion "rows of the insights tables remain after the deletion"
+  echo "PASS insights-deletion: the confirmation said \"$want\"; after the request the Workflow removed the workspace and every insights row"
+
+  # insights-logs: the metrics lines, each with only ids, counts, the platform and a reason; no token, caption or vendor body
+  tail -n +"$((log0 + 1))" "$EV/dev-server.log" > "$EV/insights-log.txt"
+  [ "$brk" = captionlog ] && echo "{\"level\":\"info\",\"msg\":\"metrics_read_done\",\"caption\":\"$cap\"}" >> "$EV/insights-log.txt"
+  for ev in metrics_planned metrics_read_done metrics_read_skipped metrics_read_blocked metrics_sweep; do
+    grep -q "\"msg\":\"$ev\"" "$EV/insights-log.txt" || fail insights-logs "no $ev line in the dev server log"
+  done
+  for ev in metrics_read_no_data metrics_read_lost_race metrics_sweep_workspace_failed; do
+    grep -q "\"$ev\"" $(ls "$ROOT"/packages/insights/src/*.ts | grep -v '\.test\.ts$') || fail insights-logs "$ev is not written by packages/insights (the drive cannot cause it; vitest covers it)"
+  done
+  for needle in "$cap" "$tag" 'fake-at-' 'fake-rt-' accessToken refreshToken '"caption"' '"body"' 'Bearer'; do
+    ! grep -qF -- "$needle" "$EV/insights-log.txt" || fail insights-logs "'$needle' appears in the dev server log (see $EV/insights-log.txt)"
+  done
+  python3 - "$EV/insights-log.txt" <<'PYEOF' || fail insights-logs "a metrics line has a field outside the allowed list (see $EV/insights-log.txt)"
+import json, sys
+ALLOWED = {"level", "msg", "workspaceId", "channelId", "postId", "sampleKey", "platform", "attempt", "jobId", "reason", "workspaces", "channelPlans", "postRows", "failedStarts", "failedWorkspaces", "restarted", "tooLate", "error"}
+for line in open(sys.argv[1]):
+    if not line.startswith('{"') or '"msg":"metrics_' not in line:
+        continue
+    extra = set(json.loads(line)) - ALLOWED
+    if extra:
+        print("fields", sorted(extra), "in", line.strip(), file=sys.stderr)
+        sys.exit(1)
+PYEOF
+  echo "PASS insights-logs: metrics_planned, read_done, read_skipped, read_blocked and sweep are logged with ids, platform, attempt and reason only; no_data, lost_race and workspace_failed are written by the package; no caption, token or body in the log"
+
+  # insights-coverage: line coverage of packages/insights
+  thr=80; [ "$brk" = lowcoverage ] && thr=101
+  (cd "$ROOT" && pnpm vitest run --coverage --coverage.reporter=json-summary --coverage.reportsDirectory="$EV/insights-coverage" --coverage.thresholds.lines=0 --coverage.include='packages/insights/src/**/*.ts' packages/insights > "$EV/insights-coverage.log" 2>&1) || fail insights-coverage "vitest failed (see $EV/insights-coverage.log)"
+  pct="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["total"]["lines"]["pct"])' "$EV/insights-coverage/coverage-summary.json")" || fail insights-coverage "no coverage summary at $EV/insights-coverage"
+  python3 -c 'import sys;sys.exit(0 if float(sys.argv[1]) >= float(sys.argv[2]) else 1)' "$pct" "$thr" || fail insights-coverage "line coverage of packages/insights is $pct%, below $thr%"
+  echo "PASS insights-coverage: packages/insights has $pct% line coverage (at least 80%)"
+  echo "PASS insights" ;;
 cleanup)
   if [ -f "$STATE/pid" ]; then
     pid="$(cat "$STATE/pid")"
@@ -796,5 +1062,5 @@ cleanup)
   fi
   echo "Postgres and wsproxy containers are left running (docker compose down to stop)"
   echo "cleaned; evidence kept at $EV" ;;
-*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|deletion|deletion-request|ratelimit|health|channels|media|scheduler|cleanup" >&2; exit 2 ;;
+*) echo "usage: $0 launch|doctor|home|workflow|jobs|db|signup|signin|shell|profiles|reset|deletion|deletion-request|ratelimit|health|channels|media|scheduler|insights|cleanup" >&2; exit 2 ;;
 esac

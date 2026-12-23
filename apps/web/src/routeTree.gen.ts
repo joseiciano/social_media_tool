@@ -30,6 +30,7 @@ import { Route as Char91__devChar93FakeOauthAuthorizeRouteImport } from './route
 import { Route as Char91__devChar93FakePlatformCallsRouteImport } from './routes/[__dev].fake-platform.calls'
 import { Route as Char91__devChar93FakePlatformFaultsRouteImport } from './routes/[__dev].fake-platform.faults'
 import { Route as Char91__devChar93FakePlatformUseRouteImport } from './routes/[__dev].fake-platform.use'
+import { Route as Char91__devChar93InsightsReadRouteImport } from './routes/[__dev].insights.read'
 import { Route as Char91__devChar93MediaKeysRouteImport } from './routes/[__dev].media.keys'
 import { Route as Char91__devChar93MediaLinkRouteImport } from './routes/[__dev].media.link'
 import { Route as Char91__devChar93TimersNameRouteImport } from './routes/[__dev].timers.$name'
@@ -151,6 +152,12 @@ const Char91__devChar93FakePlatformUseRoute =
     path: '/__dev/fake-platform/use',
     getParentRoute: () => rootRouteImport,
   } as any)
+const Char91__devChar93InsightsReadRoute =
+  Char91__devChar93InsightsReadRouteImport.update({
+    id: '/__dev/insights/read',
+    path: '/__dev/insights/read',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const Char91__devChar93MediaKeysRoute =
   Char91__devChar93MediaKeysRouteImport.update({
     id: '/__dev/media/keys',
@@ -234,6 +241,7 @@ export interface FileRoutesByFullPath {
   '/__dev/fake-platform/calls': typeof Char91__devChar93FakePlatformCallsRoute
   '/__dev/fake-platform/faults': typeof Char91__devChar93FakePlatformFaultsRoute
   '/__dev/fake-platform/use': typeof Char91__devChar93FakePlatformUseRoute
+  '/__dev/insights/read': typeof Char91__devChar93InsightsReadRoute
   '/__dev/media/keys': typeof Char91__devChar93MediaKeysRoute
   '/__dev/media/link': typeof Char91__devChar93MediaLinkRoute
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
@@ -267,6 +275,7 @@ export interface FileRoutesByTo {
   '/__dev/fake-platform/calls': typeof Char91__devChar93FakePlatformCallsRoute
   '/__dev/fake-platform/faults': typeof Char91__devChar93FakePlatformFaultsRoute
   '/__dev/fake-platform/use': typeof Char91__devChar93FakePlatformUseRoute
+  '/__dev/insights/read': typeof Char91__devChar93InsightsReadRoute
   '/__dev/media/keys': typeof Char91__devChar93MediaKeysRoute
   '/__dev/media/link': typeof Char91__devChar93MediaLinkRoute
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
@@ -302,6 +311,7 @@ export interface FileRoutesById {
   '/__dev/fake-platform/calls': typeof Char91__devChar93FakePlatformCallsRoute
   '/__dev/fake-platform/faults': typeof Char91__devChar93FakePlatformFaultsRoute
   '/__dev/fake-platform/use': typeof Char91__devChar93FakePlatformUseRoute
+  '/__dev/insights/read': typeof Char91__devChar93InsightsReadRoute
   '/__dev/media/keys': typeof Char91__devChar93MediaKeysRoute
   '/__dev/media/link': typeof Char91__devChar93MediaLinkRoute
   '/__dev/timers/$name': typeof Char91__devChar93TimersNameRoute
@@ -337,6 +347,7 @@ export interface FileRouteTypes {
     | '/__dev/fake-platform/calls'
     | '/__dev/fake-platform/faults'
     | '/__dev/fake-platform/use'
+    | '/__dev/insights/read'
     | '/__dev/media/keys'
     | '/__dev/media/link'
     | '/__dev/timers/$name'
@@ -370,6 +381,7 @@ export interface FileRouteTypes {
     | '/__dev/fake-platform/calls'
     | '/__dev/fake-platform/faults'
     | '/__dev/fake-platform/use'
+    | '/__dev/insights/read'
     | '/__dev/media/keys'
     | '/__dev/media/link'
     | '/__dev/timers/$name'
@@ -404,6 +416,7 @@ export interface FileRouteTypes {
     | '/__dev/fake-platform/calls'
     | '/__dev/fake-platform/faults'
     | '/__dev/fake-platform/use'
+    | '/__dev/insights/read'
     | '/__dev/media/keys'
     | '/__dev/media/link'
     | '/__dev/timers/$name'
@@ -434,6 +447,7 @@ export interface RootRouteChildren {
   Char91__devChar93FakePlatformCallsRoute: typeof Char91__devChar93FakePlatformCallsRoute
   Char91__devChar93FakePlatformFaultsRoute: typeof Char91__devChar93FakePlatformFaultsRoute
   Char91__devChar93FakePlatformUseRoute: typeof Char91__devChar93FakePlatformUseRoute
+  Char91__devChar93InsightsReadRoute: typeof Char91__devChar93InsightsReadRoute
   Char91__devChar93MediaKeysRoute: typeof Char91__devChar93MediaKeysRoute
   Char91__devChar93MediaLinkRoute: typeof Char91__devChar93MediaLinkRoute
   Char91__devChar93TimersNameRoute: typeof Char91__devChar93TimersNameRoute
@@ -595,6 +609,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char91__devChar93FakePlatformUseRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/__dev/insights/read': {
+      id: '/__dev/insights/read'
+      path: '/__dev/insights/read'
+      fullPath: '/__dev/insights/read'
+      preLoaderRoute: typeof Char91__devChar93InsightsReadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/__dev/media/keys': {
       id: '/__dev/media/keys'
       path: '/__dev/media/keys'
@@ -727,6 +748,7 @@ const rootRouteChildren: RootRouteChildren = {
   Char91__devChar93FakePlatformFaultsRoute:
     Char91__devChar93FakePlatformFaultsRoute,
   Char91__devChar93FakePlatformUseRoute: Char91__devChar93FakePlatformUseRoute,
+  Char91__devChar93InsightsReadRoute: Char91__devChar93InsightsReadRoute,
   Char91__devChar93MediaKeysRoute: Char91__devChar93MediaKeysRoute,
   Char91__devChar93MediaLinkRoute: Char91__devChar93MediaLinkRoute,
   Char91__devChar93TimersNameRoute: Char91__devChar93TimersNameRoute,
