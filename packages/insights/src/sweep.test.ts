@@ -19,11 +19,13 @@ import { channelMetricsJobId } from "./channel-metrics-job";
 import { postMetricsJobId } from "./post-metrics-job";
 import {
 	getChannelPlan,
+	insertChannelPlan,
+	insertPostSamples,
 	listChannelSamples,
 	listPostSamples,
 } from "./sample-store";
 import { runMetricsSweep, type SweepOptions } from "./sweep";
-import { SAMPLE_KEYS } from "./sync-plan";
+import { nextHh07, SAMPLE_KEYS, type SampleKey } from "./sync-plan";
 
 const users = createTestUsers({
 	DATABASE_URL: env.DATABASE_URL,
@@ -106,10 +108,12 @@ async function publish(input: {
 	});
 }
 
-async function setup(options: { age?: number } = {}) {
+async function setup(
+	options: { age?: number; publishVia?: "api" | "buffer" } = {},
+) {
 	const user = await newWorkspace("alice");
-	const { channel } = await users.inRequest(() =>
-		fakeChannel(user.workspaceId),
+	const { channel, credentialId } = await users.inRequest(() =>
+		fakeChannel(user.workspaceId, { publishVia: options.publishVia ?? "api" }),
 	);
 	const publishedAt = new Date(Date.now() - (options.age ?? 3 * HOUR));
 	const postId = await publish({
@@ -117,11 +121,112 @@ async function setup(options: { age?: number } = {}) {
 		channelId: channel.id,
 		publishedAt,
 	});
-	return { workspaceId: user.workspaceId, channel, postId, publishedAt };
+	return {
+		workspaceId: user.workspaceId,
+		channel,
+		credentialId,
+		postId,
+		publishedAt,
+	};
 }
 
 const rowsOf = (workspaceId: string, postId: string) =>
 	users.inRequest(() => listPostSamples(workspaceId, postId));
+
+type Ctx = Awaited<ReturnType<typeof setup>>;
+
+type Seed = {
+	state: "pending" | "blocked";
+	dueAt: Date;
+	attempt?: number;
+	startedAt?: Date;
+};
+
+/**
+ * Four rows for the post written straight to the table, so the sweep plans nothing new for it. The
+ * keys in `rows` get the given state and dates; the other keys end `skipped`.
+ */
+async function seedPostRows(ctx: Ctx, rows: Partial<Record<SampleKey, Seed>>) {
+	await users.inRequest(async () => {
+		await insertPostSamples({
+			workspaceId: ctx.workspaceId,
+			postId: ctx.postId,
+			channelId: ctx.channel.id,
+			externalPostId: "seeded-post",
+			publishedAt: ctx.publishedAt,
+			samples: SAMPLE_KEYS.map((sampleKey) => ({
+				sampleKey,
+				dueAt: new Date(),
+			})),
+		});
+		for (const sampleKey of SAMPLE_KEYS) {
+			const seed = rows[sampleKey];
+			await getDb().query(
+				"UPDATE post_metric_sample SET state = $3, reason = $4, due_at = $5, attempt = $6, attempt_started_at = $7 WHERE post_id = $1 AND sample_key = $2",
+				seed
+					? [
+							ctx.postId,
+							sampleKey,
+							seed.state,
+							seed.state === "blocked" ? "reconnect_needed" : null,
+							seed.dueAt,
+							seed.attempt ?? 0,
+							seed.startedAt ?? seed.dueAt,
+						]
+					: [
+							ctx.postId,
+							sampleKey,
+							"skipped",
+							"unavailable",
+							new Date(),
+							0,
+							new Date(),
+						],
+			);
+		}
+	});
+}
+
+/** A plan row for the channel; with no `seed` it is healthy (pending, due in two hours). */
+async function seedPlan(ctx: Ctx, seed?: Seed) {
+	await users.inRequest(async () => {
+		await insertChannelPlan({
+			workspaceId: ctx.workspaceId,
+			channelId: ctx.channel.id,
+			dueAt: seed?.dueAt ?? new Date(Date.now() + 2 * HOUR),
+		});
+		if (!seed) return;
+		await getDb().query(
+			"UPDATE channel_metric_plan SET state = $2, reason = $3, due_at = $4, attempt = $5, attempt_started_at = $6 WHERE channel_id = $1",
+			[
+				ctx.channel.id,
+				seed.state,
+				seed.state === "blocked" ? "reconnect_needed" : null,
+				seed.dueAt,
+				seed.attempt ?? 0,
+				seed.startedAt ?? seed.dueAt,
+			],
+		);
+	});
+}
+
+const planOf = (ctx: Ctx) =>
+	users.inRequest(() => getChannelPlan(ctx.workspaceId, ctx.channel.id));
+
+const samplesCount = async (ctx: Ctx) =>
+	(
+		await users.inRequest(() =>
+			listChannelSamples(ctx.workspaceId, ctx.channel.id),
+		)
+	).length;
+
+const needsSignIn = (ctx: Ctx, status: "active" | "reconnect_needed") =>
+	users.inRequest(() =>
+		getDb().query("UPDATE provider_credential SET status = $2 WHERE id = $1", [
+			ctx.credentialId,
+			status,
+		]),
+	);
 
 const startedRunAts = () =>
 	parsed()
@@ -130,7 +235,7 @@ const startedRunAts = () =>
 
 describe("metrics sweep", () => {
 	it("plans an account chain and four readings for a new post, and a second sweep plans nothing", async () => {
-		const ctx = await setup();
+		const ctx = await setup({ age: 10 * 60_000 });
 		const result = await sweepOf([ctx.workspaceId]);
 		expect(result).toMatchObject({
 			channelPlans: 1,
@@ -430,5 +535,233 @@ describe("metrics sweep", () => {
 		);
 		expect(failure).toMatchObject({ workspaceId: alice.workspaceId });
 		expect(logs.join("\n")).not.toContain("boom");
+	});
+});
+
+/** Each sweep visits every workspace of the shared database, so a test with several sweeps needs room. */
+describe("metrics sweep restarts", { timeout: 300_000 }, () => {
+	it("restarts a blocked post row and a blocked plan row as the next attempt with a fresh window", async () => {
+		const ctx = await setup();
+		const now = new Date();
+		const dueAt = new Date(now.getTime() - 2 * HOUR);
+		await seedPostRows(ctx, { "1h": { state: "blocked", dueAt, attempt: 4 } });
+		await seedPlan(ctx, { state: "blocked", dueAt, attempt: 2 });
+
+		const result = await sweepOf([ctx.workspaceId], {}, now);
+		expect(result).toMatchObject({
+			restarted: 2,
+			tooLate: 0,
+			channelPlans: 0,
+			postRows: 0,
+			failedStarts: 0,
+		});
+		expect(parsed().find((line) => line.msg === "metrics_sweep")).toMatchObject(
+			{ restarted: 2, tooLate: 0 },
+		);
+		expect(
+			parsed().filter((line) => line.msg === "metrics_restarted"),
+		).toHaveLength(2);
+
+		const row = (await rowsOf(ctx.workspaceId, ctx.postId)).find(
+			(r) => r.sampleKey === "1h",
+		);
+		expect(row).toMatchObject({ state: "pending", reason: null, attempt: 5 });
+		expect(row?.dueAt.getTime()).toBe(dueAt.getTime());
+		expect(row?.attemptStartedAt.getTime()).toBe(now.getTime());
+		const plan = await planOf(ctx);
+		expect(plan).toMatchObject({ state: "pending", reason: null, attempt: 3 });
+		expect(plan?.dueAt.getTime()).toBe(nextHh07(now).getTime());
+		expect(plan?.attemptStartedAt.getTime()).toBe(now.getTime());
+		const started = startedRunAts();
+		expect(started).toHaveLength(2);
+		for (const runAt of started) {
+			expect(new Date(runAt).getTime()).toBe(nextHh07(now).getTime());
+		}
+		await expect(
+			workflows.POST_METRICS_WORKFLOW?.get(
+				postMetricsJobId(ctx.postId, "1h", 5),
+			),
+		).resolves.toBeDefined();
+	});
+
+	it("runs the restarted instances to done rows", async () => {
+		const ctx = await setup();
+		const now = new Date();
+		const dueAt = new Date(now.getTime() - 2 * HOUR);
+		await seedPostRows(ctx, { "1h": { state: "blocked", dueAt, attempt: 4 } });
+		await seedPlan(ctx, { state: "blocked", dueAt, attempt: 2 });
+		const postJob = await introspectWorkflowInstance(
+			workflows.POST_METRICS_WORKFLOW as Workflow,
+			postMetricsJobId(ctx.postId, "1h", 5),
+		);
+		const planJob = await introspectWorkflowInstance(
+			workflows.CHANNEL_METRICS_WORKFLOW as Workflow,
+			channelMetricsJobId(ctx.channel.id, 3),
+		);
+		try {
+			for (const job of [postJob, planJob]) {
+				await job.modify(async (m) => {
+					await m.disableSleeps();
+					await m.disableRetryDelays();
+				});
+			}
+			const result = await sweepOf([ctx.workspaceId], {}, now);
+			expect(result).toMatchObject({ restarted: 2, failedStarts: 0 });
+			await postJob.waitForStatus("complete");
+			await planJob.waitForStatus("complete");
+			expect(
+				(await rowsOf(ctx.workspaceId, ctx.postId)).find(
+					(r) => r.sampleKey === "1h",
+				),
+			).toMatchObject({ state: "done", attempt: 5, views: 100 });
+			expect(await planOf(ctx)).toMatchObject({
+				state: "pending",
+				attempt: 4,
+			});
+			expect(await samplesCount(ctx)).toBe(1);
+		} finally {
+			await postJob.dispose();
+			await planJob.dispose();
+		}
+	});
+
+	it("puts a row back unchanged when its new job does not start, and restarts it on the next sweep", async () => {
+		const ctx = await setup();
+		const now = new Date();
+		const dueAt = new Date(now.getTime() - 2 * HOUR);
+		await seedPostRows(ctx, { "1h": { state: "blocked", dueAt, attempt: 4 } });
+		await seedPlan(ctx, { state: "blocked", dueAt, attempt: 2 });
+		const rowsBefore = await rowsOf(ctx.workspaceId, ctx.postId);
+		const planBefore = await planOf(ctx);
+
+		const failed = await sweepOf(
+			[ctx.workspaceId],
+			{ channelType: "no-such-job", postType: "no-such-job" },
+			now,
+		);
+		expect(failed).toMatchObject({ restarted: 0, failedStarts: 2 });
+		expect(await rowsOf(ctx.workspaceId, ctx.postId)).toEqual(rowsBefore);
+		expect(await planOf(ctx)).toEqual(planBefore);
+		expect(
+			parsed().filter((line) => line.msg === "metrics_start_failed"),
+		).toHaveLength(2);
+
+		const retried = await sweepOf([ctx.workspaceId], {}, now);
+		expect(retried).toMatchObject({ restarted: 2, failedStarts: 0 });
+		expect(await planOf(ctx)).toMatchObject({ state: "pending", attempt: 3 });
+	});
+
+	it("ends a blocked row more than seven days past due as skipped / too_late, and restarts one six days past due", async () => {
+		const ctx = await setup();
+		const now = new Date();
+		await seedPostRows(ctx, {
+			"1h": { state: "blocked", dueAt: new Date(now.getTime() - 8 * DAY) },
+			"24h": { state: "blocked", dueAt: new Date(now.getTime() - 6 * DAY) },
+		});
+		await seedPlan(ctx);
+
+		const result = await sweepOf([ctx.workspaceId], {}, now);
+		expect(result).toMatchObject({ restarted: 1, tooLate: 1, failedStarts: 0 });
+		const rows = await rowsOf(ctx.workspaceId, ctx.postId);
+		expect(rows.find((r) => r.sampleKey === "1h")).toMatchObject({
+			state: "skipped",
+			reason: "too_late",
+			attempt: 0,
+		});
+		expect(rows.find((r) => r.sampleKey === "24h")).toMatchObject({
+			state: "pending",
+			reason: null,
+			attempt: 1,
+		});
+		expect(parsed().find((line) => line.msg === "metrics_sweep")).toMatchObject(
+			{ restarted: 1, tooLate: 1 },
+		);
+		expect(
+			parsed().filter((line) => line.msg === "metrics_too_late"),
+		).toHaveLength(1);
+
+		const again = await sweepOf([ctx.workspaceId], {}, now);
+		expect(again).toMatchObject({ restarted: 0, tooLate: 0 });
+	});
+
+	it("restarts a pending row that lost its instance more than seven days ago, once, and leaves newer ones", async () => {
+		const ctx = await setup();
+		const now = new Date();
+		const old = new Date(now.getTime() - 8 * DAY);
+		await seedPostRows(ctx, {
+			"1h": { state: "pending", dueAt: old },
+			"24h": { state: "pending", dueAt: new Date(now.getTime() - 6 * DAY) },
+			"7d": {
+				state: "pending",
+				dueAt: old,
+				startedAt: new Date(now.getTime() - DAY),
+			},
+		});
+		await seedPlan(ctx, { state: "pending", dueAt: old, attempt: 7 });
+
+		const first = await sweepOf([ctx.workspaceId], {}, now);
+		expect(first).toMatchObject({ restarted: 2, tooLate: 0, failedStarts: 0 });
+		const rows = await rowsOf(ctx.workspaceId, ctx.postId);
+		expect(rows.find((r) => r.sampleKey === "1h")).toMatchObject({
+			state: "pending",
+			attempt: 1,
+		});
+		expect(
+			rows.find((r) => r.sampleKey === "1h")?.attemptStartedAt.getTime(),
+		).toBe(now.getTime());
+		expect(rows.find((r) => r.sampleKey === "24h")).toMatchObject({
+			attempt: 0,
+		});
+		expect(rows.find((r) => r.sampleKey === "7d")).toMatchObject({
+			attempt: 0,
+		});
+		const plan = await planOf(ctx);
+		expect(plan).toMatchObject({ state: "pending", attempt: 8 });
+		expect(plan?.dueAt.getTime()).toBe(nextHh07(now).getTime());
+
+		const second = await sweepOf([ctx.workspaceId], {}, now);
+		expect(second).toMatchObject({ restarted: 0, tooLate: 0 });
+		expect(
+			(await rowsOf(ctx.workspaceId, ctx.postId)).find(
+				(r) => r.sampleKey === "1h",
+			),
+		).toMatchObject({ attempt: 1 });
+		expect(await planOf(ctx)).toMatchObject({ attempt: 8 });
+	});
+
+	it("leaves blocked rows of a Buffer channel alone", async () => {
+		const ctx = await setup({ publishVia: "buffer" });
+		const now = new Date();
+		const dueAt = new Date(now.getTime() - 2 * HOUR);
+		await seedPostRows(ctx, { "1h": { state: "blocked", dueAt } });
+		await seedPlan(ctx, { state: "blocked", dueAt });
+		const rowsBefore = await rowsOf(ctx.workspaceId, ctx.postId);
+		const planBefore = await planOf(ctx);
+
+		const result = await sweepOf([ctx.workspaceId], {}, now);
+		expect(result).toMatchObject({ restarted: 0, tooLate: 0 });
+		expect(await rowsOf(ctx.workspaceId, ctx.postId)).toEqual(rowsBefore);
+		expect(await planOf(ctx)).toEqual(planBefore);
+	});
+
+	it("waits while the account needs a new sign-in, and restarts the rows once it is active again", async () => {
+		const ctx = await setup();
+		const now = new Date();
+		const dueAt = new Date(now.getTime() - 2 * HOUR);
+		await seedPostRows(ctx, { "1h": { state: "blocked", dueAt } });
+		await seedPlan(ctx, { state: "blocked", dueAt });
+		await needsSignIn(ctx, "reconnect_needed");
+		const rowsBefore = await rowsOf(ctx.workspaceId, ctx.postId);
+		const planBefore = await planOf(ctx);
+
+		const waiting = await sweepOf([ctx.workspaceId], {}, now);
+		expect(waiting).toMatchObject({ restarted: 0, tooLate: 0 });
+		expect(await rowsOf(ctx.workspaceId, ctx.postId)).toEqual(rowsBefore);
+		expect(await planOf(ctx)).toEqual(planBefore);
+
+		await needsSignIn(ctx, "active");
+		const resumed = await sweepOf([ctx.workspaceId], {}, now);
+		expect(resumed).toMatchObject({ restarted: 2 });
+		expect(await planOf(ctx)).toMatchObject({ state: "pending", attempt: 1 });
 	});
 });

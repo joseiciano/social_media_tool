@@ -19,8 +19,17 @@ import {
 	deleteUnstartedPostSample,
 	insertChannelPlan,
 	insertPostSamples,
+	listRestartableChannelPlans,
+	listRestartablePostSamples,
+	restartChannelPlan,
+	restartPostSample,
+	skipBlockedPostSampleTooLate,
+	undoRestartChannelPlan,
+	undoRestartPostSample,
 } from "./sample-store";
 import {
+	BLOCKED_TOO_LATE_DAYS,
+	DEAD_AFTER_DAYS,
 	LATE_GRACE_MS,
 	nextHh07,
 	SAMPLE_AGE_MS,
@@ -44,6 +53,8 @@ export type SweepCounts = {
 	workspaces: number;
 	channelPlans: number;
 	postRows: number;
+	restarted: number;
+	tooLate: number;
 	failedStarts: number;
 	failedWorkspaces: number;
 };
@@ -56,6 +67,11 @@ const dbConfig = (env: Env): DbConfig => ({
 });
 
 type Counts = Omit<SweepCounts, "workspaces" | "failedWorkspaces">;
+
+type MetricsChannels = Map<
+	string,
+	{ channel: ChannelRef; platform: PlatformId }
+>;
 
 /** The direct channels of a workspace whose adapter gives metrics, with the platform the plan is keyed by. */
 function metricsChannels(
@@ -101,7 +117,7 @@ async function start(
 
 async function planChannels(
 	workspaceId: string,
-	channels: Map<string, { channel: ChannelRef; platform: PlatformId }>,
+	channels: MetricsChannels,
 	now: Date,
 	type: string,
 	counts: Counts,
@@ -140,7 +156,7 @@ async function planChannels(
 
 async function planPosts(
 	workspaceId: string,
-	channels: Map<string, { channel: ChannelRef; platform: PlatformId }>,
+	channels: MetricsChannels,
 	now: Date,
 	type: string,
 	counts: Counts,
@@ -206,9 +222,141 @@ async function planPosts(
 }
 
 /**
+ * Restarts the rows a job cannot move by itself. A `blocked` post row whose channel is direct and
+ * `active` again restarts as the next attempt (`due_at` is kept), unless its `due_at` is more than
+ * `BLOCKED_TOO_LATE_DAYS` ago: it ends `skipped` / `too_late`. A `pending` row whose
+ * `greatest(due_at, attempt_started_at)` is more than `DEAD_AFTER_DAYS` ago lost its instance and
+ * restarts the same way. The plan row of a channel restarts with `due_at` at the next `hh:07`.
+ * Every change is a guarded `UPDATE`; a start that fails puts the row back.
+ */
+async function restartRows(
+	workspaceId: string,
+	channels: MetricsChannels,
+	now: Date,
+	types: { channelType: string; postType: string },
+	counts: Counts,
+): Promise<void> {
+	if (channels.size === 0) return;
+	const deadBefore = new Date(now.getTime() - DEAD_AFTER_DAYS * DAY_MS);
+	const lateBefore = new Date(now.getTime() - BLOCKED_TOO_LATE_DAYS * DAY_MS);
+	const runAt = nextHh07(now);
+	const resumable = (channelId: string): boolean =>
+		channels.get(channelId)?.channel.status === "active";
+
+	for (const plan of await listRestartableChannelPlans(
+		workspaceId,
+		deadBefore,
+	)) {
+		if (!channels.has(plan.channelId)) continue;
+		if (plan.state === "blocked" && !resumable(plan.channelId)) continue;
+		if (!(await restartChannelPlan(plan, runAt, now))) continue;
+		const attempt = plan.attempt + 1;
+		const platform = channels.get(plan.channelId)?.platform;
+		const started = await start(
+			types.channelType,
+			{ workspaceId, channelId: plan.channelId, attempt },
+			{
+				id: channelMetricsJobId(plan.channelId, attempt, types.channelType),
+				runAt,
+			},
+		);
+		if (started === null) {
+			counts.restarted += 1;
+			logSweepEvent("metrics_restarted", {
+				workspaceId,
+				channelId: plan.channelId,
+				attempt,
+				...(platform ? { platform } : {}),
+			});
+		} else {
+			await undoRestartChannelPlan(plan);
+			logSweepEvent(
+				"metrics_start_failed",
+				{
+					workspaceId,
+					channelId: plan.channelId,
+					attempt,
+					...(platform ? { platform } : {}),
+					error: started,
+				},
+				"error",
+			);
+			counts.failedStarts += 1;
+		}
+	}
+
+	for (const row of await listRestartablePostSamples(workspaceId, deadBefore)) {
+		const target = channels.get(row.channelId);
+		if (!target) continue;
+		const key = {
+			workspaceId,
+			postId: row.postId,
+			sampleKey: row.sampleKey,
+		};
+		if (row.state === "blocked") {
+			if (!resumable(row.channelId)) continue;
+			if (row.dueAt.getTime() < lateBefore.getTime()) {
+				if (
+					await skipBlockedPostSampleTooLate({ ...key, attempt: row.attempt })
+				) {
+					counts.tooLate += 1;
+					logSweepEvent("metrics_too_late", {
+						...key,
+						channelId: row.channelId,
+						attempt: row.attempt,
+						reason: "too_late",
+						...(target ? { platform: target.platform } : {}),
+					});
+				}
+				continue;
+			}
+		}
+		const full = { ...row, workspaceId };
+		if (!(await restartPostSample(full, now))) continue;
+		const attempt = row.attempt + 1;
+		const started = await start(
+			types.postType,
+			{ workspaceId, postId: row.postId, sampleKey: row.sampleKey, attempt },
+			{
+				id: postMetricsJobId(
+					row.postId,
+					row.sampleKey,
+					attempt,
+					types.postType,
+				),
+				runAt,
+			},
+		);
+		if (started === null) {
+			counts.restarted += 1;
+			logSweepEvent("metrics_restarted", {
+				...key,
+				channelId: row.channelId,
+				attempt,
+				...(target ? { platform: target.platform } : {}),
+			});
+		} else {
+			await undoRestartPostSample(full);
+			logSweepEvent(
+				"metrics_start_failed",
+				{
+					...key,
+					channelId: row.channelId,
+					attempt,
+					...(target ? { platform: target.platform } : {}),
+					error: started,
+				},
+				"error",
+			);
+			counts.failedStarts += 1;
+		}
+	}
+}
+
+/**
  * The hourly sweep. Visits every workspace that is not under deletion: plans the follower chain of
  * each direct account that gives metrics, then the missing readings of its posts sent through the
- * platform's API, and starts their jobs. A start that fails removes its row, and the next sweep
+ * platform's API, and starts their jobs, then restarts blocked and lost rows. A start that fails removes its row, and the next sweep
  * plans it again. An error in one workspace is logged and the sweep goes on. This is the only
  * scheduled Postgres access of the module.
  */
@@ -225,6 +373,8 @@ export async function runMetricsSweep(
 		workspaces: 0,
 		channelPlans: 0,
 		postRows: 0,
+		restarted: 0,
+		tooLate: 0,
 		failedStarts: 0,
 		failedWorkspaces: 0,
 	};
@@ -235,7 +385,13 @@ export async function runMetricsSweep(
 		const workspaceIds = result.rows.map((row) => WorkspaceRow.parse(row).id);
 		for (const workspaceId of workspaceIds) {
 			totals.workspaces += 1;
-			const counts: Counts = { channelPlans: 0, postRows: 0, failedStarts: 0 };
+			const counts: Counts = {
+				channelPlans: 0,
+				postRows: 0,
+				restarted: 0,
+				tooLate: 0,
+				failedStarts: 0,
+			};
 			try {
 				const channels = metricsChannels(
 					await channelsOf(workspaceId),
@@ -244,6 +400,13 @@ export async function runMetricsSweep(
 				);
 				await planChannels(workspaceId, channels, now, channelType, counts);
 				await planPosts(workspaceId, channels, now, postType, counts);
+				await restartRows(
+					workspaceId,
+					channels,
+					now,
+					{ channelType, postType },
+					counts,
+				);
 			} catch (error) {
 				totals.failedWorkspaces += 1;
 				logSweepEvent(
@@ -257,6 +420,8 @@ export async function runMetricsSweep(
 			}
 			totals.channelPlans += counts.channelPlans;
 			totals.postRows += counts.postRows;
+			totals.restarted += counts.restarted;
+			totals.tooLate += counts.tooLate;
 			totals.failedStarts += counts.failedStarts;
 		}
 	});
@@ -264,6 +429,8 @@ export async function runMetricsSweep(
 		workspaces: totals.workspaces,
 		channelPlans: totals.channelPlans,
 		postRows: totals.postRows,
+		restarted: totals.restarted,
+		tooLate: totals.tooLate,
 		failedStarts: totals.failedStarts,
 		failedWorkspaces: totals.failedWorkspaces,
 	});

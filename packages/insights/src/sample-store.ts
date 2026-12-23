@@ -458,3 +458,142 @@ export async function deleteUnstartedPostSample(
 	);
 	return result.rowCount === 1;
 }
+
+/** A `blocked` row, or a `pending` row that has not moved for too long, that the sweep may restart. */
+export type RestartablePostSample = {
+	postId: string;
+	sampleKey: SampleKey;
+	channelId: string;
+	state: "pending" | "blocked";
+	reason: string | null;
+	dueAt: Date;
+	attempt: number;
+	attemptStartedAt: Date;
+};
+
+const RestartableRow = z.object({
+	post_id: z.uuid(),
+	sample_key: z.enum(SAMPLE_KEYS),
+	channel_id: z.uuid(),
+	state: z.enum(["pending", "blocked"]),
+	reason: z.string().nullable(),
+	due_at: z.date(),
+	attempt: z.number().int(),
+	attempt_started_at: z.date(),
+});
+
+/**
+ * Needs a DB scope. The rows of a workspace the sweep may restart: every `blocked` row, and every
+ * `pending` row whose `greatest(due_at, attempt_started_at)` is before `deadBefore`.
+ */
+export async function listRestartablePostSamples(
+	workspaceId: string,
+	deadBefore: Date,
+): Promise<RestartablePostSample[]> {
+	const result = await getDb().query(
+		"SELECT post_id, sample_key, channel_id, state, reason, due_at, attempt, attempt_started_at FROM post_metric_sample WHERE workspace_id = $1 AND (state = 'blocked' OR (state = 'pending' AND greatest(due_at, attempt_started_at) < $2)) ORDER BY due_at, post_id, sample_key",
+		[workspaceId, deadBefore],
+	);
+	return result.rows.map((raw) => {
+		const row = RestartableRow.parse(raw);
+		return {
+			postId: row.post_id,
+			sampleKey: row.sample_key,
+			channelId: row.channel_id,
+			state: row.state,
+			reason: row.reason,
+			dueAt: row.due_at,
+			attempt: row.attempt,
+			attemptStartedAt: row.attempt_started_at,
+		};
+	});
+}
+
+/** Needs a DB scope. Guarded by state and attempt: a `blocked` row more than seven days past its original `due_at` ends `skipped` / `too_late`. True when changed. */
+export async function skipBlockedPostSampleTooLate(input: {
+	workspaceId: string;
+	postId: string;
+	sampleKey: SampleKey;
+	attempt: number;
+}): Promise<boolean> {
+	const result = await getDb().query(
+		"UPDATE post_metric_sample SET state = 'skipped', reason = 'too_late' WHERE workspace_id = $1 AND post_id = $2 AND sample_key = $3 AND attempt = $4 AND state = 'blocked'",
+		[input.workspaceId, input.postId, input.sampleKey, input.attempt],
+	);
+	return result.rowCount === 1;
+}
+
+/** Needs a DB scope. One guarded `UPDATE`: the row (still the one read) becomes `pending` at the next attempt, fresh window, `due_at` unchanged. True when this call restarted it. */
+export async function restartPostSample(
+	row: RestartablePostSample & { workspaceId: string },
+	now: Date,
+): Promise<boolean> {
+	const result = await getDb().query(
+		"UPDATE post_metric_sample SET state = 'pending', reason = NULL, attempt = attempt + 1, attempt_started_at = $6 WHERE workspace_id = $1 AND post_id = $2 AND sample_key = $3 AND attempt = $4 AND state = $5",
+		[row.workspaceId, row.postId, row.sampleKey, row.attempt, row.state, now],
+	);
+	return result.rowCount === 1;
+}
+
+/** Needs a DB scope. Undo of `restartPostSample` when the new job did not start: guarded by the restarted attempt. */
+export async function undoRestartPostSample(
+	row: RestartablePostSample & { workspaceId: string },
+): Promise<boolean> {
+	const result = await getDb().query(
+		"UPDATE post_metric_sample SET state = $5, reason = $6, attempt = $4, attempt_started_at = $7 WHERE workspace_id = $1 AND post_id = $2 AND sample_key = $3 AND attempt = $4 + 1 AND state = 'pending'",
+		[
+			row.workspaceId,
+			row.postId,
+			row.sampleKey,
+			row.attempt,
+			row.state,
+			row.reason,
+			row.attemptStartedAt,
+		],
+	);
+	return result.rowCount === 1;
+}
+
+/** Needs a DB scope. The plan rows of a workspace the sweep may restart: every `blocked` row and every dead `pending` row. */
+export async function listRestartableChannelPlans(
+	workspaceId: string,
+	deadBefore: Date,
+): Promise<ChannelMetricPlan[]> {
+	const result = await getDb().query(
+		"SELECT channel_id, workspace_id, state, reason, due_at, attempt, attempt_started_at FROM channel_metric_plan WHERE workspace_id = $1 AND (state = 'blocked' OR (state = 'pending' AND greatest(due_at, attempt_started_at) < $2)) ORDER BY channel_id",
+		[workspaceId, deadBefore],
+	);
+	return result.rows.map(planOf);
+}
+
+/** Needs a DB scope. One guarded `UPDATE`: the plan row (still the one read) becomes `pending` at the next attempt with `due_at` and `attempt_started_at` as given. True when this call restarted it. */
+export async function restartChannelPlan(
+	plan: ChannelMetricPlan,
+	dueAt: Date,
+	now: Date,
+): Promise<boolean> {
+	const result = await getDb().query(
+		"UPDATE channel_metric_plan SET state = 'pending', reason = NULL, due_at = $5, attempt = attempt + 1, attempt_started_at = $6, updated_at = now() WHERE workspace_id = $1 AND channel_id = $2 AND attempt = $3 AND state = $4",
+		[plan.workspaceId, plan.channelId, plan.attempt, plan.state, dueAt, now],
+	);
+	return result.rowCount === 1;
+}
+
+/** Needs a DB scope. Undo of `restartChannelPlan` when the new job did not start: guarded by the restarted attempt. */
+export async function undoRestartChannelPlan(
+	plan: ChannelMetricPlan,
+): Promise<boolean> {
+	const result = await getDb().query(
+		"UPDATE channel_metric_plan SET state = $4, reason = $5, due_at = $6, attempt = $3, attempt_started_at = $7, updated_at = now() WHERE workspace_id = $1 AND channel_id = $2 AND attempt = $3 + 1 AND state = 'pending'",
+		[
+			plan.workspaceId,
+			plan.channelId,
+			plan.attempt,
+			plan.state,
+			plan.reason,
+			plan.dueAt,
+			plan.attemptStartedAt,
+		],
+	);
+	return result.rowCount === 1;
+}

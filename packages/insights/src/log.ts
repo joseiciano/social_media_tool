@@ -36,6 +36,10 @@ type SweepLogFields = {
 	postRows?: number;
 	failedStarts?: number;
 	failedWorkspaces?: number;
+	restarted?: number;
+	tooLate?: number;
+	attempt?: number;
+	reason?: string;
 	error?: string;
 };
 
@@ -43,6 +47,8 @@ type SweepLogFields = {
 export function logSweepEvent(
 	msg:
 		| "metrics_planned"
+		| "metrics_restarted"
+		| "metrics_too_late"
 		| "metrics_sweep"
 		| "metrics_sweep_workspace_failed"
 		| "metrics_start_failed",
