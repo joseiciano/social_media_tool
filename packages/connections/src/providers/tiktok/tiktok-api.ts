@@ -119,6 +119,12 @@ export async function reasonOf(
 	}
 }
 
+/** A reason that is safe to log or put in a message: one plain snake_case word, else `other`. TikTok's text is free-form. */
+export function plainReason(reason: string | undefined): string {
+	if (reason === undefined) return "none";
+	return /^[a-z0-9_]{1,64}$/.test(reason) ? reason : "other";
+}
+
 function retryAfterOf(headers: Headers): number {
 	const after = Number(headers.get("retry-after"));
 	if (headers.get("retry-after") && Number.isFinite(after) && after > 0) {

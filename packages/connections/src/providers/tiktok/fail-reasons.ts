@@ -4,6 +4,7 @@ import {
 	ReconnectNeededError,
 	type TypedError,
 } from "../../errors";
+import { plainReason } from "./tiktok-api";
 
 const CHECK_TIKTOK = "Check TikTok before you retry.";
 
@@ -51,10 +52,10 @@ export function failureOfReason(
 		});
 	}
 	ctx.log("tiktok_fail_reason_unknown", {
-		reason: reason?.slice(0, 64) ?? "none",
+		reason: plainReason(reason),
 	});
 	return new PermanentError({
-		message: `TikTok failed the post: ${reason ?? "no reason"}.`,
+		message: `TikTok failed the post: ${plainReason(reason)}.`,
 		userMessage: reason?.startsWith("spam_risk") ? GENERIC_SPAM_RISK : GENERIC,
 	});
 }
