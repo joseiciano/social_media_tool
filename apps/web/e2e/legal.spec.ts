@@ -87,6 +87,23 @@ test("/privacy and /terms load with no session and show the operator", async ({
 	}
 });
 
+test("/privacy says which metrics are read, how often, and when they are deleted", async ({
+	page,
+}) => {
+	await page.goto("/privacy");
+	const main = page.getByRole("main");
+	for (const text of [
+		"About 1 hour, 1 day, 7 days and 30 days after a post goes out, we read its view, like, comment and share counts.",
+		"we also read the watch time, the average view duration and the share of the video that people watched, and the audience of your channel by age group and gender.",
+		"These are aggregate figures from YouTube. No viewer is identified.",
+		"We read the follower count of each account every day (every week for X).",
+		"This history is kept until you disconnect the account, and then it is deleted at once, or until you delete your account.",
+		"A platform's own rules on stored data also apply. For YouTube, see the YouTube API Services Terms of Service.",
+	]) {
+		await expect(main).toContainText(text);
+	}
+});
+
 for (const path of [
 	"/sign-in",
 	"/sign-up",

@@ -46,6 +46,11 @@ export {
 	type SkipReason,
 } from "./read-metrics";
 export {
+	ReadNowInput,
+	type ReadNowOptions,
+	startReadingNow,
+} from "./read-now";
+export {
 	Audience,
 	type ChannelMetricPlan,
 	type ChannelReading,
