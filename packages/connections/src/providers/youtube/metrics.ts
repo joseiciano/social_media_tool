@@ -128,7 +128,11 @@ async function readVideoAnalytics(
 	>
 > {
 	const today = pacificDate(ctx.now());
-	const published = publishedAt?.slice(0, 10);
+	const publishedTime = publishedAt ? new Date(publishedAt) : null;
+	const published =
+		publishedTime && !Number.isNaN(publishedTime.getTime())
+			? pacificDate(publishedTime)
+			: undefined;
 	const startDate =
 		published && /^\d{4}-\d{2}-\d{2}$/.test(published) && published <= today
 			? published

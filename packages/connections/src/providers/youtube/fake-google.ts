@@ -239,8 +239,14 @@ export function createFakeGoogle(options: FakeGoogleOptions = {}): FakeGoogle {
 			const id = (url.searchParams.get("filters") ?? "").replace("video==", "");
 			const values = options.analyticsVideos?.[id];
 			return Response.json({
-				columnHeaders: metrics.map((name) => ({ name })),
-				...(values ? { rows: [metrics.map((name) => values[name] ?? 0)] } : {}),
+				columnHeaders: [...metrics].reverse().map((name) => ({ name })),
+				...(values
+					? {
+							rows: [
+								[...metrics].reverse().map((name) => values[name] ?? null),
+							],
+						}
+					: {}),
 			});
 		}
 		if (url.origin + url.pathname === CHANNELS_URL) {

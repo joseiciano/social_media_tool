@@ -169,6 +169,61 @@ describe("fetchPostMetrics", () => {
 		expect((error as RetryableError).retryAfterSeconds).toBe(12 * 3600);
 	});
 
+	it("reads columns by header name and keeps a null cell null", async () => {
+		const google = createFakeGoogle({
+			videoStatistics: { a: {} },
+			analyticsVideos: { a: { shares: 0, averageViewDuration: 9 } as never },
+		});
+		const [post] = await fetchPostMetrics(
+			youtubeCtx({ fetch: google.fetch }),
+			youtubeCred(),
+			["a"],
+		);
+		expect([
+			post?.shares,
+			post?.watchMinutes,
+			post?.averageViewSeconds,
+		]).toEqual([0, null, 9]);
+	});
+
+	it("uses the Pacific publish date as the start date", async () => {
+		const google = createFakeGoogle({
+			videoStatistics: { a: {} },
+			videoPublishedAt: { a: "2026-11-01T03:00:00Z" },
+		});
+		await fetchPostMetrics(
+			youtubeCtx({
+				fetch: google.fetch,
+				now: () => new Date("2026-12-10T20:00:00Z"),
+			}),
+			youtubeCred(),
+			["a"],
+		);
+		const call = google.calls.find((c) => c.url.startsWith(ANALYTICS_URL));
+		expect(new URL(call?.url ?? "").searchParams.get("startDate")).toBe(
+			"2026-10-31",
+		);
+	});
+
+	it.each([
+		[401, undefined, ReconnectNeededError],
+		[400, "badRequest", PermanentError],
+		[503, undefined, RetryableError],
+	] as const)(
+		"maps Analytics status %s to a typed error",
+		async (status, reason, type) => {
+			const google = createFakeGoogle({
+				videoStatistics: { a: {} },
+				analyticsFailure: { status, reason },
+			});
+			await expect(
+				fetchPostMetrics(youtubeCtx({ fetch: google.fetch }), youtubeCred(), [
+					"a",
+				]),
+			).rejects.toBeInstanceOf(type);
+		},
+	);
+
 	it("makes no call for no ids", async () => {
 		const google = createFakeGoogle();
 		expect(
