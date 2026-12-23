@@ -159,6 +159,7 @@ function InsightsPage() {
 				generatedAt={data.generatedAt}
 			/>
 			<PostTable
+				key={`${profile}-${range}`}
 				posts={data.posts}
 				channels={data.channels}
 				profiles={profiles}

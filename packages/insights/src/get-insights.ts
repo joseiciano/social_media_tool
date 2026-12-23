@@ -146,6 +146,17 @@ export async function listLatestPostReadings(
 
 const MINUTE_MS = 60_000;
 
+/** A link from a vendor is kept only when it is an http or https address. */
+export function webUrlOrNull(value: string | null): string | null {
+	if (value === null) return null;
+	try {
+		const { protocol } = new URL(value);
+		return protocol === "http:" || protocol === "https:" ? value : null;
+	} catch {
+		return null;
+	}
+}
+
 /** The `YYYY-MM-DD` day of a time in the zone `offsetMinutes` east of UTC. */
 export function localDayOf(timeMs: number, offsetMinutes: number): string {
 	return new Date(timeMs + offsetMinutes * MINUTE_MS)
@@ -267,7 +278,7 @@ export async function getInsights(
 				caption: post.caption,
 				publishedAt: post.publishedAt.toISOString(),
 				publishDay: localDayOf(post.publishedAt.getTime(), tzOffsetMinutes),
-				externalUrl: post.externalUrl,
+				externalUrl: webUrlOrNull(post.externalUrl),
 				publishedVia: direct ? "api" : "buffer",
 				hasReading: reading !== undefined,
 				views: reading?.views ?? null,

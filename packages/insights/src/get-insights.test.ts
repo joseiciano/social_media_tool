@@ -6,7 +6,7 @@ import { fakeChannel } from "@app/scheduler/testing";
 import { createTestUsers } from "@app/testing";
 import { createProfile, ProfileNotFoundError } from "@app/workspace";
 import { afterAll, describe, expect, it } from "vitest";
-import { getInsights, POSTS_PER_RANGE_CAP } from "./get-insights";
+import { getInsights, POSTS_PER_RANGE_CAP, webUrlOrNull } from "./get-insights";
 import { finishPostSample, insertPostSamples } from "./sample-store";
 
 const users = createTestUsers({
@@ -606,5 +606,36 @@ describe("getInsights posts and chart days", () => {
 			expect(result.posts).toHaveLength(POSTS_PER_RANGE_CAP);
 			expect(result.capped).toBe(true);
 		});
+	});
+});
+
+describe("getInsights post rows, isolation and links", () => {
+	it("keeps another workspace's posts out and keeps only web links", async () => {
+		const alice = await users.create("alice");
+		const bob = await users.create("bob");
+		await users.inRequest(async () => {
+			const a = await fakeChannel(alice.workspaceId);
+			const b = await fakeChannel(bob.workspaceId);
+			await publish(alice.workspaceId, a.channel.id, 1);
+			await publish(bob.workspaceId, b.channel.id, 1, {
+				readings: [reading(5, 1, 1)],
+			});
+			const result = await ask(alice.workspaceId, { tzOffsetMinutes: 330 });
+			expect(result.posts).toHaveLength(1);
+			expect(result.posts[0]).toMatchObject({
+				hasReading: false,
+				views: null,
+				likes: null,
+				comments: null,
+			});
+			expect(result.days.reduce((n, d) => n + d.posts, 0)).toBe(1);
+			expect(result.days.find((d) => d.posts > 0)?.views).toBeNull();
+		});
+		expect(webUrlOrNull("https://example.test/p")).toBe(
+			"https://example.test/p",
+		);
+		expect(webUrlOrNull("javascript:alert(1)")).toBeNull();
+		expect(webUrlOrNull("not a url")).toBeNull();
+		expect(webUrlOrNull(null)).toBeNull();
 	});
 });
