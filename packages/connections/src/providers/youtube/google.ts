@@ -17,6 +17,8 @@ export const TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 export const CHANNELS_URL = "https://www.googleapis.com/youtube/v3/channels";
 export const VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos";
+export const ANALYTICS_URL =
+	"https://youtubeanalytics.googleapis.com/v2/reports";
 export const UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos";
 
 /** The only hosts a call may reach. Every URL in this folder is a fixed constant; this is a second guard. */
