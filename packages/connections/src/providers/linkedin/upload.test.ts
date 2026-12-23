@@ -57,7 +57,7 @@ function harness(
 			steps.push(name);
 			for (let attempt = 0; ; attempt++) {
 				try {
-					return await fn();
+					return structuredClone(await fn());
 				} catch (error) {
 					if (!(error instanceof RetryableError) || attempt >= retries) {
 						throw error;
@@ -329,6 +329,10 @@ describe("upload URL checks", () => {
 		[
 			"user info",
 			"https://user:pw@www.linkedin.com/dms-uploads/fake-video-01/1",
+		],
+		[
+			"the sign-in path on www.linkedin.com",
+			"https://www.linkedin.com/oauth/v2/x",
 		],
 		["a port", "https://www.linkedin.com:8443/dms-uploads/fake-video-01/1"],
 		["no URL at all", "not a url"],

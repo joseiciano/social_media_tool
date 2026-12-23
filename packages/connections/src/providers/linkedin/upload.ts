@@ -46,7 +46,9 @@ export function assertUploadUrl(value: string): string {
 		!LINKEDIN_UPLOAD_HOSTS.has(target.hostname) ||
 		target.username !== "" ||
 		target.password !== "" ||
-		target.port !== ""
+		target.port !== "" ||
+		(target.hostname === "www.linkedin.com" &&
+			!target.pathname.startsWith("/dms-uploads/"))
 	) {
 		throw refused(
 			"The upload address from LinkedIn is not a LinkedIn upload address.",
