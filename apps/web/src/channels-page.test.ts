@@ -271,6 +271,7 @@ describe("buildChannelsPage", () => {
 			"linkedin",
 			"x",
 			"tiktok",
+			"buffer",
 		]);
 	});
 });

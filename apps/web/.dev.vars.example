@@ -35,3 +35,6 @@ BLUESKY_CLIENT_PRIVATE_JWK='{"kty":"EC","crv":"P-256","x":"Q-azCPnCXk6zp2aTIuKBd
 # TIKTOK_CLIENT_SECRET=fake-tiktok-client-secret
 # Set to 1 only after TikTok has audited the app for public posts.
 # TIKTOK_AUDITED=1
+# Buffer is off until both values are set, and the real Buffer adapter is used only when DEV_ROUTES is not 1 (with DEV_ROUTES=1 the Fake Buffer is used and these are ignored).
+# BUFFER_CLIENT_ID=fake-buffer-client-id
+# BUFFER_CLIENT_SECRET=fake-buffer-client-secret

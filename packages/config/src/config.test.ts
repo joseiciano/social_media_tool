@@ -566,3 +566,50 @@ describe("TikTok app", () => {
 		},
 	);
 });
+
+describe("Buffer app", () => {
+	it("is a provider secret group of the client id and the client secret", () => {
+		expect(providerSecretGroups).toContainEqual({
+			provider: "buffer",
+			keys: ["BUFFER_CLIENT_ID", "BUFFER_CLIENT_SECRET"],
+		});
+	});
+
+	it.each([
+		["web", webEnvSchema, webEnv],
+		["jobs", jobsEnvSchema, jobsEnv],
+	] as const)(
+		"%s: accepts none, both and an empty pair",
+		(worker, schema, makeEnv) => {
+			expect(() => checkEnv(worker, schema, makeEnv())).not.toThrow();
+			expect(() =>
+				checkEnv(worker, schema, {
+					...makeEnv(),
+					BUFFER_CLIENT_ID: "",
+					BUFFER_CLIENT_SECRET: "",
+				}),
+			).not.toThrow();
+			expect(() =>
+				checkEnv(worker, schema, {
+					...makeEnv(),
+					BUFFER_CLIENT_ID: "id",
+					BUFFER_CLIENT_SECRET: "secret",
+				}),
+			).not.toThrow();
+		},
+	);
+
+	it.each([
+		["web", webEnvSchema, webEnv],
+		["jobs", jobsEnvSchema, jobsEnv],
+	] as const)(
+		"%s: BUFFER_CLIENT_ID alone fails and names the other",
+		(worker, schema, makeEnv) => {
+			expect(
+				missingOf(() =>
+					checkEnv(worker, schema, { ...makeEnv(), BUFFER_CLIENT_ID: "id" }),
+				),
+			).toEqual(["BUFFER_CLIENT_SECRET"]);
+		},
+	);
+});

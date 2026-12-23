@@ -53,6 +53,10 @@ export const webEnvSchema = z.object({
 	TIKTOK_CLIENT_SECRET: optionalVar(),
 	/** `1` once TikTok has audited the app for public posts. Same value on both Workers. */
 	TIKTOK_AUDITED: optionalVar(),
+	/** The Buffer app client id. Set with `BUFFER_CLIENT_SECRET` or not at all. Same value on both Workers. Ignored when `DEV_ROUTES` is `1`. */
+	BUFFER_CLIENT_ID: optionalVar(),
+	/** The Buffer app client secret. Same value on both Workers. */
+	BUFFER_CLIENT_SECRET: optionalVar(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),

@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { fakeBufferAdapter } from "./providers/fake-buffer/adapter";
 import { getAdapter, listProviders, UnknownProviderError } from "./registry";
 
 const on = { ...env, DEV_ROUTES: "1" };
@@ -16,6 +17,7 @@ describe("provider registry", () => {
 			"linkedin",
 			"x",
 			"tiktok",
+			"buffer",
 		]);
 		expect(() => getAdapter("fake", { ...env, DEV_ROUTES: "0" })).toThrow(
 			UnknownProviderError,
@@ -25,13 +27,54 @@ describe("provider registry", () => {
 		);
 	});
 
-	it("has the fake Buffer adapter only when DEV_ROUTES is 1", () => {
-		expect(getAdapter("buffer", on).id).toBe("buffer");
-		expect(listProviders(on).map((p) => p.id)).toContain("buffer");
-		expect(listProviders(off).map((p) => p.id)).not.toContain("buffer");
-		expect(() => getAdapter("buffer", off)).toThrow(UnknownProviderError);
-		expect(() => getAdapter("buffer", { ...env, DEV_ROUTES: "0" })).toThrow(
-			UnknownProviderError,
+	it("lists exactly one Buffer adapter: the Fake Buffer with DEV_ROUTES=1, the real one without it", () => {
+		expect(getAdapter("buffer", on)).toBe(fakeBufferAdapter);
+		expect(listProviders(on).filter((p) => p.id === "buffer")).toHaveLength(1);
+		expect(listProviders(on).find((p) => p.id === "buffer")?.platforms).toEqual(
+			["fake"],
+		);
+		for (const worker of [
+			off,
+			{ ...env, DEV_ROUTES: "0" },
+			{ ...env, DEV_ROUTES: "true" },
+		]) {
+			const real = getAdapter("buffer", worker as Env);
+			expect(real).not.toBe(fakeBufferAdapter);
+			expect(real.platforms).toEqual([
+				"x",
+				"linkedin",
+				"tiktok",
+				"bluesky",
+				"youtube",
+			]);
+			expect(
+				listProviders(worker as Env).filter((p) => p.id === "buffer"),
+			).toHaveLength(1);
+			expect(listProviders(worker as Env).map((p) => p.id)).not.toContain(
+				"fake",
+			);
+		}
+	});
+
+	it("ignores the Buffer keys with DEV_ROUTES=1", () => {
+		const keyed = {
+			...on,
+			BUFFER_CLIENT_ID: "id",
+			BUFFER_CLIENT_SECRET: "s",
+		} as Env;
+		expect(getAdapter("buffer", keyed)).toBe(fakeBufferAdapter);
+	});
+
+	it("lists the real Buffer as not configured without both keys", () => {
+		const buffer = (overrides: Partial<Env>) =>
+			listProviders({ ...off, ...overrides } as Env).find(
+				(entry) => entry.id === "buffer",
+			)?.configured;
+		expect(buffer({})).toBe(false);
+		expect(buffer({ BUFFER_CLIENT_ID: "id" })).toBe(false);
+		expect(buffer({ BUFFER_CLIENT_SECRET: "s" })).toBe(false);
+		expect(buffer({ BUFFER_CLIENT_ID: "id", BUFFER_CLIENT_SECRET: "s" })).toBe(
+			true,
 		);
 	});
 
