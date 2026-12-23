@@ -324,3 +324,87 @@ export function followersPointTitle(entry: {
 }): string {
 	return `${dayLabelWithYear(entry.day)}: ${formatCount(entry.followers)} ${entry.followers === 1 ? "follower" : "followers"}`;
 }
+
+export const YOUTUBE_TITLE = "YouTube";
+export const YOUTUBE_TILE_LABELS = {
+	watchTime: "Watch time",
+	averageDuration: "Average view duration",
+	averageViewed: "Average viewed",
+} as const;
+export const AUDIENCE_HIDDEN_TEXT =
+	"YouTube hides audience figures below its privacy thresholds.";
+export const AUDIENCE_NONE_TEXT = "No audience reading yet.";
+
+/** Watch time as hours and minutes ("12 h 5 min", "45 min"); a missing figure is a dash. */
+export function formatWatchTime(minutes: number | null): string {
+	if (minutes === null) return NO_NUMBER;
+	const total = Math.round(minutes);
+	const hours = Math.floor(total / 60);
+	const rest = total % 60;
+	if (hours === 0) return `${rest} min`;
+	return `${hours.toLocaleString("en-US")} h ${rest} min`;
+}
+
+/** A duration in whole seconds as m:ss ("3:07"); a missing figure is a dash. */
+export function formatDuration(seconds: number | null): string {
+	if (seconds === null) return NO_NUMBER;
+	const total = Math.round(seconds);
+	const rest = total % 60;
+	return `${Math.floor(total / 60)}:${String(rest).padStart(2, "0")}`;
+}
+
+/** A percent with at most one decimal ("42.5%"); a missing figure is a dash. */
+export function formatPercent(value: number | null): string {
+	if (value === null) return NO_NUMBER;
+	return `${formatDecimal(value)}%`;
+}
+
+export const AUDIENCE_GENDERS = ["female", "male", "user_specified"] as const;
+export type AudienceGender = (typeof AUDIENCE_GENDERS)[number];
+export const GENDER_LABELS: Record<AudienceGender, string> = {
+	female: "Female",
+	male: "Male",
+	user_specified: "User specified",
+};
+
+/** "age25-34" and "25-34" read "25-34"; "age65-" reads "65+". */
+export function ageGroupLabel(ageGroup: string): string {
+	const bare = ageGroup.replace(/^age/i, "");
+	return bare.endsWith("-") ? `${bare.slice(0, -1)}+` : bare;
+}
+
+export type AudienceRow = {
+	ageGroup: string;
+	label: string;
+	cells: Record<AudienceGender, number | null>;
+};
+
+/**
+ * Pivots audience rows into one row per age group (youngest first) and a column per gender.
+ * A gender YouTube gave no row for is null; a gender outside the three columns is left out.
+ */
+export function audienceTable(
+	audience: readonly { ageGroup: string; gender: string; percent: number }[],
+): AudienceRow[] {
+	const rows = new Map<string, AudienceRow>();
+	for (const entry of audience) {
+		const gender = AUDIENCE_GENDERS.find((g) => g === entry.gender);
+		if (gender === undefined) continue;
+		const row = rows.get(entry.ageGroup) ?? {
+			ageGroup: entry.ageGroup,
+			label: ageGroupLabel(entry.ageGroup),
+			cells: { female: null, male: null, user_specified: null },
+		};
+		row.cells[gender] = entry.percent;
+		rows.set(entry.ageGroup, row);
+	}
+	const start = (row: AudienceRow) => Number.parseInt(row.label, 10) || 0;
+	return [...rows.values()].sort((a, b) => start(a) - start(b));
+}
+
+/** The heading of a channel's audience table. `dayText` is the sample's day, already worded. */
+export function audienceTitle(dayText: string | null): string {
+	return dayText === null
+		? "Audience, last 28 days"
+		: `Audience, last 28 days (as of ${dayText})`;
+}

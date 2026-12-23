@@ -249,7 +249,7 @@ export async function addLinkNoteFor(
 export async function addChannelFor(
 	email: string,
 	options: {
-		platform: "tiktok" | "linkedin" | "x";
+		platform: "tiktok" | "linkedin" | "x" | "youtube";
 		handle: string;
 		profile?: string;
 		reconnect?: boolean;
@@ -490,6 +490,26 @@ export async function addChannelSampleFor(
 			FROM channel c JOIN workspace w ON w.id = c.workspace_id JOIN "user" u ON u.id = w.owner_user_id
 			WHERE u.email = $1 AND c.handle = $2`,
 			[email, handle, sample.capturedAt, sample.followers],
+		);
+	});
+}
+
+/** An account sample with an audience, as the metrics job writes it for a YouTube channel. */
+export async function addChannelAudienceFor(
+	email: string,
+	handle: string,
+	sample: {
+		capturedAt: Date;
+		audience: { ageGroup: string; gender: string; percent: number }[];
+	},
+): Promise<void> {
+	await withStepDb(dbConfig, async () => {
+		await getDb().query(
+			`INSERT INTO channel_metric_sample (workspace_id, channel_id, day, captured_at, followers, audience)
+			SELECT c.workspace_id, c.id, $3::timestamptz::date, $3, 100, $4::jsonb
+			FROM channel c JOIN workspace w ON w.id = c.workspace_id JOIN "user" u ON u.id = w.owner_user_id
+			WHERE u.email = $1 AND c.handle = $2`,
+			[email, handle, sample.capturedAt, JSON.stringify(sample.audience)],
 		);
 	});
 }

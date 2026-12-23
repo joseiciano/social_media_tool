@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+	ageGroupLabel,
+	audienceTable,
+	audienceTitle,
 	barTitle,
 	changeText,
 	chartLabel,
@@ -10,6 +13,9 @@ import {
 	followersLineLabel,
 	followersPointTitle,
 	formatCount,
+	formatDuration,
+	formatPercent,
+	formatWatchTime,
 	hasWatchFigures,
 	NO_NUMBER,
 	rangeAnnouncement,
@@ -187,6 +193,40 @@ describe("history texts", () => {
 		);
 		expect(followersPointTitle({ day: "2026-12-20", followers: 1350 })).toBe(
 			"Dec 20, 2026: 1,350 followers",
+		);
+	});
+});
+
+describe("youtube figures", () => {
+	it("words watch time, duration and percent, with a dash for a missing figure", () => {
+		expect(formatWatchTime(null)).toBe(NO_NUMBER);
+		expect(formatWatchTime(0)).toBe("0 min");
+		expect(formatWatchTime(45)).toBe("45 min");
+		expect(formatWatchTime(125.4)).toBe("2 h 5 min");
+		expect(formatDuration(null)).toBe(NO_NUMBER);
+		expect(formatDuration(187)).toBe("3:07");
+		expect(formatDuration(59.6)).toBe("1:00");
+		expect(formatPercent(null)).toBe(NO_NUMBER);
+		expect(formatPercent(42.54)).toBe("42.5%");
+	});
+
+	it("pivots the audience into age rows and gender columns, youngest first", () => {
+		expect(ageGroupLabel("age65-")).toBe("65+");
+		expect(ageGroupLabel("age25-34")).toBe("25-34");
+		const rows = audienceTable([
+			{ ageGroup: "age65-", gender: "male", percent: 4 },
+			{ ageGroup: "age18-24", gender: "female", percent: 30 },
+			{ ageGroup: "age18-24", gender: "user_specified", percent: 1 },
+			{ ageGroup: "age18-24", gender: "other", percent: 9 },
+		]);
+		expect(rows.map((row) => row.label)).toEqual(["18-24", "65+"]);
+		expect(rows[0]?.cells).toEqual({
+			female: 30,
+			male: null,
+			user_specified: 1,
+		});
+		expect(audienceTitle("Dec 18, 2026")).toBe(
+			"Audience, last 28 days (as of Dec 18, 2026)",
 		);
 	});
 });
