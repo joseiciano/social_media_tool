@@ -212,6 +212,9 @@ importers:
 
   packages/channel-stats:
     dependencies:
+      '@app/insights':
+        specifier: workspace:*
+        version: link:../insights
       '@app/scheduler':
         specifier: workspace:*
         version: link:../scheduler

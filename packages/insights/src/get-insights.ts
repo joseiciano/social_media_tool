@@ -1,8 +1,18 @@
-import { listChannels } from "@app/connections";
+import {
+	type ChannelRef,
+	getAdapter,
+	listChannels,
+	type PlatformId,
+} from "@app/connections";
 import { getDb } from "@app/db";
 import { listPublishedPosts, type PublishedPost } from "@app/scheduler";
 import { assertProfileInWorkspace } from "@app/workspace";
 import { z } from "zod";
+import {
+	latestSyncByChannel,
+	listFollowers,
+	listPausedChannels,
+} from "./channel-rows";
 import { type RangeDays, RangeDaysSchema, type TileKey } from "./format";
 
 export const POSTS_PER_RANGE_CAP = 1000;
@@ -24,13 +34,41 @@ export type InsightsTile = {
 	previous: number | null;
 };
 
+/**
+ * One row of the By channel table. `kind` says what the row shows: `numbers` (the counts, with
+ * `paused` when the sign-in needs renewing), or one sentence for a Buffer channel, a platform
+ * with no metrics, or an account with no reading yet. A missing number is null, never 0.
+ */
+export type InsightsChannel = {
+	channelId: string;
+	profileId: string | null;
+	platform: PlatformId;
+	handle: string;
+	kind: "numbers" | "buffer" | "unavailable" | "first_sync";
+	paused: boolean;
+	views: number | null;
+	likes: number | null;
+	comments: number | null;
+	followers: number | null;
+	/** Latest minus earliest follower count in the range; null with fewer than 2 samples. */
+	followersChange: number | null;
+	/** ISO time of the latest sample of the channel's posts and account. */
+	lastSyncAt: string | null;
+};
+
+export type InsightsDeps = {
+	env: Env;
+	adapterOf?: typeof getAdapter;
+};
+
 export type InsightsResult = {
 	rangeDays: RangeDays;
 	/** Filled by the By post ticket. */
 	posts: never[];
 	tiles: InsightsTile[];
-	/** Filled by the By channel ticket. */
-	channels: never[];
+	channels: InsightsChannel[];
+	/** The time the numbers were read, ISO. "Last sync" ages are measured against it. */
+	generatedAt: string;
 	/** More than 1000 posts in a range: only the newest 1000 are counted. */
 	capped: boolean;
 };
@@ -87,12 +125,13 @@ function sumOf(values: (number | null)[]): number | null {
  * Needs a DB scope. The tiles of the Insights page for the workspace: totals of the latest readings
  * of the posts published in the last `rangeDays` days and in the `rangeDays` days before, on the
  * profile's channels (every channel for "all"). Views, likes and comments count posts on direct
- * channels only; a total where no post gave a value is null. Rejects with `ProfileNotFoundError`
- * for a profile id that is not in the workspace.
+ * channels only; a total where no post gave a value is null. `channels` has one row per channel of
+ * the profile. Rejects with `ProfileNotFoundError` for a profile id that is not in the workspace.
  */
 export async function getInsights(
 	input: GetInsightsInput,
-	now: Date = new Date(),
+	now: Date,
+	deps: InsightsDeps,
 ): Promise<InsightsResult> {
 	const { workspaceId, profile, rangeDays } = GetInsightsInput.parse(input);
 	if (profile !== "all") await assertProfileInWorkspace(workspaceId, profile);
@@ -131,10 +170,20 @@ export async function getInsights(
 				.filter(isDirect)
 				.map((post) => readings.get(post.postId)?.[key] ?? null),
 		);
+	const channelRows = await buildChannelRows({
+		workspaceId,
+		channels,
+		current: current.filter(isDirect),
+		readings,
+		rangeStart: new Date(rangeStart),
+		rangeDays,
+		deps,
+	});
 	return {
 		rangeDays,
 		posts: [],
-		channels: [],
+		channels: channelRows,
+		generatedAt: now.toISOString(),
 		tiles: [
 			{
 				key: "views",
@@ -155,4 +204,85 @@ export async function getInsights(
 		],
 		capped,
 	};
+}
+
+/** Whether the channel's adapter gives metrics. An adapter that is not listed counts as no metrics. */
+function givesMetrics(channel: ChannelRef, deps: InsightsDeps): boolean {
+	try {
+		return (deps.adapterOf ?? getAdapter)(channel.provider, deps.env)
+			.capabilities.metrics;
+	} catch {
+		return false;
+	}
+}
+
+async function buildChannelRows(args: {
+	workspaceId: string;
+	channels: ChannelRef[];
+	current: PublishedPost[];
+	readings: Map<string, Counts>;
+	rangeStart: Date;
+	rangeDays: RangeDays;
+	deps: InsightsDeps;
+}): Promise<InsightsChannel[]> {
+	const { workspaceId, channels } = args;
+	const reading = channels.filter(
+		(channel) =>
+			channel.publishVia === "api" && givesMetrics(channel, args.deps),
+	);
+	const ids = reading.map((channel) => channel.id);
+	const [synced, followers, paused] = await Promise.all([
+		latestSyncByChannel(workspaceId, ids),
+		listFollowers(workspaceId, ids, args.rangeStart),
+		listPausedChannels(workspaceId, ids),
+	]);
+	const postsOf = new Map<string, PublishedPost[]>();
+	for (const post of args.current) {
+		postsOf.set(post.channelId, [...(postsOf.get(post.channelId) ?? []), post]);
+	}
+	const base = (channel: ChannelRef) => ({
+		channelId: channel.id,
+		profileId: channel.profileId,
+		platform: channel.platform,
+		handle: channel.handle,
+		paused: false,
+		views: null,
+		likes: null,
+		comments: null,
+		followers: null,
+		followersChange: null,
+		lastSyncAt: null,
+	});
+	return channels.map((channel): InsightsChannel => {
+		if (channel.publishVia === "buffer") {
+			return { ...base(channel), kind: "buffer" };
+		}
+		if (!givesMetrics(channel, args.deps)) {
+			return { ...base(channel), kind: "unavailable" };
+		}
+		const lastSync = synced.get(channel.id);
+		const isPaused =
+			channel.status === "reconnect_needed" || paused.has(channel.id);
+		if (!lastSync && !isPaused) {
+			return { ...base(channel), kind: "first_sync" };
+		}
+		const total = (key: keyof Counts) =>
+			sumOf(
+				(postsOf.get(channel.id) ?? []).map(
+					(post) => args.readings.get(post.postId)?.[key] ?? null,
+				),
+			);
+		const count = followers.get(channel.id);
+		return {
+			...base(channel),
+			kind: "numbers",
+			paused: isPaused,
+			views: total("views"),
+			likes: total("likes"),
+			comments: total("comments"),
+			followers: count?.current ?? null,
+			followersChange: count?.change ?? null,
+			lastSyncAt: lastSync?.toISOString() ?? null,
+		};
+	});
 }

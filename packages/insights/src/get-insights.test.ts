@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { getAdapter, type ProviderAdapter } from "@app/connections";
 import { getDb } from "@app/db";
 import { claimPost, insertPost, markPublished } from "@app/scheduler";
 import { fakeChannel } from "@app/scheduler/testing";
@@ -104,7 +105,11 @@ const reading = (
 
 const ask = (
 	workspaceId: string,
-	extra: { profile?: string; rangeDays?: 7 | 30 | 90 } = {},
+	extra: {
+		profile?: string;
+		rangeDays?: 7 | 30 | 90;
+		adapterOf?: typeof getAdapter;
+	} = {},
 ) =>
 	getInsights(
 		{
@@ -114,6 +119,7 @@ const ask = (
 			tzOffsetMinutes: 0,
 		},
 		NOW,
+		{ env, adapterOf: extra.adapterOf },
 	);
 
 const values = (result: Awaited<ReturnType<typeof ask>>) =>
@@ -266,16 +272,225 @@ describe("getInsights", () => {
 						tzOffsetMinutes: 900,
 					},
 					NOW,
+					{ env },
 				),
 			).rejects.toThrow();
 			await expect(
-				getInsights({
-					workspaceId: alice.workspaceId,
-					profile: "all",
-					rangeDays: 14 as 7,
-					tzOffsetMinutes: 0,
-				}),
+				getInsights(
+					{
+						workspaceId: alice.workspaceId,
+						profile: "all",
+						rangeDays: 14 as 7,
+						tzOffsetMinutes: 0,
+					},
+					NOW,
+					{ env },
+				),
 			).rejects.toThrow();
+		});
+	});
+});
+
+async function addSample(
+	workspaceId: string,
+	channelId: string,
+	at: Date,
+	followers: number | null,
+) {
+	await getDb().query(
+		"INSERT INTO channel_metric_sample (workspace_id, channel_id, day, captured_at, followers) VALUES ($1, $2, $3, $4, $5)",
+		[workspaceId, channelId, at.toISOString().slice(0, 10), at, followers],
+	);
+}
+
+const withoutMetrics = (id: string, e: typeof env): ProviderAdapter => ({
+	...getAdapter(id as "fake", e),
+	capabilities: { ...getAdapter(id as "fake", e).capabilities, metrics: false },
+});
+
+describe("getInsights channel rows", () => {
+	it("sums the latest readings of the range per channel and counts the followers and their change", async () => {
+		const alice = await users.create("alice");
+		await users.inRequest(async () => {
+			const { channel } = await fakeChannel(alice.workspaceId);
+			await publish(alice.workspaceId, channel.id, 2, {
+				readings: [reading(10, 1, null)],
+			});
+			await publish(alice.workspaceId, channel.id, 3, {
+				readings: [reading(5, null, null)],
+			});
+			await publish(alice.workspaceId, channel.id, 40, {
+				readings: [reading(900, 90, 9)],
+			});
+			await addSample(alice.workspaceId, channel.id, daysAgo(40), 100);
+			await addSample(alice.workspaceId, channel.id, daysAgo(20), 1000);
+			await addSample(alice.workspaceId, channel.id, daysAgo(1), 1055);
+			const result = await ask(alice.workspaceId);
+			expect(result.channels).toHaveLength(1);
+			expect(result.channels[0]).toMatchObject({
+				channelId: channel.id,
+				kind: "numbers",
+				paused: false,
+				views: 15,
+				likes: 1,
+				comments: null,
+				followers: 1055,
+				followersChange: 55,
+				lastSyncAt: NOW.toISOString(),
+			});
+			expect(result.generatedAt).toBe(NOW.toISOString());
+			const week = await ask(alice.workspaceId, { rangeDays: 7 });
+			expect(week.channels[0]).toMatchObject({
+				followers: 1055,
+				followersChange: null,
+			});
+		});
+	});
+
+	it("keeps a missing follower count a null and a last sync from posts alone", async () => {
+		const alice = await users.create("alice");
+		await users.inRequest(async () => {
+			const { channel } = await fakeChannel(alice.workspaceId);
+			await publish(alice.workspaceId, channel.id, 2, {
+				readings: [reading(4, 0, 0)],
+			});
+			const [row] = (await ask(alice.workspaceId)).channels;
+			expect(row).toMatchObject({
+				kind: "numbers",
+				views: 4,
+				likes: 0,
+				followers: null,
+				followersChange: null,
+				lastSyncAt: NOW.toISOString(),
+			});
+		});
+	});
+
+	it("gives a Buffer channel, a channel without metrics and a new account their own rows", async () => {
+		const alice = await users.create("alice");
+		await users.inRequest(async () => {
+			const direct = await fakeChannel(alice.workspaceId);
+			const buffer = await fakeChannel(alice.workspaceId, {
+				publishVia: "buffer",
+			});
+			await publish(alice.workspaceId, buffer.channel.id, 1, {
+				via: "buffer",
+				readings: [reading(900, 90, 9)],
+			});
+			await addSample(alice.workspaceId, buffer.channel.id, daysAgo(1), 77);
+			const rows = Object.fromEntries(
+				(await ask(alice.workspaceId)).channels.map((row) => [
+					row.channelId,
+					row,
+				]),
+			);
+			expect(rows[direct.channel.id]).toMatchObject({
+				kind: "first_sync",
+				views: null,
+				followers: null,
+				lastSyncAt: null,
+			});
+			expect(rows[buffer.channel.id]).toMatchObject({
+				kind: "buffer",
+				views: null,
+				followers: null,
+				lastSyncAt: null,
+			});
+			const noMetrics = await ask(alice.workspaceId, {
+				adapterOf: (id, e) => withoutMetrics(id, e),
+			});
+			const unavailable = noMetrics.channels.find(
+				(row) => row.channelId === direct.channel.id,
+			);
+			expect(unavailable).toMatchObject({ kind: "unavailable" });
+			const unconfigured = await ask(alice.workspaceId, {
+				adapterOf: () => {
+					throw new Error("not listed");
+				},
+			});
+			expect(
+				unconfigured.channels.find((row) => row.channelId === direct.channel.id)
+					?.kind,
+			).toBe("unavailable");
+		});
+	});
+
+	it("keeps the last numbers of an account that needs a sign-in, from the status or a blocked row", async () => {
+		const alice = await users.create("alice");
+		await users.inRequest(async () => {
+			const status = await fakeChannel(alice.workspaceId);
+			const blocked = await fakeChannel(alice.workspaceId);
+			const fresh = await fakeChannel(alice.workspaceId);
+			for (const ctx of [status, blocked]) {
+				await publish(alice.workspaceId, ctx.channel.id, 2, {
+					readings: [reading(20, 2, 1)],
+				});
+				await addSample(alice.workspaceId, ctx.channel.id, daysAgo(1), 50);
+			}
+			await getDb().query(
+				"UPDATE provider_credential SET status = 'reconnect_needed' WHERE id = $1",
+				[status.credentialId],
+			);
+			await getDb().query(
+				"INSERT INTO channel_metric_plan (channel_id, workspace_id, state, reason, due_at) VALUES ($1, $2, 'blocked', 'reconnect_needed', $3)",
+				[blocked.channel.id, alice.workspaceId, NOW],
+			);
+			await getDb().query(
+				"INSERT INTO channel_metric_plan (channel_id, workspace_id, state, reason, due_at) VALUES ($1, $2, 'blocked', 'buffer', $3)",
+				[fresh.channel.id, alice.workspaceId, NOW],
+			);
+			const rows = Object.fromEntries(
+				(await ask(alice.workspaceId)).channels.map((row) => [
+					row.channelId,
+					row,
+				]),
+			);
+			for (const ctx of [status, blocked]) {
+				expect(rows[ctx.channel.id]).toMatchObject({
+					kind: "numbers",
+					paused: true,
+					views: 20,
+					followers: 50,
+				});
+			}
+			expect(rows[fresh.channel.id]).toMatchObject({
+				kind: "first_sync",
+				paused: false,
+			});
+		});
+	});
+
+	it("follows the profile of the channel and never shows another workspace's channel", async () => {
+		const alice = await users.create("alice");
+		const bob = await users.create("bob");
+		await users.inRequest(async () => {
+			const first = await fakeChannel(alice.workspaceId);
+			const second = await fakeChannel(alice.workspaceId);
+			const other = await fakeChannel(bob.workspaceId);
+			const cooking = await createProfile(alice.workspaceId, {
+				name: "Cooking",
+			});
+			await addSample(alice.workspaceId, second.channel.id, daysAgo(1), 9);
+			await addSample(bob.workspaceId, other.channel.id, daysAgo(1), 9999);
+			await getDb().query("UPDATE channel SET profile_id = $2 WHERE id = $1", [
+				second.channel.id,
+				cooking.id,
+			]);
+			const ids = (r: Awaited<ReturnType<typeof ask>>) =>
+				r.channels.map((row) => row.channelId).sort();
+			expect(ids(await ask(alice.workspaceId))).toEqual(
+				[first.channel.id, second.channel.id].sort(),
+			);
+			const inCooking = await ask(alice.workspaceId, { profile: cooking.id });
+			expect(inCooking.channels).toHaveLength(1);
+			expect(inCooking.channels[0]).toMatchObject({
+				channelId: second.channel.id,
+				profileId: cooking.id,
+				followers: 9,
+			});
+			expect(
+				ids(await ask(alice.workspaceId, { profile: cooking.id })),
+			).not.toContain(first.channel.id);
 		});
 	});
 });

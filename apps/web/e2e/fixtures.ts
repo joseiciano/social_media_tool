@@ -253,6 +253,8 @@ export async function addChannelFor(
 		handle: string;
 		profile?: string;
 		reconnect?: boolean;
+		/** A Buffer channel: its credential is a Buffer one. */
+		via?: "buffer";
 	},
 ): Promise<string> {
 	return withStepDb(dbConfig, async () => {
@@ -272,7 +274,7 @@ export async function addChannelFor(
 			VALUES (gen_random_uuid(), $1, $2, $3, $4, '\\x00', 'e2e') RETURNING id`,
 			[
 				row.workspace_id,
-				options.platform,
+				options.via === "buffer" ? "buffer" : options.platform,
 				options.handle,
 				options.reconnect ? "reconnect_needed" : "active",
 			],
@@ -280,13 +282,14 @@ export async function addChannelFor(
 		const channel = await getDb().query(
 			`INSERT INTO channel (id, workspace_id, profile_id, platform, external_account_id, handle,
 				display_name, publish_via, credential_id, vendor_channel_id)
-			VALUES (gen_random_uuid(), $1, $2, $3, $4, $4, $4, 'api', $5, $4) RETURNING id`,
+			VALUES (gen_random_uuid(), $1, $2, $3, $4, $4, $4, $6, $5, $4) RETURNING id`,
 			[
 				row.workspace_id,
 				row.profile_id,
 				options.platform,
 				options.handle,
 				credential.rows[0]?.id,
+				options.via === "buffer" ? "buffer" : "api",
 			],
 		);
 		return String(channel.rows[0]?.id);
@@ -460,15 +463,33 @@ export async function addReadingFor(
 		likes: number | null;
 		comments: number | null;
 	},
+	capturedAt: Date = new Date(),
 ): Promise<void> {
 	await withStepDb(dbConfig, async () => {
 		await getDb().query(
 			`INSERT INTO post_metric_sample (post_id, sample_key, workspace_id, channel_id, external_post_id,
 				published_at, due_at, state, attempt, attempt_started_at, captured_at, views, likes, comments)
 			SELECT p.id, '1h', p.workspace_id, p.channel_id, p.external_post_id, p.published_at, p.published_at,
-				'done', 0, now(), now(), $2, $3, $4
+				'done', 0, now(), $5, $2, $3, $4
 			FROM post p WHERE p.id = $1`,
-			[postId, reading.views, reading.likes, reading.comments],
+			[postId, reading.views, reading.likes, reading.comments, capturedAt],
+		);
+	});
+}
+
+/** An account sample of the channel with this handle, as the metrics job writes it. */
+export async function addChannelSampleFor(
+	email: string,
+	handle: string,
+	sample: { followers: number | null; capturedAt: Date },
+): Promise<void> {
+	await withStepDb(dbConfig, async () => {
+		await getDb().query(
+			`INSERT INTO channel_metric_sample (workspace_id, channel_id, day, captured_at, followers)
+			SELECT c.workspace_id, c.id, $3::timestamptz::date, $3, $4
+			FROM channel c JOIN workspace w ON w.id = c.workspace_id JOIN "user" u ON u.id = w.owner_user_id
+			WHERE u.email = $1 AND c.handle = $2`,
+			[email, handle, sample.capturedAt, sample.followers],
 		);
 	});
 }
