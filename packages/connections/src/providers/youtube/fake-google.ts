@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { READONLY_SCOPE, UPLOAD_SCOPE } from "./authorize";
-import { AUTH_URL, CHANNELS_URL, REVOKE_URL, TOKEN_URL } from "./google";
+import {
+	AUTH_URL,
+	CHANNELS_URL,
+	REVOKE_URL,
+	TOKEN_URL,
+	VIDEOS_URL,
+} from "./google";
 
 export type FakeChannel = { id: string; title: string; customUrl?: string };
 
@@ -39,6 +45,15 @@ export type FakeGoogleOptions = {
 	noChannels?: boolean;
 	/** Answer the channels call with a redirect. */
 	channelsRedirect?: boolean;
+	/** `statistics` of the channel in the channels answer (counts are strings, as Google sends them). */
+	channelStatistics?: {
+		subscriberCount?: string;
+		hiddenSubscriberCount?: boolean;
+	};
+	/** Videos the `videos.list` call knows: id -> `statistics` (a missing id is not returned). */
+	videoStatistics?: Record<string, Record<string, string>>;
+	/** Answer the `videos.list` call with this status and reason. */
+	videosFailure?: { status: number; reason?: string };
 };
 
 export type FakeGoogleCall = {
@@ -158,6 +173,27 @@ export function createFakeGoogle(options: FakeGoogleOptions = {}): FakeGoogle {
 			}
 			return new Response(null, { status: 200 });
 		}
+		if (url.origin + url.pathname === VIDEOS_URL) {
+			if (options.videosFailure) {
+				return Response.json(
+					{
+						error: {
+							errors: [
+								{ reason: options.videosFailure.reason ?? "backendError" },
+							],
+						},
+					},
+					{ status: options.videosFailure.status },
+				);
+			}
+			const known = options.videoStatistics ?? {};
+			const ids = (url.searchParams.get("id") ?? "").split(",");
+			return Response.json({
+				items: ids
+					.filter((id) => id in known)
+					.map((id) => ({ id, statistics: known[id] })),
+			});
+		}
 		if (url.origin + url.pathname === CHANNELS_URL) {
 			if (options.channelsRedirect) {
 				return new Response(null, {
@@ -191,6 +227,9 @@ export function createFakeGoogle(options: FakeGoogleOptions = {}): FakeGoogle {
 							title: channel.title,
 							...(channel.customUrl ? { customUrl: channel.customUrl } : {}),
 						},
+						...(options.channelStatistics
+							? { statistics: options.channelStatistics }
+							: {}),
 						status: {
 							privacyStatus: "public",
 							...(options.longUploadsStatus
