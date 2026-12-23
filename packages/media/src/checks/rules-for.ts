@@ -1,6 +1,7 @@
 import {
 	getAdapter,
 	listProviders,
+	PermanentError,
 	type PlatformId,
 	providerDisplayName,
 	UnknownProviderError,
@@ -27,7 +28,11 @@ export function rulesFor(
 			platform,
 		);
 	} catch (error) {
-		if (error instanceof UnknownProviderError) return undefined;
+		if (
+			error instanceof UnknownProviderError ||
+			(via === "buffer" && error instanceof PermanentError)
+		)
+			return undefined;
 		throw error;
 	}
 }
