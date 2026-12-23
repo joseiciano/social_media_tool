@@ -18,6 +18,7 @@ export const GRANTED_SCOPES = "openid,profile,w_member_social";
 export const FAKE_EXPIRES_IN = 5_183_999;
 
 export const FAKE_VIDEO_URN = "urn:li:video:fakeVideo01";
+export const FAKE_POST_URN = "urn:li:share:7000000000000000001";
 export const FAKE_UPLOAD_TOKEN = "fake-upload-token-secret";
 export const FAKE_PART_BYTES = 4 * 1024 * 1024;
 const UPLOAD_HOST = "https://www.linkedin.com";
@@ -46,8 +47,20 @@ export type FakeVideoOptions = {
 	noEtag?: boolean;
 };
 
+export type FakePostOptions = {
+	/** Answers `POST /rest/posts`; return `undefined` to let the fake create the post. */
+	create?: () => FakeFailure | undefined;
+	/** Creates the post but answers `201` without `x-restli-id`. */
+	noId?: boolean;
+	/** Creates the post, then loses the answer (a network failure). */
+	lostAnswer?: boolean;
+	/** Answers `DELETE /rest/posts/<urn>`; return `undefined` for `204`. */
+	remove?: () => FakeFailure | undefined;
+};
+
 export type FakeLinkedinOptions = {
 	video?: FakeVideoOptions;
+	post?: FakePostOptions;
 	/** Authorization code -> the member who signed in. */
 	codes?: Record<string, FakeMember>;
 	/** The `scope` the token response names. Default: all three; `null` leaves it out. */
@@ -90,6 +103,10 @@ export type FakeLinkedin = {
 	uploads: FakeUpload[];
 	/** The parsed bodies of `finalizeUpload`. */
 	finalizations: unknown[];
+	/** The parsed bodies of every post the fake created. */
+	posts: unknown[];
+	/** The decoded URNs of every `DELETE /rest/posts/<urn>` that came in. */
+	deletions: string[];
 	/** How many `GET /rest/videos/<urn>` calls came in. */
 	statusCalls(): number;
 	/** The code LinkedIn would put on the callback after `member` signed in. */
@@ -109,6 +126,8 @@ export function createFakeLinkedin(
 	const calls: FakeLinkedinCall[] = [];
 	const uploads: FakeUpload[] = [];
 	const finalizations: unknown[] = [];
+	const posts: unknown[] = [];
+	const deletions: string[] = [];
 	const attempts = new Map<number, number>();
 	const video = options.video ?? {};
 	const partBytes = video.partBytes ?? FAKE_PART_BYTES;
@@ -297,6 +316,33 @@ export function createFakeLinkedin(
 				headers: video.noEtag ? {} : { etag: etagOf(part) },
 			});
 		}
+		if (where === `${REST_URL}/posts` && request.method === "POST") {
+			if (request.headers.get("linkedin-version") === null) {
+				return Response.json({}, { status: 400 });
+			}
+			const failure = fail(options.post?.create?.());
+			if (failure) return failure;
+			posts.push(json);
+			if (options.post?.lostAnswer) throw new TypeError("connection lost");
+			return new Response(null, {
+				status: 201,
+				headers: options.post?.noId ? {} : { "x-restli-id": FAKE_POST_URN },
+			});
+		}
+		if (
+			url.pathname.startsWith("/rest/posts/") &&
+			request.method === "DELETE"
+		) {
+			if (request.headers.get("linkedin-version") === null) {
+				return Response.json({}, { status: 400 });
+			}
+			const failure = fail(options.post?.remove?.());
+			if (failure) return failure;
+			deletions.push(
+				decodeURIComponent(url.pathname.slice("/rest/posts/".length)),
+			);
+			return new Response(null, { status: 204 });
+		}
 		if (
 			where === `${REST_URL}/videos/${encodeURIComponent(FAKE_VIDEO_URN)}` ||
 			decodeURIComponent(url.pathname) === `/rest/videos/${FAKE_VIDEO_URN}`
@@ -322,6 +368,8 @@ export function createFakeLinkedin(
 		calls,
 		uploads,
 		finalizations,
+		posts,
+		deletions,
 		statusCalls: () => statusCount,
 		approve(member) {
 			counter += 1;

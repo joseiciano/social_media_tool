@@ -7,6 +7,7 @@ import type {
 import { classifyError, PermanentError, RetryableError } from "../../errors";
 import { freshCredentialOf } from "../../publish-ctx";
 import { LinkedinPostOptions } from "./options";
+import { createPost } from "./post";
 import type { LinkedinSecret } from "./secret";
 import {
 	finalizeUpload,
@@ -42,7 +43,7 @@ export const MAX_PROCESSING_SECONDS = 30 * 60;
  * Uploads the video in steps: `init`, `upload parts <n>`, `finalize`, then `status <n>` with sleeps until LinkedIn
  * says `AVAILABLE`. Every step that sends the token reads the credential again inside the step.
  * Step results are plain data. Upload URLs and the upload token are never logged.
- * Ticket 04 adds the post after `AVAILABLE`.
+ * The `post` step then creates the post once; its unknown outcomes are never run again.
  */
 export async function publish(
 	ctx: PublishCtx,
@@ -122,8 +123,20 @@ export async function publish(
 		waited += wait;
 	}
 
-	throw new PermanentError({
-		message: "LinkedIn posting is not ready yet.",
-		userMessage: "LinkedIn posting is not ready yet.",
+	return ctx.step("post", async () => {
+		try {
+			return await createPost(
+				ctx,
+				(await freshCredentialOf(ctx, cred)).secret.accessToken,
+				{
+					memberId: cred.externalAccountId,
+					video: plan.video,
+					caption: input.caption,
+					title: options.data.title,
+				},
+			);
+		} catch (error) {
+			throw classifyError(error, { creates: true });
+		}
 	});
 }

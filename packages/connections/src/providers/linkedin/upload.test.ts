@@ -82,8 +82,6 @@ async function failureOf(call: Promise<unknown>): Promise<unknown> {
 	return undefined;
 }
 
-const NOT_READY = "LinkedIn posting is not ready yet.";
-
 function run(h: Harness, size: number, extra = {}) {
 	return failureOf(
 		publish(
@@ -98,13 +96,18 @@ function run(h: Harness, size: number, extra = {}) {
 }
 
 describe("upload steps", () => {
-	it("sends 5 instructed parts of a 20 MiB video in one step and ends at the post stub", async () => {
+	it("sends 5 instructed parts of a 20 MiB video in one step then creates the post", async () => {
 		const h = harness();
 		const error = await run(h, 20 * MIB);
 
-		expect(error).toBeInstanceOf(PermanentError);
-		expect((error as PermanentError).userMessage).toBe(NOT_READY);
-		expect(h.steps).toEqual(["init", "upload parts 1", "finalize", "status 1"]);
+		expect(error).toBeUndefined();
+		expect(h.steps).toEqual([
+			"init",
+			"upload parts 1",
+			"finalize",
+			"status 1",
+			"post",
+		]);
 		expect(h.fake.uploads.map((u) => u.part)).toEqual([1, 2, 3, 4, 5]);
 		expect(h.fake.uploads.map((u) => u.contentLength)).toEqual(
 			Array(5).fill(String(4 * MIB)),
@@ -133,6 +136,7 @@ describe("upload steps", () => {
 			"upload parts 2",
 			"finalize",
 			"status 1",
+			"post",
 		]);
 		expect(h.fake.uploads).toHaveLength(10);
 	});
@@ -175,7 +179,7 @@ describe("upload steps", () => {
 		await run(h, 5 * MIB);
 
 		const rest = h.fake.calls.filter((call) => call.url.includes("/rest/"));
-		expect(rest).toHaveLength(3);
+		expect(rest).toHaveLength(4);
 		for (const call of rest) {
 			expect(call.headers.get("linkedin-version")).toBe(LINKEDIN_VERSION);
 			expect(call.headers.get("x-restli-protocol-version")).toBe("2.0.0");
@@ -200,7 +204,7 @@ describe("upload steps", () => {
 		);
 		const error = await run(h, 20 * MIB);
 
-		expect((error as PermanentError).userMessage).toBe(NOT_READY);
+		expect(error).toBeUndefined();
 		expect(h.steps.filter((s) => s === "upload parts 1")).toHaveLength(1);
 		expect(h.fake.uploads.map((u) => u.part)).toEqual([1, 2, 1, 2, 3, 4, 5]);
 		const finalize = h.fake.finalizations[0] as {
@@ -231,6 +235,7 @@ describe("upload steps", () => {
 			"Bearer fresh-token-1",
 			"Bearer fresh-token-2",
 			"Bearer fresh-token-3",
+			"Bearer fresh-token-4",
 		]);
 	});
 
@@ -275,7 +280,8 @@ describe("status polling", () => {
 			"status 2",
 			"status 3",
 		]);
-		expect((error as PermanentError).userMessage).toBe(NOT_READY);
+		expect(error).toBeUndefined();
+		expect(h.fake.posts).toHaveLength(1);
 	});
 
 	it("sleeps 15, 30, 60, then 120 s, and gives a RetryableError after 30 minutes", async () => {
