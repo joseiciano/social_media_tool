@@ -1,3 +1,4 @@
+export { summarizeInsights } from "./account-deletion";
 export {
 	CHANNEL_METRICS_JOB_TYPE,
 	ChannelMetricsPayload,

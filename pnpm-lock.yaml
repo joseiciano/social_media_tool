@@ -169,6 +169,9 @@ importers:
       '@app/connections':
         specifier: workspace:*
         version: link:../connections
+      '@app/insights':
+        specifier: workspace:*
+        version: link:../insights
       '@app/media':
         specifier: workspace:*
         version: link:../media
