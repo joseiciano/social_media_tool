@@ -68,7 +68,10 @@ export async function describePostOptions(
 			userMessage: NO_PRIVACY_OPTIONS,
 		});
 	}
-	const nickname = creator.creator_nickname || creator.creator_username || "";
+	const nickname =
+		creator.creator_nickname ||
+		creator.creator_username ||
+		"your TikTok account";
 	return [
 		{
 			type: "notice",
