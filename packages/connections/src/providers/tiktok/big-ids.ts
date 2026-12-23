@@ -37,3 +37,13 @@ export function postIdsOf(value: unknown): string[] {
 		(id): id is string => typeof id === "string" && /^\d{1,30}$/.test(id),
 	);
 }
+
+const VIDEO_ID = /("id"\s*:\s*)(-?\d+)(?=\s*[,}])/g;
+
+/** Puts quotes around every bare whole number held under an `id` key, so `JSON.parse` keeps video ids above 2^53 as strings. */
+export function quoteVideoIds(text: string): string {
+	return text.replace(
+		VIDEO_ID,
+		(_all, head: string, id: string) => `${head}"${id}"`,
+	);
+}

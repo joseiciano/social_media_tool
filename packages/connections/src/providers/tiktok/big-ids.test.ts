@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { postIdsOf, quotePostIds } from "./big-ids";
+import { postIdsOf, quotePostIds, quoteVideoIds } from "./big-ids";
 
 const parse = (text: string) => JSON.parse(quotePostIds(text));
 
@@ -56,5 +56,25 @@ describe("postIdsOf", () => {
 		expect(postIdsOf(["123", 5, "a/b", "../x"])).toEqual(["123"]);
 		expect(postIdsOf(undefined)).toEqual([]);
 		expect(postIdsOf("77")).toEqual(["77"]);
+	});
+});
+
+describe("quoteVideoIds", () => {
+	it("quotes a bare id above 2^53 and leaves counts alone", () => {
+		const body = JSON.parse(
+			quoteVideoIds(
+				'{"data":{"videos":[{"id":7123456789012345678,"view_count":12}]}}',
+			),
+		);
+		expect(body.data.videos[0]).toEqual({
+			id: "7123456789012345678",
+			view_count: 12,
+		});
+	});
+
+	it("keeps an id that is already a string", () => {
+		expect(
+			JSON.parse(quoteVideoIds('{"videos":[{"id":"7123456789012345678"}]}')),
+		).toEqual({ videos: [{ id: "7123456789012345678" }] });
 	});
 });

@@ -16,6 +16,7 @@ export const CREATOR_INFO_URL =
 	"https://open.tiktokapis.com/v2/post/publish/creator_info/query/";
 export const INIT_URL =
 	"https://open.tiktokapis.com/v2/post/publish/video/init/";
+export const VIDEO_QUERY_URL = "https://open.tiktokapis.com/v2/video/query/";
 export const STATUS_URL =
 	"https://open.tiktokapis.com/v2/post/publish/status/fetch/";
 
