@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { AdapterCtx } from "../../contract/types";
 import { PermanentError } from "../../errors";
+import { postIdsOf, quotePostIds } from "./big-ids";
+import { publishErrorOf } from "./errors";
 import { failureOfReason } from "./fail-reasons";
 import { bearerAuthorization, callTikTok, STATUS_URL } from "./tiktok-api";
 
@@ -30,10 +32,14 @@ const StatusAnswer = z.object({
 	data: z.object({
 		status: z.string(),
 		fail_reason: z.string().optional(),
+		publicaly_available_post_id: z.unknown().optional(),
+		publicly_available_post_id: z.unknown().optional(),
 	}),
 });
 
-export type PublishState = { state: "processing" | "complete" };
+export type PublishState =
+	| { state: "processing" }
+	| { state: "complete"; postId: string | null };
 
 const CONTINUING = new Set([
 	"PROCESSING_UPLOAD",
@@ -57,11 +63,19 @@ export async function fetchStatus(
 				"content-type": "application/json; charset=UTF-8",
 			},
 			body: JSON.stringify({ publish_id: publishId }),
+			prepareText: quotePostIds,
 		},
 		StatusAnswer,
+		(response, reason) => publishErrorOf(ctx, response, reason),
 	);
 	const { status, fail_reason: reason } = answer.data;
-	if (status === "PUBLISH_COMPLETE") return { state: "complete" };
+	if (status === "PUBLISH_COMPLETE") {
+		const ids = postIdsOf(
+			answer.data.publicaly_available_post_id ??
+				answer.data.publicly_available_post_id,
+		);
+		return { state: "complete", postId: ids[0] ?? null };
+	}
 	if (status === "FAILED") throw failureOfReason(ctx, reason);
 	if (CONTINUING.has(status)) return { state: "processing" };
 	throw new PermanentError({

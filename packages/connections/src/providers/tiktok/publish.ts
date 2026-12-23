@@ -13,6 +13,7 @@ import {
 import { freshCredentialOf } from "../../publish-ctx";
 import { planChunks, uploadChunk } from "./chunks";
 import { queryCreatorInfo } from "./creator-info";
+import { publishErrorOf } from "./errors";
 import { PROCESSING_TIMEOUT } from "./fail-reasons";
 import { formatDuration, PRIVACY_LABELS } from "./post-options";
 import { TikTokPostOptions } from "./post-options-schema";
@@ -162,13 +163,13 @@ export async function publish(
 					creates: true,
 				},
 				InitAnswer,
-				(response) =>
+				(response, reason) =>
 					response.status >= 500
 						? new UnknownOutcomeError({
 								message:
 									"TikTok answered the init request with a server error.",
 							})
-						: undefined,
+						: publishErrorOf(ctx, response, reason),
 			);
 			return {
 				publishId: answer.data.publish_id,
@@ -200,7 +201,12 @@ export async function publish(
 			}),
 		);
 		if (result.state === "complete") {
-			return { externalPostId: `publish:${started.publishId}`, url: null };
+			return result.postId
+				? {
+						externalPostId: result.postId,
+						url: `https://www.tiktok.com/@${encodeURIComponent(cred.secret.username)}/video/${result.postId}`,
+					}
+				: { externalPostId: `publish:${started.publishId}`, url: null };
 		}
 	}
 	throw new PermanentError({

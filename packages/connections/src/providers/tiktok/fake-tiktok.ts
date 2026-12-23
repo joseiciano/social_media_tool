@@ -47,6 +47,8 @@ export type FakeTikTokPublishOptions = {
 	chunkStatuses?: Record<number, number[]>;
 	/** Answers of the status calls in order; the last one repeats. Default: one `PUBLISH_COMPLETE`. */
 	statuses?: Array<{ status: string; fail_reason?: string }>;
+	/** Raw JSON text put in the complete status answer as `publicaly_available_post_id` (for ids above 2^53). */
+	publicIdsRaw?: string;
 	/** Answer every status call with this HTTP status. */
 	statusFailure?: { status: number; code?: string };
 };
@@ -287,6 +289,15 @@ export function createFakeTikTok(options: FakeTikTokOptions = {}): FakeTikTok {
 			const list = post.statuses ?? [{ status: "PUBLISH_COMPLETE" }];
 			const next = list[Math.min(statusCalls, list.length - 1)];
 			statusCalls += 1;
+			if (
+				post.publicIdsRaw !== undefined &&
+				next?.status === "PUBLISH_COMPLETE"
+			) {
+				return new Response(
+					`{"data":{"status":"PUBLISH_COMPLETE","publicaly_available_post_id":${post.publicIdsRaw}},"error":${JSON.stringify(OK)}}`,
+					{ status: 200, headers: { "content-type": "application/json" } },
+				);
+			}
 			return json({ data: next, error: OK });
 		}
 		if (url === TOKEN_URL && body) return token(body);
