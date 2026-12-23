@@ -100,6 +100,25 @@ describe("fetchPostMetrics", () => {
 		expect(result?.map((post) => post.externalPostId)).toEqual(["10", "30"]);
 	});
 
+	it("returns nothing when X answers with only an errors list, and ignores an id that was not asked", async () => {
+		const only = createFakeX({ reads: { posts: {} } });
+		const ctx = xCtx({ fetch: only.fetch, now: () => DEC });
+		expect(
+			await xAdapter.fetchPostMetrics?.(ctx, xCred(), xChannel, ["10"]),
+		).toEqual([]);
+		const extra = xCtx({
+			now: () => DEC,
+			fetch: (async () =>
+				Response.json({
+					data: [{ id: "99", public_metrics: { like_count: 1 } }],
+					errors: [{ resource_id: "10", title: "Not Found Error" }],
+				})) as typeof fetch,
+		});
+		expect(
+			await xAdapter.fetchPostMetrics?.(extra, xCred(), xChannel, ["10"]),
+		).toEqual([]);
+	});
+
 	it("makes no request for no ids", async () => {
 		const { fake, ctx } = setup();
 		expect(

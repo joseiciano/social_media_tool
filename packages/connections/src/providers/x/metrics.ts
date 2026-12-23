@@ -67,6 +67,7 @@ export async function fetchPostMetrics(
 	const found = new Map<string, PostMetrics>();
 	for (let start = 0; start < ids.length; start += TWEETS_LOOKUP_MAX) {
 		const batch = ids.slice(start, start + TWEETS_LOOKUP_MAX);
+		const asked = new Set(batch);
 		const query = new URLSearchParams({
 			ids: batch.join(","),
 			"tweet.fields": "public_metrics",
@@ -83,7 +84,7 @@ export async function fetchPostMetrics(
 			PostsAnswer,
 		);
 		for (const post of answer.data ?? []) {
-			if (!batch.includes(post.id)) continue;
+			if (!asked.has(post.id)) continue;
 			const counts = post.public_metrics;
 			found.set(post.id, {
 				externalPostId: post.id,
