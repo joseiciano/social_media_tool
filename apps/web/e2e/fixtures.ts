@@ -493,3 +493,48 @@ export async function addChannelSampleFor(
 		);
 	});
 }
+
+/** One reading row of a published post, in any state, as the metrics job leaves it. */
+export async function addPostSampleFor(
+	postId: string,
+	sample: {
+		key: "1h" | "24h" | "7d" | "30d";
+		state: "pending" | "blocked" | "done" | "skipped";
+		reason?: string;
+		dueAt: Date;
+		capturedAt?: Date;
+		views?: number | null;
+		likes?: number | null;
+		comments?: number | null;
+		shares?: number | null;
+		watchMinutes?: number | null;
+		averageViewSeconds?: number | null;
+		averageViewPercent?: number | null;
+	},
+): Promise<void> {
+	await withStepDb(dbConfig, async () => {
+		await getDb().query(
+			`INSERT INTO post_metric_sample (post_id, sample_key, workspace_id, channel_id, external_post_id,
+				published_at, due_at, state, reason, attempt, attempt_started_at, captured_at, views, likes, comments,
+				shares, watch_minutes, average_view_seconds, average_view_percent)
+			SELECT p.id, $2, p.workspace_id, p.channel_id, p.external_post_id, p.published_at, $3, $4, $5, 0, now(),
+				$6, $7, $8, $9, $10, $11, $12, $13
+			FROM post p WHERE p.id = $1`,
+			[
+				postId,
+				sample.key,
+				sample.dueAt,
+				sample.state,
+				sample.reason ?? null,
+				sample.capturedAt ?? null,
+				sample.views ?? null,
+				sample.likes ?? null,
+				sample.comments ?? null,
+				sample.shares ?? null,
+				sample.watchMinutes ?? null,
+				sample.averageViewSeconds ?? null,
+				sample.averageViewPercent ?? null,
+			],
+		);
+	});
+}

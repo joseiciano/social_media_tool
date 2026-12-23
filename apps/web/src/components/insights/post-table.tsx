@@ -15,6 +15,7 @@ import type { Profile } from "@app/workspace";
 import { useState } from "react";
 import type { InsightsChannel, InsightsPost } from "../../server/insights";
 import { PlatformBadge } from "../channels/platform-badge";
+import { PostHistoryDialog } from "./post-history-dialog";
 import { ProfileTag } from "./profile-tag";
 
 const HEAD = "px-4 py-2 font-medium";
@@ -45,6 +46,7 @@ export function PostTable(props: {
 	profileLabel: string;
 }) {
 	const [shown, setShown] = useState(POSTS_PAGE_SIZE);
+	const [historyPostId, setHistoryPostId] = useState<string | null>(null);
 	const rows = props.posts.slice(0, shown);
 	return (
 		<div className="mt-4 rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
@@ -115,12 +117,29 @@ export function PostTable(props: {
 												<PlatformBadge platform={channel.platform} size="sm" />
 											) : null}
 											<span className="sr-only">{platformName}:</span>
-											<span
-												className="max-w-[20rem] truncate"
-												title={post.caption}
-											>
-												{post.caption}
-											</span>
+											{post.publishedVia === "api" ? (
+												<button
+													type="button"
+													aria-haspopup="dialog"
+													onClick={() => setHistoryPostId(post.postId)}
+													className="min-w-0 rounded text-left hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+												>
+													<span
+														className="block max-w-[20rem] truncate"
+														title={post.caption}
+													>
+														{post.caption}
+													</span>
+													<span className="sr-only">, show readings</span>
+												</button>
+											) : (
+												<span
+													className="max-w-[20rem] truncate"
+													title={post.caption}
+												>
+													{post.caption}
+												</span>
+											)}
 											{props.showProfile && profile ? (
 												<ProfileTag profile={profile} />
 											) : null}
@@ -167,6 +186,10 @@ export function PostTable(props: {
 					</tbody>
 				</table>
 			</section>
+			<PostHistoryDialog
+				postId={historyPostId}
+				onClose={() => setHistoryPostId(null)}
+			/>
 			{shown < props.posts.length ? (
 				<div className="px-4 pb-4 pt-2">
 					<button
