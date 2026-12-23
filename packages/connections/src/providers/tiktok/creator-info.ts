@@ -55,7 +55,10 @@ export function creatorInfoErrorOf(
 	) {
 		return undefined;
 	}
-	const known = reason ? POSTING_REFUSALS[reason] : undefined;
+	const known =
+		reason && Object.hasOwn(POSTING_REFUSALS, reason)
+			? POSTING_REFUSALS[reason]
+			: undefined;
 	if (known) {
 		return new PermanentError({
 			message: `TikTok refused creator info: ${reason}.`,

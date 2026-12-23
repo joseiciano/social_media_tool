@@ -44,7 +44,8 @@ export function failureOfReason(
 			message: "TikTok says the user removed the app's access.",
 		});
 	}
-	const known = reason ? SENTENCES[reason] : undefined;
+	const known =
+		reason && Object.hasOwn(SENTENCES, reason) ? SENTENCES[reason] : undefined;
 	if (known) {
 		return new PermanentError({
 			message: `TikTok failed the post: ${reason}.`,

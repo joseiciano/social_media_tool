@@ -167,6 +167,7 @@ describe("no secret reaches a log or an error message", () => {
 		});
 		const ctx = sweepCtx(seen, fakeFetch);
 		const errors: string[] = [];
+		errors.push("sweep-marker");
 
 		const started = await tiktokAdapter.beginAuthorization(ctx, {
 			redirectUri: REDIRECT,
@@ -385,6 +386,26 @@ describe("no secret reaches a log or an error message", () => {
 		}
 		expect(errors).toHaveLength(2);
 		expectNoSecret(seen, errors);
+	});
+
+	it("treats an inherited object key as an unknown reason", async () => {
+		const seen: Seen = { lines: [], secrets: new Set(HOSTILE) };
+		spyOnConsole(seen.lines);
+		const { fetch: fakeFetch } = sweepFetch(seen, {
+			otherTokens: FAKE_TIKTOK_ACCOUNT_1,
+			publish: { statuses: [{ status: "FAILED", fail_reason: "constructor" }] },
+		});
+		const ctx = sweepCtx(seen, fakeFetch);
+		const error = await tiktokAdapter
+			.publish(
+				ctx,
+				tiktokPublishInput("inherited", { video: fakeVideoSource() }),
+				tiktokCred({ secret: SIGNED_IN }),
+			)
+			.catch((caught: unknown) => caught);
+		expect((error as { userMessage?: unknown }).userMessage).toEqual(
+			expect.stringContaining("did not publish"),
+		);
 	});
 
 	it("catches a secret when one is added to a log line (the sweep can fail)", () => {
