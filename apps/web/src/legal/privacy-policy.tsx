@@ -83,13 +83,13 @@ export function PrivacyPolicy({ operatorName, contactEmail }: Props) {
 					</li>
 					<li>
 						What we read from the platforms: the id and link of each post we
-						made. About 1 hour, 1 day, 7 days and 30 days after a post goes out,
-						we read its view, like, comment and share counts. For YouTube, we
-						also read the watch time, the average view duration and the share of
-						the video that people watched, and the audience of your channel by
-						age group and gender. These are aggregate figures from YouTube. No
-						viewer is identified. We read the follower count of each account
-						every day (every week for X).
+						made. About 1 hour, 1 day, 7 days and 30 days after a post goes out
+						(not at 1 hour for X), we read its view, like, comment and share
+						counts. For YouTube, we also read the watch time, the average view
+						duration and the share of the video that people watched, and the
+						audience of your channel by age group and gender. These are
+						aggregate figures from YouTube. No viewer is identified. We read the
+						follower count of each account every day (every week for X).
 					</li>
 					<li>
 						Service logs. They record the method, page path and status of each

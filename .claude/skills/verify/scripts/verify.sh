@@ -946,8 +946,6 @@ json.dump(out, open(sys.argv[2], "w"))
   # insights-buffer: no reading is planned for the Buffer account or its post, and no metrics call reaches its credential
   [ "$(psqlq "SELECT count(*) FROM channel_metric_plan WHERE channel_id = '$cidf'")" = 0 ] || fail insights-buffer "the Buffer account has a follower plan"
   [ "$(psqlq "SELECT count(*) FROM post_metric_sample WHERE post_id = '$pf'")" = 0 ] || fail insights-buffer "the Buffer post has readings"
-  curl -fs "$BASE/__dev/fake-platform/calls?credentialId=$credf" > "$EV/insights-buffer-calls.json" || fail insights-buffer "GET /__dev/fake-platform/calls failed"
-  ! python3 -c 'import json,sys;sys.exit(0 if any(x["call"]=="metrics" for x in json.load(open(sys.argv[1]))["calls"]) else 1)' "$EV/insights-buffer-calls.json" || fail insights-buffer "the Fake calls list a metrics call for the Buffer credential"
 
   # insights-readings: each pending reading runs now through the dev route; the Fake gives 100 views, 10 likes, 2 comments, 1 share and 1000 followers
   [ "$brk" = nodone ] && faults '{"metrics":"permanent"}'
@@ -994,6 +992,9 @@ need(d["capped"] is False and d["profiles"] == [], "capped or profiles set")
 PYEOF
   [ "$(getfn "$gid" '{"profile":"00000000-0000-4000-8000-000000000000","rangeDays":30,"tzOffsetMinutes":0}')" = 404 ] || fail insights-dashboard "a profile id of no workspace was not refused with 404"
   echo "PASS insights-dashboard: getInsights shows 200 views, 20 likes and 4 comments in the tiles and chart, 3 posts (2 with readings), bob with 100 views and 1000 followers, ada paused, the Buffer account with dashes; an unknown profile answered 404"
+  metrics_calls() { curl -fs "$BASE/__dev/fake-platform/calls?credentialId=$1" > "$EV/insights-calls-$1.json" && python3 -c 'import json,sys;print(sum(1 for x in json.load(open(sys.argv[1]))["calls"] if x["call"]=="metrics"))' "$EV/insights-calls-$1.json"; }
+  [ "$(metrics_calls "$credb")" -gt 0 ] || fail insights-buffer "the Fake calls list no metrics call for bob's credential (the check would be empty)"
+  [ "$(metrics_calls "$credf")" = 0 ] || fail insights-buffer "the Fake calls list a metrics call for the Buffer credential"
   echo "PASS insights-buffer: no follower plan, no reading and no metrics call for the Buffer account and its post; the dashboard row has dashes"
 
   # insights-disconnect: ada's history goes with ada, bob's stays
