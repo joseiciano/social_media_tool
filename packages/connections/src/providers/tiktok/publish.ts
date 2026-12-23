@@ -13,6 +13,7 @@ import {
 import { freshCredentialOf } from "../../publish-ctx";
 import { planChunks, uploadChunk } from "./chunks";
 import { queryCreatorInfo } from "./creator-info";
+import { publishErrorOf } from "./errors";
 import { PROCESSING_TIMEOUT } from "./fail-reasons";
 import { formatDuration, PRIVACY_LABELS } from "./post-options";
 import { TikTokPostOptions } from "./post-options-schema";
@@ -43,6 +44,13 @@ async function vendorCall<T>(
 	} catch (error) {
 		throw classifyError(error, { creates });
 	}
+}
+
+/** A TikTok handle holds letters, digits, dots and underscores; a display name used as a fallback does not make a link. */
+function postUrlOf(username: string, postId: string): string | null {
+	return /^[A-Za-z0-9._]{1,40}$/.test(username)
+		? `https://www.tiktok.com/@${username}/video/${postId}`
+		: null;
 }
 
 function invalidOptions(): PermanentError {
@@ -162,13 +170,13 @@ export async function publish(
 					creates: true,
 				},
 				InitAnswer,
-				(response) =>
+				(response, reason) =>
 					response.status >= 500
 						? new UnknownOutcomeError({
 								message:
 									"TikTok answered the init request with a server error.",
 							})
-						: undefined,
+						: publishErrorOf(ctx, response, reason),
 			);
 			return {
 				publishId: answer.data.publish_id,
@@ -200,7 +208,12 @@ export async function publish(
 			}),
 		);
 		if (result.state === "complete") {
-			return { externalPostId: `publish:${started.publishId}`, url: null };
+			return result.postId
+				? {
+						externalPostId: result.postId,
+						url: postUrlOf(cred.secret.username, result.postId),
+					}
+				: { externalPostId: `publish:${started.publishId}`, url: null };
 		}
 	}
 	throw new PermanentError({

@@ -722,3 +722,127 @@ describe("replay and errors per step", () => {
 		expect(await failureOf(t.publish())).toBeInstanceOf(PermanentError);
 	});
 });
+
+describe("public post id and url", () => {
+	it("returns the first id exactly and the post url", async () => {
+		const t = setup({
+			publish: {
+				publicIdsRaw: "[7123456789012345678, 7123456789012345679]",
+			},
+		});
+		const result = await t.publish();
+		expect(result.externalPostId).toBe("7123456789012345678");
+		expect(result.url).toBe(
+			`https://www.tiktok.com/@${tiktokCred().secret.username}/video/7123456789012345678`,
+		);
+	});
+
+	it.each(["[]", "null"])("falls back to publish:<id> for %s", async (raw) => {
+		const t = setup({ publish: { publicIdsRaw: raw } });
+		expect(await t.publish()).toEqual({
+			externalPostId: `publish:${FAKE_PUBLISH_ID}`,
+			url: null,
+		});
+	});
+
+	it("gives the id but no url when the saved name is not a handle", async () => {
+		const t = setup({ publish: { publicIdsRaw: "[7123456789012345678]" } });
+		const cred = tiktokCred();
+		cred.secret.username = "My Name \u{1F600}";
+		const result = await publish(t.ctx, t.input, cred);
+		expect(result).toEqual({
+			externalPostId: "7123456789012345678",
+			url: null,
+		});
+	});
+
+	it("ignores an id that is not digits", async () => {
+		const t = setup({ publish: { publicIdsRaw: '["../evil"]' } });
+		expect((await t.publish()).url).toBeNull();
+	});
+});
+
+describe("init and status errors", () => {
+	const where = [
+		[
+			"init",
+			(status: number, code: string) => ({ initFailure: { status, code } }),
+		],
+		[
+			"status",
+			(status: number, code: string) => ({ statusFailure: { status, code } }),
+		],
+	] as const;
+
+	describe.each(where)("%s", (_name, failure) => {
+		it("asks for a private account", async () => {
+			const t = setup({
+				publish: failure(
+					403,
+					"unaudited_client_can_only_post_to_private_accounts",
+				),
+			});
+			const error = await failureOf(t.publish());
+			expect(error).toBeInstanceOf(PermanentError);
+			expect((error as PermanentError).userMessage).toBe(
+				"Set your TikTok account to private, then retry. TikTok allows only private accounts until it approves this app.",
+			);
+		});
+
+		it("says the daily post limit is reached", async () => {
+			const t = setup({ publish: failure(403, "spam_risk_too_many_posts") });
+			const error = await failureOf(t.publish());
+			expect(error).toBeInstanceOf(PermanentError);
+			expect((error as PermanentError).userMessage).toBe(
+				"TikTok's daily post limit for this account is reached. Try again tomorrow.",
+			);
+		});
+
+		it.each([
+			["23:00", "2026-12-10T23:00:00Z", 3600],
+			["00:00", "2026-12-11T00:00:00Z", 86400],
+		])(
+			"waits until midnight UTC at %s and logs it",
+			async (_at, now, seconds) => {
+				const t = setup({ publish: failure(403, "reached_active_user_cap") });
+				t.ctx.now = () => new Date(now);
+				const error = await failureOf(t.publish());
+				expect(error).toBeInstanceOf(RetryableError);
+				expect((error as RetryableError).retryAfterSeconds).toBe(seconds);
+				expect(t.logs.map((log) => log.event)).toContain(
+					"tiktok_active_user_cap",
+				);
+				expect(JSON.stringify(t.logs)).not.toContain("upload");
+			},
+		);
+
+		it("a 429 keeps the Retry-After seconds", async () => {
+			const t = setup(
+				{
+					publish: failure(429, "rate_limit_exceeded"),
+				},
+				10 * MIB,
+				{
+					fetch: (fake) => async (input, init) => {
+						const response = await fake.fetch(input, init);
+						return response.status === 429
+							? new Response(response.body, {
+									status: 429,
+									headers: { "retry-after": "120" },
+								})
+							: response;
+					},
+				},
+			);
+			const error = await failureOf(t.publish());
+			expect((error as RetryableError).retryAfterSeconds).toBe(120);
+		});
+
+		it("a 429 is retryable with 60 seconds", async () => {
+			const t = setup({ publish: failure(429, "rate_limit_exceeded") });
+			const error = await failureOf(t.publish());
+			expect(error).toBeInstanceOf(RetryableError);
+			expect((error as RetryableError).retryAfterSeconds).toBe(60);
+		});
+	});
+});

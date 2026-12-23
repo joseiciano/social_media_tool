@@ -56,6 +56,8 @@ export type TikTokRequest = {
 	connecting?: boolean;
 	/** True for a call that changes something at TikTok: a lost answer is then `UnknownOutcomeError`, not a retry. */
 	creates?: boolean;
+	/** Rewrites the raw answer text before `JSON.parse` (quoting ids above 2^53). */
+	prepareText?: (text: string) => string;
 };
 
 /**
@@ -164,6 +166,7 @@ async function parseTikTok<T extends z.ZodType>(
 	response: Response,
 	schema: T,
 	creates: boolean,
+	prepareText?: (text: string) => string,
 ): Promise<z.infer<T>> {
 	const unreadable = (): TypedError =>
 		creates
@@ -178,7 +181,8 @@ async function parseTikTok<T extends z.ZodType>(
 				});
 	let body: unknown;
 	try {
-		body = await response.json();
+		const text = await response.text();
+		body = JSON.parse(prepareText ? prepareText(text) : text);
 	} catch {
 		throw unreadable();
 	}
@@ -223,7 +227,12 @@ export async function callTikTok<T extends z.ZodType>(
 			)
 		);
 	}
-	return parseTikTok(response, schema, request.creates ?? false);
+	return parseTikTok(
+		response,
+		schema,
+		request.creates ?? false,
+		request.prepareText,
+	);
 }
 
 /** Like `callTikTok` for a call whose answer body is not needed. `isDone` says a failed answer still means the work is done. */
