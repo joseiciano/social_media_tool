@@ -3,7 +3,8 @@
 	"private": true,
 	"type": "module",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./format": "./src/format.ts"
 	},
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json"
@@ -13,6 +14,7 @@
 		"@app/db": "workspace:*",
 		"@app/jobs": "workspace:*",
 		"@app/scheduler": "workspace:*",
+		"@app/workspace": "workspace:*",
 		"zod": "4.6.7"
 	},
 	"devDependencies": {

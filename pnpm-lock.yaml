@@ -90,6 +90,9 @@ importers:
       '@app/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@app/insights':
+        specifier: workspace:*
+        version: link:../../packages/insights
       '@app/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
@@ -268,6 +271,9 @@ importers:
       '@app/scheduler':
         specifier: workspace:*
         version: link:../scheduler
+      '@app/workspace':
+        specifier: workspace:*
+        version: link:../workspace
       zod:
         specifier: 4.6.7
         version: 4.6.7
