@@ -433,3 +433,28 @@ export async function finishPostSample(input: {
 	);
 	return outcome.rowCount === 1;
 }
+
+/** Needs a DB scope. Removes a plan row whose first job did not start (the undo rule). Only a fresh `pending` row at attempt 0 goes. */
+export async function deleteUnstartedChannelPlan(
+	workspaceId: string,
+	channelId: string,
+): Promise<boolean> {
+	const result = await getDb().query(
+		"DELETE FROM channel_metric_plan WHERE workspace_id = $1 AND channel_id = $2 AND state = 'pending' AND attempt = 0",
+		[workspaceId, channelId],
+	);
+	return result.rowCount === 1;
+}
+
+/** Needs a DB scope. Removes a post row whose job did not start (the undo rule). Only a fresh `pending` row at attempt 0 goes. */
+export async function deleteUnstartedPostSample(
+	workspaceId: string,
+	postId: string,
+	sampleKey: SampleKey,
+): Promise<boolean> {
+	const result = await getDb().query(
+		"DELETE FROM post_metric_sample WHERE workspace_id = $1 AND post_id = $2 AND sample_key = $3 AND state = 'pending' AND attempt = 0",
+		[workspaceId, postId, sampleKey],
+	);
+	return result.rowCount === 1;
+}

@@ -2,12 +2,16 @@ import { env, exports } from "cloudflare:workers";
 import { readHeartbeat } from "@app/jobs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DevTimers, runDevTimer } from "../src/dev-timers";
+import jobsWorker from "../src/index";
 import {
 	dispatchCron,
 	heartbeatTimer,
+	metricsSweepTimer,
 	runTimerByName,
 	type Timer,
+	timers,
 } from "../src/timers";
+import wranglerConfig from "../wrangler.jsonc?raw";
 
 type Scheduler = {
 	scheduled(event: { cron: string; scheduledTime: number }): Promise<unknown>;
@@ -127,4 +131,34 @@ describe("DevTimers", () => {
 		expect(await readHeartbeat(env.HEARTBEAT_KV)).toBeInstanceOf(Date);
 		expect(await runDevTimer("nope", dev)).toEqual({ ran: false });
 	});
+});
+
+describe("metrics-sweep timer", () => {
+	it("is registered under the hourly cron at minute 7 and in the Wrangler triggers", () => {
+		expect(metricsSweepTimer).toMatchObject({
+			name: "metrics-sweep",
+			cron: "7 * * * *",
+		});
+		expect(timers).toContain(metricsSweepTimer);
+		for (const timer of timers) {
+			expect(wranglerConfig).toContain(`"${timer.cron}"`);
+		}
+	});
+
+	it("the scheduled handler dispatches the cron to the sweep, which needs Postgres", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		await expect(
+			jobsWorker.scheduled?.(
+				{ cron: "7 * * * *" } as ScheduledController,
+				unusableDb,
+			),
+		).rejects.toThrow();
+	}, 30_000);
+
+	it("runs by name through the dev route", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => undefined);
+		await expect(
+			runDevTimer("metrics-sweep", { ...unusableDb, DEV_ROUTES: "1" }),
+		).rejects.toThrow();
+	}, 30_000);
 });

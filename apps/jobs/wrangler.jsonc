@@ -8,7 +8,7 @@
 	"kv_namespaces": [
 		{ "binding": "HEARTBEAT_KV", "id": "00000000000000000000000000000000" }
 	],
-	"triggers": { "crons": ["*/5 * * * *"] },
+	"triggers": { "crons": ["*/5 * * * *", "7 * * * *"] },
 	"workflows": [
 		{
 			"name": "noop-workflow",

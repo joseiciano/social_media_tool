@@ -1,3 +1,4 @@
+import { runMetricsSweep } from "@app/insights";
 import { writeHeartbeat } from "@app/jobs";
 
 export type TimerEntryPoint = "scheduler" | "dev_timer";
@@ -14,7 +15,15 @@ export const heartbeatTimer: Timer = {
 	run: (env, now) => writeHeartbeat(env.HEARTBEAT_KV, now),
 };
 
-export const timers: readonly Timer[] = [heartbeatTimer];
+export const metricsSweepTimer: Timer = {
+	name: "metrics-sweep",
+	cron: "7 * * * *",
+	run: async (env, now) => {
+		await runMetricsSweep(env, now);
+	},
+};
+
+export const timers: readonly Timer[] = [heartbeatTimer, metricsSweepTimer];
 
 function logTimer(
 	level: "info" | "error",
