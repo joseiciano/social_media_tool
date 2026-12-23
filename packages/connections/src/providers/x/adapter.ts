@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId } from "../../contract/types";
-import { PermanentError } from "../../errors";
 import { countCaption } from "./count-caption";
 import {
 	beginAuthorization,
@@ -10,6 +9,7 @@ import {
 	refresh,
 	revoke,
 } from "./oauth";
+import { publish } from "./publish";
 import { XSecret } from "./secret";
 import { X_VIDEO_RULES } from "./video-rules";
 
@@ -47,10 +47,5 @@ export const xAdapter = {
 
 	postOptionsSchema: (_platform: PlatformId) => NoOptions,
 
-	async publish(_ctx, _input, _cred) {
-		throw new PermanentError({
-			message: "X posting is not available yet.",
-			userMessage: "X posting is not available yet.",
-		});
-	},
+	publish: (ctx, input, cred) => publish(ctx, input, cred),
 } satisfies ProviderAdapter<typeof XSecret>;

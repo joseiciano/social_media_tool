@@ -107,3 +107,46 @@ export function xPublishInput(
 		...overrides,
 	};
 }
+
+export type RecordedPublish = {
+	ctx: PublishCtx;
+	/** Every step run, in order (a step that ran again is listed again; a saved step is not run). */
+	ran: string[];
+	sleeps: Array<{ name: string; seconds: number }>;
+	/** Saved step results by name, as the runner keeps them: JSON text. */
+	saved: Map<string, string>;
+};
+
+/**
+ * A `PublishCtx` whose `step` saves each result by name as JSON (so a replay finds it and a result that is not plain
+ * data is caught) and whose `sleep` records the waits instead of waiting. Pass the same `saved` to replay.
+ */
+export function recordingCtx(
+	overrides: Partial<PublishCtx> = {},
+	saved: Map<string, string> = new Map(),
+): RecordedPublish {
+	const ran: string[] = [];
+	const sleeps: RecordedPublish["sleeps"] = [];
+	const ctx = xCtx({
+		step: async <T>(name: string, fn: () => Promise<T>) => {
+			const kept = saved.get(name);
+			if (kept !== undefined) return JSON.parse(kept) as T;
+			ran.push(name);
+			const result = await fn();
+			saved.set(name, JSON.stringify(result));
+			return JSON.parse(JSON.stringify(result)) as T;
+		},
+		sleep: async (name, seconds) => {
+			sleeps.push({ name, seconds });
+		},
+		...overrides,
+	});
+	return { ctx, ran, sleeps, saved };
+}
+
+/** `size` bytes that differ from place to place, so a wrong slice shows. */
+export function patternBytes(size: number): Uint8Array {
+	const bytes = new Uint8Array(size);
+	for (let i = 0; i < size; i++) bytes[i] = (i * 31 + (i >> 12)) & 255;
+	return bytes;
+}
