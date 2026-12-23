@@ -11,6 +11,7 @@ import { startAuthorization } from "../oauth/start-authorization";
 import { makeFakeAuthorizationCode } from "../providers/fake/authorization";
 import { listFakeCalls } from "../providers/fake/calls";
 import { setFakeFaults } from "../providers/fake/faults";
+import { fakeBufferAdapter } from "../providers/fake-buffer/adapter";
 import { getAdapter, listProviders, UnknownProviderError } from "../registry";
 import { getChoice } from "../stores/account-choice-store";
 import { listChannels } from "../stores/channel-store";
@@ -107,10 +108,12 @@ const bufferCalls = async (credentialId: string, call: string) =>
 	(await listFakeCalls(on, credentialId)).filter((c) => c.call === call);
 
 describe("fake Buffer adapter registration", () => {
-	it("is absent from listProviders and getAdapter without DEV_ROUTES=1", () => {
-		expect(listProviders(off).map((p) => p.id)).not.toContain("buffer");
-		expect(() => getAdapter("buffer", off)).toThrow(UnknownProviderError);
-		expect(listProviders(on).map((p) => p.id)).toContain("buffer");
+	it("is replaced by the real Buffer adapter without DEV_ROUTES=1", () => {
+		expect(getAdapter("buffer", on)).toBe(fakeBufferAdapter);
+		expect(getAdapter("buffer", off)).not.toBe(fakeBufferAdapter);
+		expect(listProviders(off).filter((p) => p.id === "buffer")).toHaveLength(1);
+		expect(listProviders(on).filter((p) => p.id === "buffer")).toHaveLength(1);
+		expect(() => getAdapter("nope", off)).toThrow(UnknownProviderError);
 	});
 
 	it("does not start a Buffer sign-in when the dev flag is off", async () => {

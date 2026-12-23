@@ -1,6 +1,7 @@
 import type { ProviderAdapter } from "./contract/adapter";
 import type { PlatformId, ProviderId } from "./contract/types";
 import { blueskyAdapter } from "./providers/bluesky/adapter";
+import { createBufferAdapter } from "./providers/buffer";
 import { fakeAdapter } from "./providers/fake/adapter";
 import { isFakeEnabled } from "./providers/fake/enabled";
 import { fakeBufferAdapter } from "./providers/fake-buffer/adapter";
@@ -32,18 +33,29 @@ export type ProviderListing = {
 };
 
 /**
- * The one list of adapters, one line per provider module. The Fake adapters (Fake and the dev-only Fake Buffer) join it only when
- * `DEV_ROUTES` is `1`, so a deployed Worker never has it.
+ * Every direct provider module adds its adapter here. Buffer reads this list for each platform's static data, and
+ * `adapters` lists it first.
+ */
+const directAdapters: ProviderAdapter[] = [
+	blueskyAdapter,
+	youtubeAdapter,
+	linkedinAdapter,
+	xAdapter,
+	tiktokAdapter,
+];
+
+const bufferAdapter = createBufferAdapter({ directAdapters });
+
+/**
+ * The one list of adapters. Exactly one `buffer` adapter is listed: with `DEV_ROUTES=1` the Fake platform and the dev-only
+ * Fake Buffer, otherwise the real Buffer adapter. A deployed Worker never has either Fake.
  */
 function adapters(env: Env): ProviderAdapter[] {
 	return [
-		// One line per provider module goes here.
-		blueskyAdapter,
-		youtubeAdapter,
-		linkedinAdapter,
-		xAdapter,
-		tiktokAdapter,
-		...(isFakeEnabled(env) ? [fakeAdapter, fakeBufferAdapter] : []),
+		...directAdapters,
+		...(isFakeEnabled(env)
+			? [fakeAdapter, fakeBufferAdapter]
+			: [bufferAdapter]),
 	];
 }
 
