@@ -16,6 +16,7 @@ export const providerSecretGroups: readonly SecretGroup[] = [
 		keys: ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"],
 	},
 	{ provider: "x", keys: ["X_CLIENT_ID", "X_CLIENT_SECRET"] },
+	{ provider: "tiktok", keys: ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"] },
 ];
 
 function isSet(value: unknown): boolean {
