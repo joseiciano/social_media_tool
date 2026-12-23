@@ -435,3 +435,63 @@ describe("LinkedIn client", () => {
 		},
 	);
 });
+
+describe("X client", () => {
+	it("is a provider secret group of the client id and the client secret", () => {
+		expect(providerSecretGroups).toContainEqual({
+			provider: "x",
+			keys: ["X_CLIENT_ID", "X_CLIENT_SECRET"],
+		});
+	});
+
+	it.each([
+		["web", webEnvSchema, webEnv],
+		["jobs", jobsEnvSchema, jobsEnv],
+	] as const)(
+		"%s: accepts none, both and an empty pair",
+		(worker, schema, makeEnv) => {
+			expect(() => checkEnv(worker, schema, makeEnv())).not.toThrow();
+			expect(() =>
+				checkEnv(worker, schema, {
+					...makeEnv(),
+					X_CLIENT_ID: "",
+					X_CLIENT_SECRET: "",
+				}),
+			).not.toThrow();
+			expect(() =>
+				checkEnv(worker, schema, {
+					...makeEnv(),
+					X_CLIENT_ID: "id",
+					X_CLIENT_SECRET: "secret",
+				}),
+			).not.toThrow();
+		},
+	);
+
+	it.each([
+		["web", webEnvSchema, webEnv],
+		["jobs", jobsEnvSchema, jobsEnv],
+	] as const)(
+		"%s: a partial pair fails and names the missing key only",
+		(worker, schema, makeEnv) => {
+			const onlyId = { ...makeEnv(), X_CLIENT_ID: "id" };
+			expect(missingOf(() => checkEnv(worker, schema, onlyId))).toEqual([
+				"X_CLIENT_SECRET",
+			]);
+			const onlySecret = {
+				...makeEnv(),
+				X_CLIENT_ID: "",
+				X_CLIENT_SECRET: "s3cret-value",
+			};
+			const error = (() => {
+				try {
+					checkEnv(worker, schema, onlySecret);
+				} catch (caught) {
+					return caught;
+				}
+			})();
+			expect(String(error)).toContain("X_CLIENT_ID");
+			expect(String(error)).not.toContain("s3cret-value");
+		},
+	);
+});

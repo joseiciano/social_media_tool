@@ -14,6 +14,7 @@ describe("provider registry", () => {
 			"bluesky",
 			"youtube",
 			"linkedin",
+			"x",
 		]);
 		expect(() => getAdapter("fake", { ...env, DEV_ROUTES: "0" })).toThrow(
 			UnknownProviderError,
@@ -62,6 +63,14 @@ describe("provider registry", () => {
 				configured: true,
 				revokes: false,
 				refreshes: false,
+			},
+			{
+				id: "x",
+				displayName: "X",
+				platforms: ["x"],
+				configured: true,
+				revokes: true,
+				refreshes: true,
 			},
 			{
 				id: "fake",
@@ -115,6 +124,17 @@ describe("provider registry", () => {
 		).toBe(false);
 		expect(linkedin({ LINKEDIN_CLIENT_SECRET: "" })).toBe(false);
 		expect(linkedin({})).toBe(true);
+	});
+
+	it("lists X as not configured unless both secrets are set", () => {
+		const x = (overrides: Partial<Env>) =>
+			listProviders({ ...off, ...overrides } as Env).find(
+				(entry) => entry.id === "x",
+			)?.configured;
+		expect(x({ X_CLIENT_ID: "", X_CLIENT_SECRET: "" })).toBe(false);
+		expect(x({ X_CLIENT_SECRET: "" })).toBe(false);
+		expect(x({ X_CLIENT_ID: "" })).toBe(false);
+		expect(x({})).toBe(true);
 	});
 
 	it("throws for an unknown id", () => {
