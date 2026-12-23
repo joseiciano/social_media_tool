@@ -10,9 +10,12 @@ import {
 	tiktokChannel,
 	tiktokCred,
 	tiktokCtx,
+	tiktokEnv,
 	tiktokSecret,
 } from "./test-support";
 import { CREATOR_INFO_URL } from "./tiktok-api";
+
+const AUDITED_ENV: Env = { ...tiktokEnv, TIKTOK_AUDITED: "1" };
 
 const PRIVATE_ACCOUNT = {
 	privacy_level_options: ["SELF_ONLY", "FOLLOWER_OF_CREATOR"],
@@ -23,9 +26,11 @@ const PRIVATE_ACCOUNT = {
 function run(
 	fake: ReturnType<typeof createFakeTikTok>,
 	logs: { event: string; fields?: Record<string, unknown> }[] = [],
+	audited = true,
 ) {
 	return describePostOptions(
 		tiktokCtx({
+			env: audited ? AUDITED_ENV : tiktokEnv,
 			fetch: fake.fetch,
 			log: (event, fields) =>
 				logs.push({ event, ...(fields ? { fields } : {}) }),
@@ -44,6 +49,145 @@ const fakeFor = (
 		...(creatorInfo ? { creatorInfo } : {}),
 		...(creatorInfoFailure ? { creatorInfoFailure } : {}),
 	});
+
+const MUSIC_URL =
+	"https://www.tiktok.com/legal/page/global/music-usage-confirmation/en";
+const BRANDED_URL = "https://www.tiktok.com/legal/page/global/bc-policy/en";
+const UNAUDITED_REASON =
+	"Branded content must be public, and TikTok has not approved this app for public posts yet.";
+
+const DISCLOSURE_FIELDS = [
+	{
+		type: "boolean",
+		id: "commercialContent",
+		label: "Content disclosure setting",
+		help: "Indicate whether this content promotes yourself, a brand, product or service.",
+		default: false,
+	},
+	{
+		type: "boolean",
+		id: "ownBrand",
+		label: "Your brand",
+		help: "You are promoting yourself or your own business. Your video will be labeled as 'Promotional content'.",
+		default: false,
+		showWhen: { field: "commercialContent", equals: true },
+	},
+	{
+		type: "boolean",
+		id: "brandedContent",
+		label: "Branded content",
+		help: "You are promoting another brand or a third party. Your video will be labeled as 'Paid partnership'.",
+		default: false,
+		showWhen: { field: "commercialContent", equals: true },
+	},
+	{
+		type: "notice",
+		id: "processing",
+		label: "Processing",
+		text: "After you publish, it may take a few minutes for your video to process and be visible on your profile.",
+		placement: "section",
+	},
+	{
+		type: "notice",
+		id: "consentMusic",
+		label: "Consent",
+		text: "By posting, you agree to TikTok's Music Usage Confirmation.",
+		links: [{ text: "Music Usage Confirmation", href: MUSIC_URL }],
+		placement: "beforeSubmit",
+		showWhen: { field: "brandedContent", equals: false },
+	},
+	{
+		type: "notice",
+		id: "consentBranded",
+		label: "Consent",
+		text: "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation.",
+		links: [
+			{ text: "Branded Content Policy", href: BRANDED_URL },
+			{ text: "Music Usage Confirmation", href: MUSIC_URL },
+		],
+		placement: "beforeSubmit",
+		showWhen: { field: "brandedContent", equals: true },
+	},
+];
+
+describe("unaudited mode", () => {
+	const all = {
+		privacy_level_options: [
+			"PUBLIC_TO_EVERYONE",
+			"FOLLOWER_OF_CREATOR",
+			"SELF_ONLY",
+		],
+	};
+
+	it("puts the private-posts notice first, offers only Only me and disables branded content with the reason", async () => {
+		const fields = await run(fakeFor(all), [], false);
+		expect(fields[0]).toEqual({
+			type: "notice",
+			id: "unaudited",
+			label: "Private posts",
+			text: "TikTok has not approved this app for public posts yet. Posts are visible only to you, and your TikTok account must be set to private.",
+			placement: "section",
+		});
+		expect(fields.find((field) => field.id === "privacy")).toMatchObject({
+			choices: [{ value: "SELF_ONLY", label: "Only me" }],
+		});
+		expect(fields.find((field) => field.id === "brandedContent")).toEqual({
+			...DISCLOSURE_FIELDS[2],
+			disabled: true,
+			disabledReason: UNAUDITED_REASON,
+		});
+	});
+
+	it("gives the select no choice when TikTok does not offer Only me", async () => {
+		const fields = await run(
+			fakeFor({ privacy_level_options: ["PUBLIC_TO_EVERYONE"] }),
+			[],
+			false,
+		);
+		expect(fields.find((field) => field.id === "privacy")).toMatchObject({
+			choices: [],
+		});
+	});
+
+	it("still stops when TikTok offers no option the app knows", async () => {
+		const error = await run(
+			fakeFor({ privacy_level_options: [] }),
+			[],
+			false,
+		).catch((caught: unknown) => caught);
+		expect(error).toBeInstanceOf(PermanentError);
+	});
+
+	it.each(["0", "true", "", "yes"])(
+		"treats TIKTOK_AUDITED=%j as not audited",
+		async (value) => {
+			const fields = await describePostOptions(
+				tiktokCtx({
+					env: { ...tiktokEnv, TIKTOK_AUDITED: value },
+					fetch: fakeFor(all).fetch,
+				}),
+				tiktokChannel,
+				tiktokCred(),
+			);
+			expect(fields[0]).toMatchObject({ id: "unaudited" });
+		},
+	);
+
+	it("shows neither the notice nor a disabled branded content when audited", async () => {
+		const fields = await run(fakeFor(all));
+		expect(fields.map((field) => field.id)).not.toContain("unaudited");
+		expect(
+			fields.find((field) => field.id === "brandedContent"),
+		).not.toHaveProperty("disabled");
+		expect(fields.find((field) => field.id === "privacy")).toMatchObject({
+			choices: [
+				{ value: "PUBLIC_TO_EVERYONE" },
+				{ value: "FOLLOWER_OF_CREATOR" },
+				{ value: "SELF_ONLY" },
+			],
+		});
+	});
+});
 
 describe("describePostOptions", () => {
 	it("lists the notices, the privacy choices TikTok gives and the switches of a private account", async () => {
@@ -94,6 +238,7 @@ describe("describePostOptions", () => {
 				label: "Allow Stitch",
 				default: false,
 			},
+			...DISCLOSURE_FIELDS,
 		]);
 		const privacy = fields.find((field) => field.id === "privacy");
 		expect(privacy).not.toHaveProperty("default");
