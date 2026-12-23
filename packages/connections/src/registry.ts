@@ -5,6 +5,7 @@ import { fakeAdapter } from "./providers/fake/adapter";
 import { isFakeEnabled } from "./providers/fake/enabled";
 import { fakeBufferAdapter } from "./providers/fake-buffer/adapter";
 import { linkedinAdapter } from "./providers/linkedin/adapter";
+import { xAdapter } from "./providers/x/adapter";
 import { youtubeAdapter } from "./providers/youtube/adapter";
 
 export class UnknownProviderError extends Error {
@@ -39,6 +40,7 @@ function adapters(env: Env): ProviderAdapter[] {
 		blueskyAdapter,
 		youtubeAdapter,
 		linkedinAdapter,
+		xAdapter,
 		...(isFakeEnabled(env) ? [fakeAdapter, fakeBufferAdapter] : []),
 	];
 }

@@ -80,6 +80,8 @@ export default defineConfig({
 					YOUTUBE_CLIENT_SECRET: "fake-youtube-client-secret",
 					LINKEDIN_CLIENT_ID: "fake-linkedin-client-id",
 					LINKEDIN_CLIENT_SECRET: "fake-linkedin-client-secret",
+					X_CLIENT_ID: "fake-x-client-id",
+					X_CLIENT_SECRET: "fake-x-client-secret",
 				},
 			},
 		}),

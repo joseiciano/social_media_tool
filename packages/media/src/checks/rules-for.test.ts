@@ -121,7 +121,7 @@ describe("checkVideoForPlatform", () => {
 	});
 
 	it("returns nothing for a platform with no adapter", () => {
-		expect(checkVideoForPlatform(on, FITS, "x")).toBeUndefined();
+		expect(checkVideoForPlatform(on, FITS, "tiktok")).toBeUndefined();
 	});
 });
 
@@ -129,17 +129,24 @@ describe("checks on every registered platform", () => {
 	it("has one check per registered platform; Fake joins only when it is on", () => {
 		expect(checkedPlatforms(on)).toEqual([
 			"linkedin",
+			"x",
 			"bluesky",
 			"youtube",
 			"fake",
 		]);
 		expect(checkVideoOnAllPlatforms(on, FITS)).toEqual([
 			{ platform: "linkedin", name: "LinkedIn", ok: true, problems: [] },
+			{ platform: "x", name: "X", ok: true, problems: [] },
 			{ platform: "bluesky", name: "Bluesky", ok: true, problems: [] },
 			{ platform: "youtube", name: "YouTube", ok: true, problems: [] },
 			{ platform: "fake", name: "Fake", ok: true, problems: [] },
 		]);
-		expect(checkedPlatforms(off)).toEqual(["linkedin", "bluesky", "youtube"]);
+		expect(checkedPlatforms(off)).toEqual([
+			"linkedin",
+			"x",
+			"bluesky",
+			"youtube",
+		]);
 	});
 });
 
@@ -218,5 +225,33 @@ describe("LinkedIn limits", () => {
 		expect(
 			checkVideoForPlatform(on, { ...FITS, container: "mov" }, "linkedin")?.ok,
 		).toBe(false);
+	});
+});
+
+describe("X limits", () => {
+	it("gives too long for a 21-minute video and ok for a 20-minute 500 MB mp4", () => {
+		expect(
+			checkVideoForPlatform(on, { ...FITS, durationSeconds: 21 * 60 }, "x")
+				?.problems,
+		).toEqual([
+			{ code: "too_long", message: expect.stringContaining("Too long") },
+		]);
+		expect(
+			checkVideoForPlatform(
+				on,
+				{ ...FITS, sizeBytes: 500_000_000, durationSeconds: 1200 },
+				"x",
+			),
+		).toEqual({ ok: true, problems: [] });
+	});
+
+	it("rejects a 0.4-second video, a 513 MB file and a mov", () => {
+		for (const video of [
+			{ ...FITS, durationSeconds: 0.4 },
+			{ ...FITS, sizeBytes: 513_000_000 },
+			{ ...FITS, container: "mov" },
+		]) {
+			expect(checkVideoForPlatform(on, video, "x")?.ok).toBe(false);
+		}
 	});
 });

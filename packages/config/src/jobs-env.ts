@@ -35,6 +35,10 @@ export const jobsEnvSchema = z.object({
 	LINKEDIN_CLIENT_ID: optionalVar(),
 	/** The LinkedIn app client secret. Same value on both Workers. */
 	LINKEDIN_CLIENT_SECRET: optionalVar(),
+	/** The X app OAuth 2.0 client id. Set with `X_CLIENT_SECRET` or not at all. Same value on both Workers. */
+	X_CLIENT_ID: optionalVar(),
+	/** The X app OAuth 2.0 client secret. Same value on both Workers. */
+	X_CLIENT_SECRET: optionalVar(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),

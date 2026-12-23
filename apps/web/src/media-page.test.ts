@@ -107,6 +107,7 @@ describe("buildMediaPage", () => {
 			});
 			expect(all.videos[0]?.checks).toEqual([
 				{ platform: "linkedin", name: "LinkedIn", ok: true, problems: [] },
+				{ platform: "x", name: "X", ok: true, problems: [] },
 				{ platform: "bluesky", name: "Bluesky", ok: true, problems: [] },
 				{ platform: "youtube", name: "YouTube", ok: true, problems: [] },
 				{ platform: "fake", name: "Fake", ok: true, problems: [] },
@@ -135,7 +136,7 @@ describe("buildMediaPage", () => {
 		});
 	});
 
-	it("has only the LinkedIn, Bluesky and YouTube chips when Fake is off, and a too-long video fails the Fake rules", async () => {
+	it("has only the LinkedIn, X, Bluesky and YouTube chips when Fake is off, and a too-long video fails the Fake rules", async () => {
 		const { alice } = await users.pair();
 		await users.inRequest(async () => {
 			const first = await getDb().query<{ id: string }>(
@@ -152,6 +153,7 @@ describe("buildMediaPage", () => {
 			});
 			expect(off.videos[0]?.checks.map((check) => check.platform)).toEqual([
 				"linkedin",
+				"x",
 				"bluesky",
 				"youtube",
 			]);
@@ -166,6 +168,7 @@ describe("buildMediaPage", () => {
 			});
 			expect(long.videos[0]?.checks).toEqual([
 				{ platform: "linkedin", name: "LinkedIn", ok: true, problems: [] },
+				{ platform: "x", name: "X", ok: true, problems: [] },
 				{
 					platform: "bluesky",
 					name: "Bluesky",
