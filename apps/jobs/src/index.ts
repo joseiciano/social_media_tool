@@ -1,5 +1,6 @@
 import "@app/account-cleanups";
 import { credentialExpiryJob, credentialReleaseJob } from "@app/connections";
+import { channelMetricsJob } from "@app/insights";
 import { assertJobsEnv, noopJob } from "@app/jobs";
 import { publishPostJob } from "@app/scheduler";
 import { accountDeletionJob } from "@app/workspace/account-deletion";
@@ -12,6 +13,7 @@ export const AccountDeletionWorkflow = accountDeletionJob.Workflow;
 export const CredentialReleaseWorkflow = credentialReleaseJob.Workflow;
 export const CredentialExpiryWorkflow = credentialExpiryJob.Workflow;
 export const PublishPostWorkflow = publishPostJob.Workflow;
+export const ChannelMetricsWorkflow = channelMetricsJob.Workflow;
 
 export default {
 	async fetch(_request, env) {
