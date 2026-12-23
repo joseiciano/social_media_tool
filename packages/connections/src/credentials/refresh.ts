@@ -14,6 +14,23 @@ import type { StatusReason } from "./status-reasons";
 
 export const REFRESH_WINDOW_MS = 5 * 60 * 1000;
 export const REFRESH_TIMEOUT_MS = 15_000;
+/** The largest `minValidityMs` a caller may ask for. */
+export const MAX_MIN_VALIDITY_MS = 30 * 60 * 1000;
+
+/** A caller's `minValidityMs`, or the default window. A value that is not a positive number is the default. */
+export function windowOf(minValidityMs: number | undefined): number {
+	if (
+		minValidityMs === undefined ||
+		!Number.isFinite(minValidityMs) ||
+		minValidityMs <= 0
+	) {
+		return REFRESH_WINDOW_MS;
+	}
+	return Math.max(
+		REFRESH_WINDOW_MS,
+		Math.min(minValidityMs, MAX_MIN_VALIDITY_MS),
+	);
+}
 
 /** What a refresh log line needs. A credential with no channel (a Buffer sign-in before any pick) has no `id`. */
 export type RefreshSubject = {
@@ -36,12 +53,18 @@ export type RefreshInput = {
 	 * someone refreshed or signed in again, so the check is stale.
 	 */
 	force?: { version: number };
+	/** Refresh when the token ends within this time. Default `REFRESH_WINDOW_MS`. */
+	minValidityMs?: number;
 };
 
-export function expiresSoon(cred: Cred<unknown>, now: Date): boolean {
+export function expiresSoon(
+	cred: Cred<unknown>,
+	now: Date,
+	windowMs: number = REFRESH_WINDOW_MS,
+): boolean {
 	return (
 		cred.accessExpiresAt !== null &&
-		cred.accessExpiresAt.getTime() - now.getTime() <= REFRESH_WINDOW_MS
+		cred.accessExpiresAt.getTime() - now.getTime() <= windowMs
 	);
 }
 
@@ -139,7 +162,11 @@ export async function refreshCredential(
 			}
 			const due = input.force
 				? locked.version === input.force.version
-				: expiresSoon(locked.cred, input.ctx.now());
+				: expiresSoon(
+						locked.cred,
+						input.ctx.now(),
+						windowOf(input.minValidityMs),
+					);
 			if (!due) {
 				result = locked.cred;
 				return;

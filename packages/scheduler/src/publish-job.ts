@@ -89,7 +89,8 @@ type SignIn = { ok: true } | { ok: false; gone: boolean };
 /**
  * The publish run. `adapterOf` is injectable so a test can pass a scripted adapter, as
  * `refreshForExpiry` does. Steps: `claim`, `check`, `sign-in`, the adapter's own steps, `finish`.
- * The credential lives in the job body only: it is never a step result, a payload field or a log field.
+ * `freshCredential` on the publish context reads the credential again for a later vendor step, each
+ * call in its own short DB scope. The credential lives in the job body only: it is never a step result, a payload field or a log field.
  * Every end goes through one `finish` step: the end state and the release of the public links.
  */
 export async function runPublish(
@@ -239,7 +240,12 @@ export async function runPublish(
 			linkLabel: linkLabelFor(platformName, channel.publishVia),
 		});
 		const result = await adapter.publish(
-			bindPublishCtx(adapterCtx, jobWithDb),
+			bindPublishCtx(adapterCtx, jobWithDb, {
+				deps,
+				channelId,
+				workspaceId,
+				inScope: (fn) => withStepDb(db, fn),
+			}),
 			{
 				channel,
 				video,

@@ -22,6 +22,27 @@ export type AdapterCtx = {
 export type PublishCtx = AdapterCtx & {
 	step: <T>(name: string, fn: () => Promise<T>) => Promise<T>;
 	sleep: (name: string, seconds: number) => Promise<void>;
+	/**
+	 * A current credential for this channel, read through the same locked refresh as every other use.
+	 * The `cred` passed to `publish` is read once and does not change after a sleep, so a step that
+	 * runs later asks for a fresh one first. Call it inside a step callback only (a body call would run again on a Workflow replay), and never
+	 * keep its result in a step result. Throws `ReconnectNeededError` when the sign-in is gone. Optional:
+	 * a context without it (the Fake, a unit test) keeps the `cred` it was given; use
+	 * `freshCredentialOf`.
+	 */
+	freshCredential?: <T = unknown>(
+		options?: FreshCredentialOptions,
+	) => Promise<Cred<T>>;
+};
+
+export type FreshCredentialOptions = {
+	/**
+	 * The access token must stay valid at least this many milliseconds, or it is refreshed first.
+	 * Default and lowest value `REFRESH_WINDOW_MS` (5 minutes), the same window `withChannelCredential` uses. A token that lives shorter than the value is refreshed on every call, so ask for less than the token's life. At most
+	 * `MAX_MIN_VALIDITY_MS` (30 minutes): a larger value would refresh a token that lives 60 minutes
+	 * on every call.
+	 */
+	minValidityMs?: number;
 };
 
 /** A stored credential, decrypted, as the adapter sees it. */

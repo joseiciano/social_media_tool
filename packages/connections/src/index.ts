@@ -44,6 +44,7 @@ export type {
 	AdapterCtx,
 	ChannelRef,
 	Cred,
+	FreshCredentialOptions,
 	NewCredential,
 	PlatformId,
 	PostMetrics,
@@ -57,6 +58,7 @@ export type {
 	VideoRules,
 	VideoSource,
 } from "./contract/types";
+export { MAX_MIN_VALIDITY_MS, REFRESH_WINDOW_MS } from "./credentials/refresh";
 export {
 	EXPIRY_WARNING_MS,
 	expiresWithinWarning,
@@ -68,6 +70,7 @@ export {
 } from "./credentials/status-reasons";
 export {
 	type CredentialDeps,
+	type CredentialOptions,
 	type CredentialUse,
 	withChannelCredential,
 } from "./credentials/with-channel-credential";
@@ -146,7 +149,11 @@ export {
 } from "./providers/fake/calls";
 export { FakePlatformDisabledError } from "./providers/fake/enabled";
 export { FaultsInput, setFakeFaults } from "./providers/fake/faults";
-export { bindPublishCtx } from "./publish-ctx";
+export {
+	bindPublishCtx,
+	type FreshCredentialSource,
+	freshCredentialOf,
+} from "./publish-ctx";
 export {
 	getAdapter,
 	listProviders,

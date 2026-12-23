@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Cred } from "../../contract/types";
 import {
 	PermanentError,
 	ReconnectNeededError,
@@ -413,6 +414,77 @@ describe("upload refusals", () => {
 			),
 		);
 		expect(error).toBe(gone);
+	});
+});
+
+describe("a fresh credential for each signed step", () => {
+	const staleCred = () => {
+		const cred = blueskyCred();
+		cred.secret.tokenSet.access_token = "stale-access-token";
+		return cred;
+	};
+
+	it("signs limits, upload and post with the token ctx.freshCredential returns, not the one publish was given", async () => {
+		const { fake, steps, ctx } = world({
+			video: { states: ["pending", "completed"] },
+		});
+		const asked: string[] = [];
+		const result = await publish(
+			ctx({
+				freshCredential: async <T>() => {
+					asked.push(steps.at(-1) ?? "");
+					return blueskyCred() as unknown as Cred<T>;
+				},
+			}),
+			blueskyPublishInput("fresh-1"),
+			staleCred(),
+		);
+		expect(result.externalPostId).toContain(POST_URI_PREFIX);
+		expect(asked).toEqual(["limits", "upload", "post"]);
+		expect(fake.records.size).toBe(1);
+	});
+
+	it("the stale token alone is refused, so the fresh one is what made the post work", async () => {
+		const { fake, ctx } = world();
+		const error = await thrown(() =>
+			publish(ctx(), blueskyPublishInput("fresh-2"), staleCred()),
+		);
+		expect(error).toBeInstanceOf(ReconnectNeededError);
+		expect(fake.records.size).toBe(0);
+	});
+
+	it("a sign-in that is gone before the post step ends the publish with ReconnectNeededError and no post", async () => {
+		const { fake, steps, ctx } = world();
+		const error = await thrown(() =>
+			publish(
+				ctx({
+					freshCredential: async <T>() => {
+						if (steps.includes("post")) {
+							throw new ReconnectNeededError({ message: "gone" });
+						}
+						return blueskyCred() as unknown as Cred<T>;
+					},
+				}),
+				blueskyPublishInput("fresh-3"),
+				blueskyCred(),
+			),
+		);
+		expect(error).toBeInstanceOf(ReconnectNeededError);
+		expect(fake.records.size).toBe(0);
+	});
+
+	it("never sends a refresh request when the fresh credential is used", async () => {
+		const { fake, ctx } = world();
+		await publish(
+			ctx({
+				freshCredential: async <T>() => blueskyCred() as unknown as Cred<T>,
+			}),
+			blueskyPublishInput("fresh-4"),
+			blueskyCred(),
+		);
+		expect(
+			fake.calls.filter((call) => call.url.endsWith("/oauth/token")),
+		).toEqual([]);
 	});
 });
 

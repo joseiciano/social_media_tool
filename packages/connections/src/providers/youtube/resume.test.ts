@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
+import type {
+	Cred,
+	FreshCredentialOptions,
+	PublishCtx,
+} from "../../contract/types";
 import { REFRESH_WINDOW_MS } from "../../credentials/refresh";
-import { PermanentError, RetryableError } from "../../errors";
+import {
+	PermanentError,
+	ReconnectNeededError,
+	RetryableError,
+} from "../../errors";
 import {
 	createFakeUploadServer,
 	FAKE_VIDEO_ID,
@@ -14,6 +23,7 @@ import {
 	youtubeCred,
 	youtubeCtx,
 	youtubePublishInput,
+	youtubeSecret,
 } from "./test-support";
 
 const MIB = 1024 * 1024;
@@ -231,83 +241,106 @@ describe("a session YouTube forgot", () => {
 	});
 });
 
-describe("renewing the sign-in during a long upload", () => {
+describe("a fresh credential for each vendor step", () => {
 	const now = new Date("2026-12-15T12:00:00Z");
 
-	function events(accessExpiresAt: Date | null) {
-		const log: string[] = [];
-		const server = createFakeUploadServer();
-		const { result } = publishWith(
-			server,
-			20 * MIB,
-			{
-				now: () => now,
-				step: async (name, fn) => {
-					log.push(`step ${name}`);
-					return fn();
-				},
-				sleep: async (name, seconds) => {
-					log.push(`sleep ${name} ${seconds}`);
-				},
-			},
-			youtubeCred({ accessExpiresAt }),
-		);
-		return { log, result };
+	function withFresh(tokens: string[]) {
+		const asked: Array<number | undefined> = [];
+		const freshCredential: PublishCtx["freshCredential"] = async <T>(
+			options?: FreshCredentialOptions,
+		) => {
+			asked.push(options?.minValidityMs);
+			const token = tokens[Math.min(asked.length - 1, tokens.length - 1)];
+			return youtubeCred({
+				secret: { ...youtubeSecret(), accessToken: token ?? "none" },
+			}) as unknown as Cred<T>;
+		};
+		return { asked, freshCredential };
 	}
 
-	it("the renewal window is wider than connections-core's refresh window", () => {
+	it("asks for a token valid for the renewal window before the session and before every part, and never sleeps", async () => {
+		const server = createFakeUploadServer();
+		const sleeps: string[] = [];
+		const { asked, freshCredential } = withFresh([
+			"token-1",
+			"token-2",
+			"token-3",
+			"token-4",
+		]);
+		const { result } = publishWith(server, 20 * MIB, {
+			now: () => now,
+			freshCredential,
+			sleep: async (name) => {
+				sleeps.push(name);
+			},
+		});
+
+		await result;
+
+		expect(sleeps).toEqual([]);
+		expect(asked).toEqual([
+			RENEW_SIGN_IN_WITHIN_MS,
+			RENEW_SIGN_IN_WITHIN_MS,
+			RENEW_SIGN_IN_WITHIN_MS,
+			RENEW_SIGN_IN_WITHIN_MS,
+		]);
+		const inOrder = server.calls
+			.map((call) => call.authorization)
+			.filter((token, index, all) => token !== all[index - 1]);
+		expect(inOrder).toEqual([
+			"Bearer token-1",
+			"Bearer token-2",
+			"Bearer token-3",
+			"Bearer token-4",
+		]);
+	});
+
+	it("the renewal window is the one ctx.freshCredential is asked for: 10 minutes, wider than the core default", () => {
 		expect(RENEW_SIGN_IN_WITHIN_MS).toBeGreaterThan(REFRESH_WINDOW_MS);
 		expect(RENEW_SIGN_IN_WITHIN_MS).toBe(10 * MINUTE);
 	});
 
-	it("sleeps one second, named for the part, before each part when the token ends in 5 minutes", async () => {
-		const { log, result } = events(new Date(now.getTime() + 5 * MINUTE));
+	it("a retried part step asks again, so the retry carries the newer token", async () => {
+		const server = createFakeUploadServer({
+			dropPart: (request) => (request === 1 ? 3 * MIB : undefined),
+		});
+		const { freshCredential } = withFresh(["token-1", "token-2", "token-3"]);
+		const { result } = publishWith(server, 10 * MIB, {
+			freshCredential,
+			step: jobSteps([]),
+		});
 
 		await result;
 
-		expect(log).toEqual([
-			"step start upload",
-			"sleep renew sign-in 1 1",
-			"step upload part 1",
-			"sleep renew sign-in 2 1",
-			"step upload part 2",
-			"sleep renew sign-in 3 1",
-			"step upload part 3",
-		]);
+		const tokens = server.calls.map((call) => call.authorization);
+		expect(tokens[0]).toBe("Bearer token-1");
+		expect(new Set(tokens).size).toBeGreaterThan(1);
 	});
 
-	it("does not sleep when the token ends in more than 10 minutes, or has no end", async () => {
-		for (const end of [new Date(now.getTime() + 11 * MINUTE), null]) {
-			const { log, result } = events(end);
-			await result;
-			expect(log.filter((line) => line.startsWith("sleep"))).toEqual([]);
-		}
-	});
-
-	it("names the renewal sleep after a restart so it never repeats an earlier name", async () => {
+	it("a sign-in that is gone ends the upload with ReconnectNeededError", async () => {
 		const server = createFakeUploadServer();
-		const names: string[] = [];
-		const { result } = publishWith(
-			server,
-			10 * MIB,
-			{
-				now: () => now,
-				step: jobSteps([], {
-					after: (name) => {
-						if (name === "upload part 1") server.expireSession();
-					},
-				}),
-				sleep: async (name) => {
-					names.push(name);
-				},
+		const { result } = publishWith(server, 20 * MIB, {
+			freshCredential: async () => {
+				throw new ReconnectNeededError({ message: "gone" });
 			},
-			youtubeCred({ accessExpiresAt: new Date(now.getTime() + MINUTE) }),
-		);
+			step: async (_name, fn) => fn(),
+		});
+
+		expect(await failureOf(result)).toBeInstanceOf(ReconnectNeededError);
+		expect(server.calls).toEqual([]);
+	});
+
+	it("keeps the cred it was given when the context has no freshCredential", async () => {
+		const server = createFakeUploadServer();
+		const { result } = publishWith(server, 2 * MIB);
 
 		await result;
 
-		expect(new Set(names).size).toBe(names.length);
-		expect(names).toContain("renew sign-in 1 (session 2)");
+		expect(
+			server.calls.every(
+				(call) => call.authorization === "Bearer fake-access-token",
+			),
+		).toBe(true);
 	});
 
 	it("a 401 on a part gives RetryableError 601, and the run that follows sends its fresh credential", async () => {
