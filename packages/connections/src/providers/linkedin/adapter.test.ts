@@ -7,10 +7,12 @@ import {
 import { isTypedError, PermanentError } from "../../errors";
 import { getAdapter, listProviders } from "../../registry";
 import { linkedinAdapter } from "./adapter";
+import { createFakeLinkedin } from "./fake-linkedin";
 import { LINKEDIN_POST_OPTION_FIELDS } from "./options";
 import { LINKEDIN_VIDEO_RULES } from "./rules";
 import { LinkedinSecret } from "./secret";
 import {
+	LINKEDIN_MEMBER_ID,
 	linkedinChannel,
 	linkedinCred,
 	linkedinCtx,
@@ -25,22 +27,20 @@ const options: AdapterKitOptions<typeof linkedinAdapter.secretSchema> = {
 		linkedinCtx({
 			fetch:
 				scenario.kind === "ok"
-					? async () => Response.json({})
+					? createFakeLinkedin({
+							otherTokens: { sub: LINKEDIN_MEMBER_ID, name: "Fake Member" },
+						}).fetch
 					: failingFetch(scenario.kind),
 		}),
 	cred: linkedinCred(),
 	channel: linkedinChannel,
 	publishInput: linkedinPublishInput(),
-	// publish: a staged publish has its own per-step error table (ticket 04). listAccounts: the stub throws; ticket 02 removes it.
-	skipErrorMapping: ["publish", "listAccounts"],
+	// publish: a staged publish has its own per-step error table (ticket 04).
+	skipErrorMapping: ["publish"],
 };
 
-/** Cases that need a working vendor call. Tickets 02 and 04 replace the not-ready stubs and drop each name from this list. */
-const NEEDS_VENDOR = new Set([
-	"publish returns an externalPostId",
-	"beginAuthorization returns a url and pending",
-	"listAccounts returns well-formed candidates",
-]);
+/** Cases that need a working vendor call. Ticket 04 replaces the publish stub and drops the name from this list. */
+const NEEDS_VENDOR = new Set(["publish returns an externalPostId"]);
 
 describe("adapter kit: linkedin", () => {
 	for (const kitCase of adapterKitCases(linkedinAdapter, options)) {
@@ -62,18 +62,6 @@ describe("not-ready stubs", () => {
 	const ctx = linkedinCtx();
 	const cred = linkedinCred();
 	const calls: Record<string, () => Promise<unknown>> = {
-		beginAuthorization: () =>
-			linkedinAdapter.beginAuthorization(ctx, {
-				redirectUri: "https://app.example/connect/linkedin/callback",
-				state: "s",
-			}),
-		completeAuthorization: () =>
-			linkedinAdapter.completeAuthorization(ctx, {
-				redirectUri: "https://app.example/connect/linkedin/callback",
-				params: new URLSearchParams(),
-				pending: null,
-			}),
-		listAccounts: () => linkedinAdapter.listAccounts(ctx, cred, "linkedin"),
 		publish: () => linkedinAdapter.publish(ctx, linkedinPublishInput(), cred),
 	};
 

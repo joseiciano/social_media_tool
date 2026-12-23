@@ -1,6 +1,11 @@
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId } from "../../contract/types";
 import { PermanentError } from "../../errors";
+import {
+	beginAuthorization,
+	completeAuthorization,
+	listAccounts,
+} from "./authorize";
 import { LINKEDIN_POST_OPTION_FIELDS, LinkedinPostOptions } from "./options";
 import { LINKEDIN_VIDEO_RULES } from "./rules";
 import { LinkedinSecret } from "./secret";
@@ -26,17 +31,9 @@ export const linkedinAdapter = {
 		refresh: false,
 	},
 
-	async beginAuthorization(_ctx, _input) {
-		throw notReady();
-	},
-
-	async completeAuthorization(_ctx, _input) {
-		throw notReady();
-	},
-
-	async listAccounts(_ctx, _cred, _platform) {
-		throw notReady();
-	},
+	beginAuthorization,
+	completeAuthorization,
+	listAccounts,
 
 	videoRules: (_platform: PlatformId) => LINKEDIN_VIDEO_RULES,
 

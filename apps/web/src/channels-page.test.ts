@@ -188,6 +188,57 @@ describe("buildChannelsPage", () => {
 		expect(reconnecting.channels[0]?.signInExpiresAt).toBeNull();
 	});
 
+	it("shows the end of a LinkedIn sign-in 6 days ahead, and no warning 30 days ahead", async () => {
+		const { alice, mine } = await setup();
+		const day = 24 * 60 * 60 * 1000;
+		const keyRing = await createKeyRing({ current: env.TOKEN_ENCRYPTION_KEY });
+		const page = await users.inRequest(async () => {
+			const add = async (sub: string, endsInMs: number) => {
+				const credential = await upsertCredential({
+					keyRing,
+					workspaceId: alice.workspaceId,
+					provider: "linkedin",
+					credential: {
+						externalAccountId: sub,
+						secret: { accessToken: "a" },
+						accessExpiresAt: new Date(Date.now() + endsInMs),
+						refreshExpiresAt: null,
+						scopes: ["openid", "profile", "w_member_social"],
+					},
+				});
+				await createChannel(alice.workspaceId, {
+					profileId: mine,
+					platform: "linkedin",
+					externalAccountId: sub,
+					handle: sub,
+					displayName: sub,
+					publishVia: "api",
+					credentialId: credential.id,
+					vendorChannelId: sub,
+				});
+			};
+			await add("li-soon", 6 * day);
+			await add("li-later", 30 * day);
+			return buildChannelsPage({
+				env: on,
+				workspaceId: alice.workspaceId,
+				profile: undefined,
+			});
+		});
+		const soon = page.channels.find((channel) => channel.handle === "li-soon");
+		const later = page.channels.find(
+			(channel) => channel.handle === "li-later",
+		);
+		expect(Date.parse(soon?.signInExpiresAt ?? "")).toBeGreaterThan(
+			Date.now() + 5 * day,
+		);
+		expect(Date.parse(soon?.signInExpiresAt ?? "")).toBeLessThan(
+			Date.now() + 7 * day,
+		);
+		expect(soon).toMatchObject({ provider: "linkedin", revokes: false });
+		expect(later?.signInExpiresAt).toBeNull();
+	});
+
 	it("has no sign-in end for a Fake refresh token that never ends", async () => {
 		const { alice } = await setup();
 		const page = await users.inRequest(() =>
