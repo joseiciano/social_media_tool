@@ -8,6 +8,7 @@ import {
 	vendorStep,
 } from "@app/connections";
 import { getDb, withStepDb } from "@app/db";
+import { createChannelMetricsJob } from "@app/insights";
 import { defineJob } from "@app/jobs";
 import { createPublishJob } from "@app/scheduler";
 import { z } from "zod";
@@ -222,3 +223,17 @@ export const scriptedPublishJob = createPublishJob({
 });
 
 export const ScriptedPublishWorkflow = scriptedPublishJob.Workflow;
+
+/** The adapter `scripted-channel-metrics` instances read through; null falls back to the registry. */
+export const scriptedChannelMetrics: { adapter: ProviderAdapter | null } = {
+	adapter: null,
+};
+
+export const scriptedChannelMetricsJob = createChannelMetricsJob({
+	type: "scripted-channel-metrics",
+	adapterOf: (provider, env) =>
+		scriptedChannelMetrics.adapter ?? getAdapter(provider, env),
+});
+
+export const ScriptedChannelMetricsWorkflow =
+	scriptedChannelMetricsJob.Workflow;

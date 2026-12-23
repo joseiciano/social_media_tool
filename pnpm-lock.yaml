@@ -50,6 +50,9 @@ importers:
       '@app/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@app/insights':
+        specifier: workspace:*
+        version: link:../../packages/insights
       '@app/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
@@ -250,6 +253,28 @@ importers:
       '@neondatabase/serverless':
         specifier: 1.2.2
         version: 1.2.2
+
+  packages/insights:
+    dependencies:
+      '@app/connections':
+        specifier: workspace:*
+        version: link:../connections
+      '@app/db':
+        specifier: workspace:*
+        version: link:../db
+      '@app/jobs':
+        specifier: workspace:*
+        version: link:../jobs
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@app/scheduler':
+        specifier: workspace:*
+        version: link:../scheduler
+      '@app/testing':
+        specifier: workspace:*
+        version: link:../testing
 
   packages/jobs:
     dependencies:

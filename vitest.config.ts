@@ -24,6 +24,14 @@ export default defineConfig({
 						name: "publish-post",
 						className: "PublishPostWorkflow",
 					},
+					CHANNEL_METRICS_WORKFLOW: {
+						name: "channel-metrics",
+						className: "ChannelMetricsWorkflow",
+					},
+					SCRIPTED_CHANNEL_METRICS_WORKFLOW: {
+						name: "scripted-channel-metrics",
+						className: "ScriptedChannelMetricsWorkflow",
+					},
 					SCRIPTED_PUBLISH_WORKFLOW: {
 						name: "scripted-publish",
 						className: "ScriptedPublishWorkflow",

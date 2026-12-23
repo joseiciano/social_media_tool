@@ -10,6 +10,7 @@
 		"@app/account-cleanups": "workspace:*",
 		"@app/connections": "workspace:*",
 		"@app/db": "workspace:*",
+		"@app/insights": "workspace:*",
 		"@app/jobs": "workspace:*",
 		"@app/scheduler": "workspace:*",
 		"@app/workspace": "workspace:*",
