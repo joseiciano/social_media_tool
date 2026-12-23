@@ -7,8 +7,10 @@ import {
 	blockChannelPlan,
 	getChannelPlan,
 	insertChannelPlan,
+	insertPostSamples,
 	isChannelPlanCurrent,
 	listChannelSamples,
+	listPostSamples,
 	recordReadingAndMovePlan,
 } from "./sample-store";
 
@@ -122,6 +124,85 @@ describe("channel metric store", () => {
 			await expect(
 				listChannelSamples(ctx.workspaceId, ctx.channelId),
 			).rejects.toThrow();
+		});
+	});
+});
+
+describe("post metric samples", () => {
+	async function postSetup() {
+		const ctx = await setup();
+		return users.inRequest(async () => {
+			const post = await getDb().query(
+				"INSERT INTO post (workspace_id, channel_id, video_name, caption, scheduled_at, submission_id, status, external_post_id, published_at) VALUES ($1, $2, 'clip.mp4', 'c', now(), gen_random_uuid(), 'published', 'ext-1', now()) RETURNING id",
+				[ctx.workspaceId, ctx.channelId],
+			);
+			const postId = String(post.rows[0]?.id);
+			await insertPostSamples({
+				workspaceId: ctx.workspaceId,
+				postId,
+				channelId: ctx.channelId,
+				externalPostId: "ext-1",
+				publishedAt: DUE,
+				samples: [
+					{ sampleKey: "1h", dueAt: new Date(DUE.getTime() + 3_600_000) },
+					{ sampleKey: "24h", dueAt: new Date(DUE.getTime() + 86_400_000) },
+				],
+			});
+			return { ...ctx, postId };
+		});
+	}
+
+	it("plans one pending row per key and leaves an existing key alone", async () => {
+		const ctx = await postSetup();
+		await users.inRequest(async () => {
+			const rows = await listPostSamples(ctx.workspaceId, ctx.postId);
+			expect(rows.map((row) => row.sampleKey)).toEqual(["1h", "24h"]);
+			expect(rows[0]).toMatchObject({
+				state: "pending",
+				attempt: 0,
+				capturedAt: null,
+				views: null,
+				externalPostId: "ext-1",
+			});
+			expect(
+				await insertPostSamples({
+					workspaceId: ctx.workspaceId,
+					postId: ctx.postId,
+					channelId: ctx.channelId,
+					externalPostId: "ext-1",
+					publishedAt: DUE,
+					samples: [{ sampleKey: "1h", dueAt: new Date() }],
+				}),
+			).toBe(0);
+		});
+	});
+
+	it("refuses a done row without captured_at", async () => {
+		const ctx = await postSetup();
+		await users.inRequest(async () => {
+			await expect(
+				getDb().query(
+					"UPDATE post_metric_sample SET state = 'done' WHERE post_id = $1 AND sample_key = '1h'",
+					[ctx.postId],
+				),
+			).rejects.toThrow();
+		});
+	});
+
+	it("deletes the rows with the post and with the channel", async () => {
+		const ctx = await postSetup();
+		await users.inRequest(async () => {
+			await getDb().query("DELETE FROM post WHERE id = $1", [ctx.postId]);
+			expect(await listPostSamples(ctx.workspaceId, ctx.postId)).toEqual([]);
+		});
+		const other = await postSetup();
+		await users.inRequest(async () => {
+			await getDb().query("DELETE FROM channel WHERE id = $1", [
+				other.channelId,
+			]);
+			expect(await listPostSamples(other.workspaceId, other.postId)).toEqual(
+				[],
+			);
 		});
 	});
 });

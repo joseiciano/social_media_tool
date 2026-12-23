@@ -83,6 +83,16 @@
 				"success_retention": "30 days",
 				"error_retention": "30 days"
 			}
+		},
+		{
+			"name": "post-metrics",
+			"binding": "POST_METRICS_WORKFLOW",
+			"class_name": "PostMetricsWorkflow",
+			"script_name": "app-jobs",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
 		}
 	]
 }

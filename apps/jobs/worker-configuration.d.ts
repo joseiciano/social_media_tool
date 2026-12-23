@@ -30,6 +30,7 @@ interface __BaseEnv_Env {
 	CREDENTIAL_EXPIRY_WORKFLOW: Workflow<Parameters<import("./src/index").CredentialExpiryWorkflow['run']>[0]['payload']>;
 	PUBLISH_POST_WORKFLOW: Workflow<Parameters<import("./src/index").PublishPostWorkflow['run']>[0]['payload']>;
 	CHANNEL_METRICS_WORKFLOW: Workflow<Parameters<import("./src/index").ChannelMetricsWorkflow['run']>[0]['payload']>;
+	POST_METRICS_WORKFLOW: Workflow<Parameters<import("./src/index").PostMetricsWorkflow['run']>[0]['payload']>;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {

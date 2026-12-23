@@ -28,6 +28,14 @@ export default defineConfig({
 						name: "channel-metrics",
 						className: "ChannelMetricsWorkflow",
 					},
+					POST_METRICS_WORKFLOW: {
+						name: "post-metrics",
+						className: "PostMetricsWorkflow",
+					},
+					SCRIPTED_POST_METRICS_WORKFLOW: {
+						name: "scripted-post-metrics",
+						className: "ScriptedPostMetricsWorkflow",
+					},
 					SCRIPTED_CHANNEL_METRICS_WORKFLOW: {
 						name: "scripted-channel-metrics",
 						className: "ScriptedChannelMetricsWorkflow",

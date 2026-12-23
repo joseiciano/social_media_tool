@@ -1,6 +1,8 @@
 type MetricsLogFields = {
 	workspaceId: string;
 	channelId: string;
+	postId?: string;
+	sampleKey?: string;
 	platform: string;
 	attempt: number;
 	jobId?: string;

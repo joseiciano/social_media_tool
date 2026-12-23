@@ -60,4 +60,5 @@ export const jobsEnvSchema = z.object({
 	CREDENTIAL_EXPIRY_WORKFLOW: workflowBinding(),
 	PUBLISH_POST_WORKFLOW: workflowBinding(),
 	CHANNEL_METRICS_WORKFLOW: workflowBinding(),
+	POST_METRICS_WORKFLOW: workflowBinding(),
 });
