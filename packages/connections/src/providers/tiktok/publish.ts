@@ -126,9 +126,11 @@ export async function publish(
 	);
 
 	const plan = planChunks(video.sizeBytes);
-	const started = await ctx.step("init", () =>
-		vendorCall(true, async () => {
-			const fresh = await freshCredentialOf(ctx, cred, FRESH);
+	const started = await ctx.step("init", async () => {
+		const fresh = await vendorCall(false, () =>
+			freshCredentialOf(ctx, cred, FRESH),
+		);
+		return vendorCall(true, async () => {
 			const answer = await callTikTok(
 				ctx,
 				{
@@ -172,8 +174,8 @@ export async function publish(
 				publishId: answer.data.publish_id,
 				uploadUrl: answer.data.upload_url,
 			};
-		}),
-	);
+		});
+	});
 
 	for (let n = 1; n <= plan.totalChunks; n++) {
 		await ctx.step(`upload chunk ${n}`, () =>

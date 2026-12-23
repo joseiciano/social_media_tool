@@ -480,6 +480,18 @@ describe("the init step", () => {
 		expect(t.ran).toEqual(["creator", "init"]);
 	});
 
+	it("a failed credential read is retryable, not an unknown outcome", async () => {
+		const t = setup({}, 1000);
+		let calls = 0;
+		t.ctx.freshCredential = async <T>() => {
+			calls += 1;
+			if (calls === 2) throw new Error("database down");
+			return tiktokCred() as unknown as import("../../contract/types").Cred<T>;
+		};
+		expect(await failureOf(t.publish())).toBeInstanceOf(RetryableError);
+		expect(callsTo(t.fake, "/video/init/")).toHaveLength(0);
+	});
+
 	it("a 5xx is UnknownOutcomeError", async () => {
 		const t = setup({ publish: { initFailure: { status: 503 } } });
 		expect(await failureOf(t.publish())).toBeInstanceOf(UnknownOutcomeError);
@@ -576,6 +588,22 @@ describe("the chunk steps", () => {
 		expect(`${error.message}${JSON.stringify(t.logs)}`).not.toContain(
 			FAKE_UPLOAD_TOKEN,
 		);
+	});
+
+	it("a failure in the middle of the video stream passes through", async () => {
+		const t = setup({}, 1000);
+		t.input.video.read = async () =>
+			new ReadableStream({
+				start(controller) {
+					controller.enqueue(new Uint8Array(10));
+					controller.error(
+						new PermanentError({ message: "gone", userMessage: "Video gone." }),
+					);
+				},
+			});
+		const error = (await failureOf(t.publish())) as PermanentError;
+		expect(error).toBeInstanceOf(PermanentError);
+		expect(error.userMessage).toBe("Video gone.");
 	});
 
 	it("a read failure of the video passes through", async () => {

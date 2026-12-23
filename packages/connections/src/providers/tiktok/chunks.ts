@@ -67,16 +67,21 @@ export function assertUploadUrl(value: string): URL {
 function fixedLength(
 	stream: ReadableStream<Uint8Array>,
 	size: number,
-): { body: ReadableStream<Uint8Array>; failure: () => unknown } {
+): { body: ReadableStream<Uint8Array>; failure: () => Promise<unknown> } {
 	if (typeof FixedLengthStream === "undefined") {
-		return { body: stream, failure: () => undefined };
+		return { body: stream, failure: async () => undefined };
 	}
 	const fixed = new FixedLengthStream(size);
-	let failure: unknown;
-	stream.pipeTo(fixed.writable).catch((error: unknown) => {
-		failure = error;
-	});
-	return { body: fixed.readable, failure: () => failure };
+	const piping = stream.pipeTo(fixed.writable).then(
+		() => undefined,
+		(error: unknown) => error,
+	);
+	const settled = (): Promise<unknown> =>
+		Promise.race([
+			piping,
+			new Promise<undefined>((resolve) => setTimeout(resolve, 100)),
+		]);
+	return { body: fixed.readable, failure: settled };
 }
 
 /**
@@ -112,7 +117,7 @@ export async function uploadChunk(
 	try {
 		response = await ctx.fetch(new Request(target, init));
 	} catch {
-		const source = piped.failure();
+		const source = await piped.failure();
 		if (isTypedError(source)) throw source;
 		throw new RetryableError({ message: "TikTok could not be reached." });
 	}
