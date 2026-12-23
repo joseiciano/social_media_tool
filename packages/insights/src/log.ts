@@ -24,3 +24,28 @@ export function logMetricsEvent(
 ): void {
 	console.log(JSON.stringify({ level: "info", msg, ...fields }));
 }
+
+type SweepLogFields = {
+	workspaceId?: string;
+	channelId?: string;
+	postId?: string;
+	sampleKey?: string;
+	platform?: string;
+	workspaces?: number;
+	channelPlans?: number;
+	postRows?: number;
+	failedStarts?: number;
+	failedWorkspaces?: number;
+	error?: string;
+};
+
+/** One structured line per sweep event. Ids, counts and the platform name only: never a token or a caption. */
+export function logSweepEvent(
+	msg: "metrics_planned" | "metrics_sweep" | "metrics_sweep_workspace_failed",
+	fields: SweepLogFields,
+	level: "info" | "error" = "info",
+): void {
+	const line = JSON.stringify({ level, msg, ...fields });
+	if (level === "error") console.error(line);
+	else console.log(line);
+}

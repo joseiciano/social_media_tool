@@ -37,6 +37,11 @@ export {
 	type PostSampleState,
 } from "./sample-store";
 export {
+	runMetricsSweep,
+	type SweepCounts,
+	type SweepOptions,
+} from "./sweep";
+export {
 	BLOCKED_TOO_LATE_DAYS,
 	DEAD_AFTER_DAYS,
 	followerIntervalHours,
