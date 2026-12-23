@@ -13,6 +13,7 @@ import {
 	testBufferAdapter,
 	testDirectAdapters,
 } from "./test-support";
+import { joinVideoRules } from "./video-rules";
 
 const secret = bufferSecret();
 
@@ -40,6 +41,20 @@ describe("adapter kit: buffer", () => {
 		// Ticket 04 removes this filter with the interim publish.
 		if (kitCase.name === "publish returns an externalPostId") continue;
 		it(kitCase.name, kitCase.run);
+	}
+});
+
+describe("adapter kit: buffer, post options for each platform", () => {
+	for (const platform of testBufferAdapter.platforms) {
+		const perPlatform = {
+			...options,
+			channel: { ...bufferChannel, platform },
+		} satisfies Parameters<typeof adapterKitCases<typeof BufferSecret>>[1];
+		for (const kitCase of adapterKitCases(testBufferAdapter, perPlatform)) {
+			if (kitCase.name !== "postOptionsSchema agrees with describePostOptions")
+				continue;
+			it(`${platform}: ${kitCase.name}`, kitCase.run);
+		}
 	}
 });
 
@@ -108,30 +123,15 @@ describe("shell", () => {
 		expect(() => empty.videoRules("x")).toThrow();
 	});
 
-	it("gives the platform adapter's video rules unchanged", () => {
+	it("gives the joined video rules for each platform with an adapter", () => {
 		for (const direct of testDirectAdapters) {
 			for (const platform of direct.platforms) {
 				expect(testBufferAdapter.videoRules(platform)).toEqual(
-					direct.videoRules(platform),
+					joinVideoRules(direct.videoRules(platform)),
 				);
 			}
 		}
 		expect(() => testBufferAdapter.videoRules("linkedin")).toThrow();
-	});
-
-	it("has no post options and accepts only undefined or an empty object", async () => {
-		expect(
-			await testBufferAdapter.describePostOptions(
-				bufferCtx(),
-				bufferChannel,
-				bufferCred(),
-			),
-		).toEqual([]);
-		const schema = testBufferAdapter.postOptionsSchema("x");
-		expect(schema.safeParse(undefined).success).toBe(true);
-		expect(schema.safeParse({}).success).toBe(true);
-		expect(schema.safeParse({ title: "a" }).success).toBe(false);
-		expect(schema.safeParse(null).success).toBe(false);
 	});
 
 	it("does not publish yet", async () => {

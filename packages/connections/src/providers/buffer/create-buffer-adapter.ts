@@ -1,4 +1,3 @@
-import { z } from "zod";
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId, VideoRules } from "../../contract/types";
 import { PermanentError } from "../../errors";
@@ -10,7 +9,9 @@ import {
 	selectOrganization,
 } from "./oauth";
 import { planLimits } from "./plan-limits";
+import { bufferPostOptionsSchema, postOptionFields } from "./post-options";
 import { BufferSecret } from "./secret";
+import { countBufferCaption, joinVideoRules } from "./video-rules";
 
 /** The platforms Buffer can post to for this tool. A platform is offered only when a direct adapter lists it. */
 export const BUFFER_PLATFORMS: readonly PlatformId[] = [
@@ -22,8 +23,6 @@ export const BUFFER_PLATFORMS: readonly PlatformId[] = [
 ];
 
 export const NOT_AVAILABLE_YET = "Posting through Buffer is not available yet.";
-
-const NoOptions = z.object({}).strict().optional();
 
 export type BufferAdapterDeps = {
 	/** Every direct provider adapter. Read when `videoRules` runs, so an adapter added later to the same array counts. */
@@ -68,7 +67,7 @@ export function createBufferAdapter({ directAdapters }: BufferAdapterDeps) {
 
 		refresh: (ctx, cred) => refresh(ctx, cred),
 
-		/** Interim (ticket 03 joins Buffer's rules): the platform adapter's rules unchanged. */
+		/** The stricter of Buffer's limits and the platform adapter's own. */
 		videoRules(platform: PlatformId): VideoRules {
 			const direct = directOf(platform);
 			if (!direct) {
@@ -77,12 +76,17 @@ export function createBufferAdapter({ directAdapters }: BufferAdapterDeps) {
 					userMessage: "This platform is not available through Buffer.",
 				});
 			}
-			return direct.videoRules(platform);
+			return joinVideoRules(direct.videoRules(platform));
 		},
 
-		describePostOptions: async (_ctx, _channel, _cred) => [],
+		countCaption: (platform: PlatformId, text: string) =>
+			countBufferCaption(directOf(platform), platform, text),
 
-		postOptionsSchema: (_platform: PlatformId) => NoOptions,
+		describePostOptions: async (_ctx, channel, _cred) =>
+			postOptionFields(channel.platform),
+
+		postOptionsSchema: (platform: PlatformId) =>
+			bufferPostOptionsSchema(platform),
 
 		publish: async (_ctx, _input, _cred) => {
 			throw new PermanentError({
