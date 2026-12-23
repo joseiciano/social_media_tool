@@ -45,8 +45,12 @@ const SENTENCES: Record<string, string> = {
 	timeout: "X took too long to process this video. Try again later.",
 };
 
+const ERROR_NAME = /^[A-Za-z]{1,40}$/;
+
+/** X's error name is X's text: log it only when it is one plain word, so nothing that looks like a token is copied. */
 function safeLog(value: string | undefined): string | undefined {
-	return value?.replace(/[^A-Za-z0-9_ .-]/g, "").slice(0, 64);
+	if (value === undefined) return undefined;
+	return ERROR_NAME.test(value) ? value : "other";
 }
 
 /** The short sentence for X's processing error. An unknown code gives the generic sentence and goes to a log, not to the user. */
