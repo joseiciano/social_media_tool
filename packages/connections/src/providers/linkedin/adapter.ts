@@ -1,21 +1,14 @@
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId } from "../../contract/types";
-import { PermanentError } from "../../errors";
 import {
 	beginAuthorization,
 	completeAuthorization,
 	listAccounts,
 } from "./authorize";
 import { LINKEDIN_POST_OPTION_FIELDS, LinkedinPostOptions } from "./options";
+import { publish } from "./publish";
 import { LINKEDIN_VIDEO_RULES } from "./rules";
 import { LinkedinSecret } from "./secret";
-
-function notReady(): PermanentError {
-	return new PermanentError({
-		message: "LinkedIn is not ready yet.",
-		userMessage: "LinkedIn is not ready yet.",
-	});
-}
 
 export const linkedinAdapter = {
 	id: "linkedin",
@@ -43,7 +36,5 @@ export const linkedinAdapter = {
 
 	postOptionsSchema: (_platform: PlatformId) => LinkedinPostOptions,
 
-	async publish(_ctx, _input, _cred) {
-		throw notReady();
-	},
+	publish,
 } satisfies ProviderAdapter<typeof LinkedinSecret>;

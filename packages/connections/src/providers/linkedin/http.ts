@@ -11,8 +11,23 @@ export const AUTH_URL = "https://www.linkedin.com/oauth/v2/authorization";
 export const TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken";
 export const USERINFO_URL = "https://api.linkedin.com/v2/userinfo";
 
-/** The only hosts a call may reach. Every URL in this folder is a fixed constant; this is a second guard. */
-const LINKEDIN_HOSTS = new Set(["www.linkedin.com", "api.linkedin.com"]);
+export const REST_URL = "https://api.linkedin.com/rest";
+
+/**
+ * The hosts LinkedIn gives for a video upload. An upload URL comes from the vendor's answer, so it is
+ * checked against this list (see `assertUploadUrl`) before any byte goes to it.
+ */
+export const LINKEDIN_UPLOAD_HOSTS: ReadonlySet<string> = new Set([
+	"www.linkedin.com",
+	"dms-uploads.linkedin.com",
+]);
+
+/** The only hosts a call may reach: LinkedIn's API and sign-in host, and the exact upload hosts. */
+const LINKEDIN_HOSTS = new Set([
+	"www.linkedin.com",
+	"api.linkedin.com",
+	...LINKEDIN_UPLOAD_HOSTS,
+]);
 
 export const SIGN_IN_FAILED =
 	"LinkedIn did not accept the sign-in. Try connecting again.";

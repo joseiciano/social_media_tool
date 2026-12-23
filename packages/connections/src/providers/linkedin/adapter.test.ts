@@ -58,23 +58,25 @@ describe("adapter kit filter", () => {
 	});
 });
 
-describe("not-ready stubs", () => {
-	const ctx = linkedinCtx();
-	const cred = linkedinCred();
-	const calls: Record<string, () => Promise<unknown>> = {
-		publish: () => linkedinAdapter.publish(ctx, linkedinPublishInput(), cred),
-	};
-
-	for (const [name, call] of Object.entries(calls)) {
-		it(`${name} fails with a permanent "not ready" error and no vendor call`, async () => {
-			const error = await call().catch((caught: unknown) => caught);
-			expect(error).toBeInstanceOf(PermanentError);
-			expect(isTypedError(error)).toBe(true);
-			expect((error as PermanentError).userMessage).toBe(
-				"LinkedIn is not ready yet.",
-			);
+describe("post stub", () => {
+	it("uploads, waits for AVAILABLE, then fails with the not-ready sentence (ticket 04 replaces it)", async () => {
+		const fake = createFakeLinkedin({
+			otherTokens: { sub: LINKEDIN_MEMBER_ID, name: "Fake Member" },
 		});
-	}
+		const error = await linkedinAdapter
+			.publish(
+				linkedinCtx({ fetch: fake.fetch }),
+				linkedinPublishInput(),
+				linkedinCred(),
+			)
+			.catch((caught: unknown) => caught);
+		expect(error).toBeInstanceOf(PermanentError);
+		expect(isTypedError(error)).toBe(true);
+		expect((error as PermanentError).userMessage).toBe(
+			"LinkedIn posting is not ready yet.",
+		);
+		expect(fake.finalizations).toHaveLength(1);
+	});
 });
 
 describe("videoRules", () => {
