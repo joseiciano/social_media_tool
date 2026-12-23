@@ -188,12 +188,13 @@ export async function markPublished(input: {
 	version: number;
 	externalPostId: string;
 	externalUrl: string | null;
+	publishedVia: "api" | "buffer";
 	now?: Date;
 }): Promise<PostRecord> {
 	const result = await getDb().query(
 		`UPDATE post
 		SET status = 'published', external_post_id = $4, external_url = $5, published_at = $6,
-			error_kind = NULL, error_message = NULL, updated_at = now()
+			published_via = $7, error_kind = NULL, error_message = NULL, updated_at = now()
 		WHERE id = $1 AND workspace_id = $2 AND status = 'publishing' AND version = $3
 		RETURNING ${POST_COLUMNS}`,
 		[
@@ -203,6 +204,7 @@ export async function markPublished(input: {
 			input.externalPostId,
 			input.externalUrl,
 			input.now ?? new Date(),
+			input.publishedVia,
 		],
 	);
 	if (!result.rows[0]) throw new PostChangedError();

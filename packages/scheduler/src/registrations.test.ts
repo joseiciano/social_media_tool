@@ -90,6 +90,7 @@ describe("queued posts and video usage", () => {
 				version: 1,
 				externalPostId: "x1",
 				externalUrl: null,
+				publishedVia: "api",
 			});
 			await cancelPost({ workspaceId: user.workspaceId, postId: p2 });
 			expect(
@@ -168,6 +169,7 @@ describe("listPublishedPosts", () => {
 					version: 1,
 					externalPostId: ext,
 					externalUrl: `https://example.test/${ext}`,
+					publishedVia: "api",
 					now: at,
 				});
 				return id;
@@ -185,6 +187,8 @@ describe("listPublishedPosts", () => {
 				externalPostId: "mid",
 				externalUrl: "https://example.test/mid",
 				publishedAt: new Date("2026-02-01T00:00:00Z"),
+				caption: "c",
+				publishedVia: "api",
 			});
 			const onA = await listPublishedPosts({
 				workspaceId: user.workspaceId,
