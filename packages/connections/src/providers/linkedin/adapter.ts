@@ -5,6 +5,7 @@ import {
 	completeAuthorization,
 	listAccounts,
 } from "./authorize";
+import { deletePost } from "./delete";
 import { LINKEDIN_POST_OPTION_FIELDS, LinkedinPostOptions } from "./options";
 import { publish } from "./publish";
 import { LINKEDIN_VIDEO_RULES } from "./rules";
@@ -19,7 +20,7 @@ export const linkedinAdapter = {
 		Boolean(env.LINKEDIN_CLIENT_ID) && Boolean(env.LINKEDIN_CLIENT_SECRET),
 	capabilities: {
 		metrics: false,
-		deletePost: false,
+		deletePost: true,
 		revoke: false,
 		refresh: false,
 	},
@@ -37,4 +38,5 @@ export const linkedinAdapter = {
 	postOptionsSchema: (_platform: PlatformId) => LinkedinPostOptions,
 
 	publish,
+	deletePost,
 } satisfies ProviderAdapter<typeof LinkedinSecret>;

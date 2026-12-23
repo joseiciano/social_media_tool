@@ -4,7 +4,6 @@ import {
 	adapterKitCases,
 	failingFetch,
 } from "../../../testing";
-import { isTypedError, PermanentError } from "../../errors";
 import { getAdapter, listProviders } from "../../registry";
 import { linkedinAdapter } from "./adapter";
 import { createFakeLinkedin } from "./fake-linkedin";
@@ -35,48 +34,14 @@ const options: AdapterKitOptions<typeof linkedinAdapter.secretSchema> = {
 	cred: linkedinCred(),
 	channel: linkedinChannel,
 	publishInput: linkedinPublishInput(),
-	// publish: a staged publish has its own per-step error table (ticket 04).
+	// publish: a staged publish has its own per-step error table (upload.test.ts, post.test.ts).
 	skipErrorMapping: ["publish"],
 };
 
-/** Cases that need a working vendor call. Ticket 04 replaces the publish stub and drops the name from this list. */
-const NEEDS_VENDOR = new Set(["publish returns an externalPostId"]);
-
 describe("adapter kit: linkedin", () => {
 	for (const kitCase of adapterKitCases(linkedinAdapter, options)) {
-		if (NEEDS_VENDOR.has(kitCase.name)) continue;
 		it(kitCase.name, kitCase.run);
 	}
-});
-
-describe("adapter kit filter", () => {
-	it("names only kit cases that exist, so a rename fails here", () => {
-		const names = new Set(
-			adapterKitCases(linkedinAdapter, options).map((kitCase) => kitCase.name),
-		);
-		for (const name of NEEDS_VENDOR) expect(names.has(name)).toBe(true);
-	});
-});
-
-describe("post stub", () => {
-	it("uploads, waits for AVAILABLE, then fails with the not-ready sentence (ticket 04 replaces it)", async () => {
-		const fake = createFakeLinkedin({
-			otherTokens: { sub: LINKEDIN_MEMBER_ID, name: "Fake Member" },
-		});
-		const error = await linkedinAdapter
-			.publish(
-				linkedinCtx({ fetch: fake.fetch }),
-				linkedinPublishInput(),
-				linkedinCred(),
-			)
-			.catch((caught: unknown) => caught);
-		expect(error).toBeInstanceOf(PermanentError);
-		expect(isTypedError(error)).toBe(true);
-		expect((error as PermanentError).userMessage).toBe(
-			"LinkedIn posting is not ready yet.",
-		);
-		expect(fake.finalizations).toHaveLength(1);
-	});
 });
 
 describe("videoRules", () => {
