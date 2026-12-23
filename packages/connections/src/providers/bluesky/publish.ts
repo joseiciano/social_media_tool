@@ -19,6 +19,7 @@ import {
 	type TypedError,
 	UnknownOutcomeError,
 } from "../../errors";
+import { freshCredentialOf } from "../../publish-ctx";
 import { detectFacets } from "./facets";
 import { BlueskyPostOptions } from "./options";
 import { createPostRecord, postRecordOf } from "./record";
@@ -155,7 +156,9 @@ export async function vendorCall<T>(
 
 /**
  * Publishes one video post in steps: `limits`, `upload`, `processing <n>` (a sleep before each poll)
- * and `post`. Every step is safe to run again (the post has a fixed record key), so every failure is
+ * and `post`. A step that signs a request (`limits`, `upload`, `post`) reads the credential again inside
+ * the step (`ctx.freshCredential`): the `cred` passed in does not change across the processing sleeps.
+ * The refresh guard stays: the library never refreshes by itself. Every step is safe to run again (the post has a fixed record key), so every failure is
  * classified as a read. Step results are plain data and never hold a token.
  */
 export async function publish(
@@ -163,7 +166,6 @@ export async function publish(
 	input: PublishInput,
 	cred: Cred<BlueskySecret>,
 ): Promise<PublishResult> {
-	const { secret } = cred;
 	const options = BlueskyPostOptions.safeParse(input.options ?? {});
 	if (!options.success) {
 		throw new PermanentError({
@@ -172,10 +174,17 @@ export async function publish(
 		});
 	}
 	const rkey = await tidOf(input.idempotencyKey);
-	const { did } = secret;
+	const { did } = cred.secret;
+	const secretNow = async () => {
+		try {
+			return (await freshCredentialOf(ctx, cred)).secret;
+		} catch (error) {
+			throw classifyError(error, { creates: false });
+		}
+	};
 
-	await ctx.step("limits", () =>
-		vendorCall(ctx, secret, async ({ recorded, openSession }) => {
+	await ctx.step("limits", async () =>
+		vendorCall(ctx, await secretNow(), async ({ recorded, openSession }) => {
 			const session = await openSession();
 			const token = await getServiceToken(session, {
 				aud: VIDEO_SERVICE_DID,
@@ -190,8 +199,9 @@ export async function publish(
 		}),
 	);
 
-	const { jobId } = await ctx.step("upload", () =>
-		vendorCall(ctx, secret, async ({ recorded, openSession }) => {
+	const { jobId } = await ctx.step("upload", async () => {
+		const secret = await secretNow();
+		return vendorCall(ctx, secret, async ({ recorded, openSession }) => {
 			const session = await openSession();
 			const token = await getServiceToken(session, {
 				aud: didWebOf(secret.serverUrl),
@@ -206,8 +216,8 @@ export async function publish(
 				nowMs: ctx.now().getTime(),
 			});
 			return { jobId };
-		}),
-	);
+		});
+	});
 
 	let blob: BlobRef | undefined;
 	const waits = processingSchedule();
@@ -215,7 +225,7 @@ export async function publish(
 		const number = index + 1;
 		await ctx.sleep(`pause ${number}`, waits[index] ?? 60);
 		const progress = await ctx.step(`processing ${number}`, () =>
-			vendorCall(ctx, secret, async ({ recorded }) =>
+			vendorCall(ctx, cred.secret, async ({ recorded }) =>
 				getJobStatus(recorded.fetch, { jobId, nowMs: ctx.now().getTime() }),
 			),
 		);
@@ -230,8 +240,8 @@ export async function publish(
 	}
 	const finished = blob;
 
-	return ctx.step("post", () =>
-		vendorCall(ctx, secret, async ({ openSession }) => {
+	return ctx.step("post", async () =>
+		vendorCall(ctx, await secretNow(), async ({ openSession }) => {
 			const session = await openSession();
 			const uri = await createPostRecord(session, {
 				did,

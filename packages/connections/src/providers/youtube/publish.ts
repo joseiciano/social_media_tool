@@ -5,6 +5,7 @@ import type {
 	PublishResult,
 } from "../../contract/types";
 import { classifyError, PermanentError } from "../../errors";
+import { freshCredentialOf } from "../../publish-ctx";
 import { YoutubePostOptions } from "./options";
 import { PART_BYTES, startSession, uploadPart } from "./resumable";
 import type { YoutubeSecret } from "./secret";
@@ -27,22 +28,18 @@ async function vendorCall<T>(call: () => Promise<T>): Promise<T> {
 const MAX_SESSION_RESTARTS = 2;
 
 /**
- * Before a part, a sign-in that ends within this time makes the adapter sleep once, so the job reruns
- * the body and reads a fresh credential. connections-core refreshes at 5 minutes; this is wider, so
- * the part that follows the sleep is not the one that finds the token dead.
+ * Each vendor step asks `ctx.freshCredential` for a token that stays valid at least this long, so
+ * connections-core refreshes a token that ends sooner. Wider than core's own 5 minutes: a part is
+ * sent with at most 10 minutes of the previous token left, never with a dead one.
  */
 export const RENEW_SIGN_IN_WITHIN_MS = 10 * 60 * 1000;
 
-function renewalDue(cred: Cred<YoutubeSecret>, now: Date): boolean {
-	return (
-		cred.accessExpiresAt !== null &&
-		cred.accessExpiresAt.getTime() - now.getTime() < RENEW_SIGN_IN_WITHIN_MS
-	);
-}
+const freshOptions = { minValidityMs: RENEW_SIGN_IN_WITHIN_MS };
 
 /**
  * Publishes one video in steps: `start upload`, then `upload part <n>` until YouTube returns the video.
- * Step results are plain data. The session URI is a capability: it lives only in the step result and is
+ * Every step reads the credential again inside the step (`freshCredentialOf`), so a part sent after
+ * a long upload, or a step retry, carries a refreshed token. Step results are plain data. The session URI is a capability: it lives only in the step result and is
  * never logged.
  */
 export async function publish(
@@ -64,18 +61,22 @@ export async function publish(
 			userMessage: "The video is empty.",
 		});
 	}
-	const { accessToken } = cred.secret;
 	const body = insertBodyOf(input.caption, options.data);
 
 	const begin = async (tag: string) =>
 		(
 			await ctx.step(`start upload${tag}`, () =>
 				vendorCall(async () => ({
-					sessionUri: await startSession(ctx, accessToken, {
-						body,
-						video,
-						notifySubscribers: options.data.notifySubscribers,
-					}),
+					sessionUri: await startSession(
+						ctx,
+						(await freshCredentialOf(ctx, cred, freshOptions)).secret
+							.accessToken,
+						{
+							body,
+							video,
+							notifySubscribers: options.data.notifySubscribers,
+						},
+					),
 				})),
 			)
 		).sessionUri;
@@ -86,11 +87,14 @@ export async function publish(
 	let part = 1;
 	const maxSteps = (Math.ceil(video.sizeBytes / PART_BYTES) * 2 + 2) * 3;
 	for (let used = 0; used < maxSteps; used++) {
-		if (renewalDue(cred, ctx.now())) {
-			await ctx.sleep(`renew sign-in ${part}${tag}`, 1);
-		}
 		const result = await ctx.step(`upload part ${part}${tag}`, () =>
-			vendorCall(() => uploadPart(ctx, accessToken, { sessionUri, video })),
+			vendorCall(async () =>
+				uploadPart(
+					ctx,
+					(await freshCredentialOf(ctx, cred, freshOptions)).secret.accessToken,
+					{ sessionUri, video },
+				),
+			),
 		);
 		if (result.done) {
 			return {

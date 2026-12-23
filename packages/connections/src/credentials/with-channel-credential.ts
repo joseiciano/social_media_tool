@@ -16,6 +16,7 @@ import {
 	logReconnectNeeded,
 	REFRESH_TIMEOUT_MS,
 	refreshCredential,
+	windowOf,
 } from "./refresh";
 
 export type CredentialDeps = {
@@ -28,6 +29,11 @@ export type CredentialDeps = {
 	refreshTimeoutMs?: number;
 	requestId?: string;
 	jobId?: string;
+};
+
+export type CredentialOptions = {
+	/** Refresh when the token ends within this time. Default 5 minutes; at most 30 minutes. */
+	minValidityMs?: number;
 };
 
 export type CredentialUse<T> = (
@@ -45,7 +51,7 @@ function needsSignIn(): ReconnectNeededError {
 
 /**
  * Run `fn` with a working access token for one channel. A token that expires within 5 minutes is
- * refreshed first, once, even for concurrent callers. A revoked sign-in marks the credential
+ * refreshed first, once, even for concurrent callers (`options.minValidityMs` changes the 5 minutes). A revoked sign-in marks the credential
  * `reconnect_needed`; the next call throws `ReconnectNeededError` before any vendor call.
  * Needs a DB scope (request or step).
  */
@@ -54,7 +60,9 @@ export async function withChannelCredential<T>(
 	channelId: string,
 	workspaceId: string,
 	fn: CredentialUse<T>,
+	options: CredentialOptions = {},
 ): Promise<T> {
+	const window = windowOf(options.minValidityMs);
 	const now = deps.now ?? (() => new Date());
 	const logIds = {
 		...(deps.requestId ? { requestId: deps.requestId } : {}),
@@ -89,7 +97,7 @@ export async function withChannelCredential<T>(
 		credentialId,
 		secretSchema: adapter.secretSchema,
 	});
-	if (expiresSoon(cred, now())) {
+	if (expiresSoon(cred, now(), window)) {
 		cred = await refreshCredential({
 			adapter,
 			ctx,
@@ -98,6 +106,7 @@ export async function withChannelCredential<T>(
 			credentialId,
 			timeoutMs: deps.refreshTimeoutMs ?? REFRESH_TIMEOUT_MS,
 			logIds,
+			minValidityMs: window,
 		});
 	}
 	let value: T;

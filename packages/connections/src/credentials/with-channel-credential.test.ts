@@ -201,6 +201,60 @@ describe("withChannelCredential", () => {
 		expect(await refreshCalls(s)).toHaveLength(0);
 	});
 
+	it("minValidityMs widens the window: a token 8 minutes from its end refreshes at 10, and not at the default 5", async () => {
+		const s = await setup(8 * MINUTE);
+		await users.inRequest(async () => {
+			await use(s, async () => undefined);
+		});
+		expect(await refreshCalls(s)).toHaveLength(0);
+		let token = "";
+		await users.inRequest(async () => {
+			await withChannelCredential(
+				{ env: devEnv, keyRing: s.keyRing },
+				s.channelId,
+				s.workspaceId,
+				async (_a, cred) => {
+					token = (cred.secret as { accessToken: string }).accessToken;
+				},
+				{ minValidityMs: 10 * MINUTE },
+			);
+		});
+		expect(token).not.toBe("fake-at-original");
+		expect(await refreshCalls(s)).toHaveLength(1);
+	});
+
+	it("one refresh for two callers that both ask for 10 minutes", async () => {
+		const s = await setup(8 * MINUTE);
+		const caller = () =>
+			users.inRequest(() =>
+				withChannelCredential(
+					{ env: devEnv, keyRing: s.keyRing },
+					s.channelId,
+					s.workspaceId,
+					async () => undefined,
+					{ minValidityMs: 10 * MINUTE },
+				),
+			);
+		await Promise.all([caller(), caller()]);
+		expect(await refreshCalls(s)).toHaveLength(1);
+	});
+
+	it("a minValidityMs that is not a positive number means the default 5 minutes", async () => {
+		const s = await setup(8 * MINUTE);
+		for (const bad of [0, -5, Number.NaN, Number.POSITIVE_INFINITY * 0]) {
+			await users.inRequest(() =>
+				withChannelCredential(
+					{ env: devEnv, keyRing: s.keyRing },
+					s.channelId,
+					s.workspaceId,
+					async () => undefined,
+					{ minValidityMs: bad },
+				),
+			);
+		}
+		expect(await refreshCalls(s)).toHaveLength(0);
+	});
+
 	it("refreshes once for two callers in two pools; both get the new token", async () => {
 		const s = await setup(-MINUTE);
 		const tokens: string[] = [];

@@ -8,7 +8,7 @@ import {
 	vendorJobEvents,
 } from "../../../apps/jobs/test/test-worker";
 import type { AdapterCtx } from "./contract/types";
-import { bindPublishCtx } from "./publish-ctx";
+import { bindPublishCtx, freshCredentialOf } from "./publish-ctx";
 import { vendorStep } from "./vendor-step";
 
 const users = createTestUsers({
@@ -287,5 +287,18 @@ describe("bindPublishCtx", () => {
 		await ctx.sleep("pause", 90);
 		expect(stepNames).toEqual(["create"]);
 		expect(sleeps).toEqual([{ name: "pause", duration: "90 seconds" }]);
+	});
+
+	it("has no freshCredential without a source, and freshCredentialOf then keeps the cred it was given", async () => {
+		const job = {
+			log: () => undefined,
+			step: (async (_name: string, callback: () => Promise<unknown>) =>
+				callback()) as never,
+			sleep: async () => undefined,
+		};
+		const ctx = bindPublishCtx(adapterCtx, job as never);
+		expect(ctx.freshCredential).toBeUndefined();
+		const cred = { credentialId: "c" } as never;
+		expect(await freshCredentialOf(ctx, cred)).toBe(cred);
 	});
 });

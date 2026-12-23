@@ -4,6 +4,7 @@ import {
 	getAdapter,
 	listFakeCalls,
 	type ProviderAdapter,
+	setFakeFaults,
 } from "@app/connections";
 import { getDb } from "@app/db";
 import { startJob } from "@app/jobs";
@@ -332,5 +333,180 @@ describe("publish-post job", () => {
 			});
 			expect(await listFakeCalls(env, ctx.credentialId)).toEqual([]);
 		});
+	});
+});
+
+describe("a fresh credential between vendor steps", () => {
+	const tokenOf = (cred: { secret: unknown }) =>
+		(cred.secret as { accessToken: string }).accessToken;
+
+	const expireStored = (credentialId: string) =>
+		users.inRequest(() =>
+			getDb().query(
+				"UPDATE provider_credential SET access_expires_at = $2 WHERE id = $1",
+				[credentialId, new Date(Date.now() + 60_000)],
+			),
+		);
+
+	const refreshesOf = async (credentialId: string) =>
+		(await listFakeCalls(env, credentialId)).filter(
+			(call) => call.call === "refresh",
+		);
+
+	function scripted(
+		onAfterSleep: (
+			publishCtx: Parameters<ProviderAdapter["publish"]>[0],
+		) => Promise<void>,
+	) {
+		const base = getAdapter("fake", env);
+		const adapter: ProviderAdapter = {
+			...base,
+			async publish(publishCtx) {
+				const created = await publishCtx.step("create", async () => ({
+					id: "scripted-1",
+				}));
+				await publishCtx.sleep("nap", 1);
+				await onAfterSleep(publishCtx);
+				return { externalPostId: created.id, url: null };
+			},
+		};
+		scriptedPublish.adapter = adapter;
+	}
+
+	it("gives the step after a sleep the refreshed token, with one refresh call", async () => {
+		const ctx = await setup();
+		const seen = { before: "", after: "", viaStep: "" };
+		let expired = false;
+		const base = getAdapter("fake", env);
+		scriptedPublish.adapter = {
+			...base,
+			async publish(publishCtx, _input, cred) {
+				seen.before = tokenOf(cred);
+				await publishCtx.step("create", async () => ({ id: "scripted-1" }));
+				await publishCtx.sleep("nap", 1);
+				if (!expired) {
+					expired = true;
+					await expireStored(ctx.credentialId);
+				}
+				const fresh = await publishCtx.freshCredential?.();
+				seen.after = fresh ? tokenOf(fresh) : "";
+				await publishCtx.step("confirm", async () => {
+					const inStep = await publishCtx.freshCredential?.();
+					seen.viaStep = inStep ? tokenOf(inStep) : "";
+					return { ok: true };
+				});
+				return { externalPostId: "scripted-1", url: null };
+			},
+		};
+		await run("scripted-publish", ctx.post, { sleeps: true });
+		expect(seen.before).toBe("fake-at-secret-token");
+		expect(seen.after).not.toBe("");
+		expect(seen.after).not.toBe(seen.before);
+		expect(seen.viaStep).toBe(seen.after);
+		expect(await refreshesOf(ctx.credentialId)).toHaveLength(1);
+		await users.inRequest(async () => {
+			expect((await rowOf(ctx.workspaceId, ctx.post.id))?.status).toBe(
+				"published",
+			);
+		});
+		const all = logs.join("\n");
+		expect(all).not.toContain(seen.after);
+		expect(all).not.toContain("fake-at-secret-token");
+	});
+
+	it("two calls at once make one refresh and both get the same token", async () => {
+		const ctx = await setup();
+		const tokens: string[] = [];
+		let expired = false;
+		scripted(async (publishCtx) => {
+			if (!expired) {
+				expired = true;
+				await expireStored(ctx.credentialId);
+			}
+			const both = await Promise.all([
+				publishCtx.freshCredential?.(),
+				publishCtx.freshCredential?.(),
+			]);
+			for (const cred of both) if (cred) tokens.push(tokenOf(cred));
+		});
+		await run("scripted-publish", ctx.post, { sleeps: true });
+		expect(tokens).toHaveLength(2);
+		expect(tokens[0]).toBe(tokens[1]);
+		expect(tokens[0]).not.toBe("fake-at-secret-token");
+		expect(await refreshesOf(ctx.credentialId)).toHaveLength(1);
+	});
+
+	it("a token 8 minutes from its end is refreshed when the step asks for 10 minutes, and not at the default", async () => {
+		const ctx = await setup();
+		let expired = false;
+		const tokens: string[] = [];
+		scripted(async (publishCtx) => {
+			if (!expired) {
+				expired = true;
+				await users.inRequest(() =>
+					getDb().query(
+						"UPDATE provider_credential SET access_expires_at = $2 WHERE id = $1",
+						[ctx.credentialId, new Date(Date.now() + 8 * 60_000)],
+					),
+				);
+			}
+			const plain = await publishCtx.freshCredential?.();
+			const wide = await publishCtx.freshCredential?.({
+				minValidityMs: 10 * 60_000,
+			});
+			for (const cred of [plain, wide]) if (cred) tokens.push(tokenOf(cred));
+		});
+		await run("scripted-publish", ctx.post, { sleeps: true });
+		expect(tokens[0]).toBe("fake-at-secret-token");
+		expect(tokens[1]).not.toBe("fake-at-secret-token");
+		expect(await refreshesOf(ctx.credentialId)).toHaveLength(1);
+	});
+
+	it("a sign-in revoked during the publish ends the post as reconnect_needed and marks the credential", async () => {
+		const ctx = await setup();
+		let expired = false;
+		let confirmed = 0;
+		scripted(async (publishCtx) => {
+			if (!expired) {
+				expired = true;
+				await expireStored(ctx.credentialId);
+				await setFakeFaults(env, { refresh: "reconnect" });
+			}
+			await publishCtx.freshCredential?.();
+			await publishCtx.step("confirm", async () => {
+				confirmed += 1;
+				return { ok: true };
+			});
+		});
+		await run("scripted-publish", ctx.post, { sleeps: true });
+		expect(confirmed).toBe(0);
+		await users.inRequest(async () => {
+			expect(await rowOf(ctx.workspaceId, ctx.post.id)).toMatchObject({
+				status: "failed",
+				errorKind: "reconnect_needed",
+			});
+			const status = await getDb().query<{ status: string }>(
+				"SELECT status FROM provider_credential WHERE id = $1",
+				[ctx.credentialId],
+			);
+			expect(status.rows[0]?.status).toBe("reconnect_needed");
+		});
+	});
+
+	it("holds no database scope after the call returns", async () => {
+		const ctx = await setup();
+		const open: boolean[] = [];
+		scripted(async (publishCtx) => {
+			await publishCtx.freshCredential?.();
+			try {
+				getDb();
+				open.push(true);
+			} catch {
+				open.push(false);
+			}
+		});
+		await run("scripted-publish", ctx.post, { sleeps: true });
+		expect(open.length).toBeGreaterThan(0);
+		expect(open.every((value) => !value)).toBe(true);
 	});
 });
