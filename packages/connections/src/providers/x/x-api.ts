@@ -7,6 +7,12 @@ import {
 	type TypedError,
 	UnknownOutcomeError,
 } from "../../errors";
+import {
+	CREDITS_EXHAUSTED_MESSAGE,
+	checkSpend,
+	recordSpend,
+	type XCost,
+} from "./spend";
 
 export const AUTH_URL = "https://x.com/i/oauth2/authorize";
 export const TOKEN_URL = "https://api.x.com/2/oauth2/token";
@@ -60,11 +66,13 @@ export type XRequest = {
 	connecting?: boolean;
 	/** True for a call that changes something at X: a lost answer is then `UnknownOutcomeError`, not a retry. */
 	creates?: boolean;
+	/** A call that costs money: the limit is checked before it and the cost is added after X answers well. */
+	cost?: XCost;
 };
 
 /**
  * One call to X through `ctx.fetch`: https and a known X host only, and no redirect is followed. A network
- * failure is a `RetryableError`. Every call of this folder goes through here, so the spend guard of ticket 03 has one place to sit.
+ * failure is a `RetryableError`. Every call of this folder goes through here.
  */
 async function xFetch(ctx: AdapterCtx, request: XRequest): Promise<Response> {
 	const target = new URL(request.url);
@@ -175,15 +183,51 @@ type ErrorHook = (
 	response: Response,
 ) => Promise<TypedError | undefined> | TypedError | undefined;
 
-function failureOf(
+const CREDITS_BODY = /credit|usage/i;
+const MAX_BODY_CHARS = 4096;
+
+/** X's out-of-credits answer: `402`, or a `403` or `429` whose body names credits or usage. The body is only tested, never copied. */
+async function creditsExhausted(response: Response): Promise<boolean> {
+	if (response.status === 402) return true;
+	if (response.status !== 403 && response.status !== 429) return false;
+	try {
+		const text = (await response.clone().text()).slice(0, MAX_BODY_CHARS);
+		return CREDITS_BODY.test(text);
+	} catch {
+		return false;
+	}
+}
+
+async function failureOf(
 	ctx: AdapterCtx,
 	request: XRequest,
 	response: Response,
-): TypedError {
+): Promise<TypedError> {
+	if (await creditsExhausted(response)) {
+		ctx.log("x_credits_exhausted", { status: response.status });
+		return new PermanentError({
+			message: CREDITS_EXHAUSTED_MESSAGE,
+			userMessage: CREDITS_EXHAUSTED_MESSAGE,
+		});
+	}
 	return typedErrorOfResponse(response, {
 		connecting: request.connecting ?? false,
 		now: ctx.now(),
 	});
+}
+
+/** The limit check, then the call. A call with a `cost` at or above its limit throws before any request is made. */
+async function sendX(ctx: AdapterCtx, request: XRequest): Promise<Response> {
+	if (request.cost) {
+		await checkSpend(ctx, request.cost, {
+			connecting: request.connecting ?? false,
+		});
+	}
+	return xFetch(ctx, request);
+}
+
+async function recordCost(ctx: AdapterCtx, request: XRequest): Promise<void> {
+	if (request.cost) await recordSpend(ctx, request.cost);
 }
 
 /** Sends one request to X, maps a failed answer to a typed error and parses a good one with `schema`. `onError` may supply the error first (for example `invalid_grant`). */
@@ -193,12 +237,15 @@ export async function callX<T extends z.ZodType>(
 	schema: T,
 	onError?: ErrorHook,
 ): Promise<z.infer<T>> {
-	const response = await xFetch(ctx, request);
+	const response = await sendX(ctx, request);
 	if (!response.ok) {
-		const custom = await onError?.(response);
+		const failure = await failureOf(ctx, request, response);
+		const credits = failure.message === CREDITS_EXHAUSTED_MESSAGE;
+		const custom = credits ? undefined : await onError?.(response);
 		await response.body?.cancel();
-		throw custom ?? failureOf(ctx, request, response);
+		throw custom ?? failure;
 	}
+	await recordCost(ctx, request);
 	return parseX(response, schema);
 }
 
@@ -208,10 +255,15 @@ export async function callXIgnoringBody(
 	request: XRequest,
 	isDone?: (response: Response) => Promise<boolean>,
 ): Promise<void> {
-	const response = await xFetch(ctx, request);
-	if (!response.ok && !(await isDone?.(response))) {
+	const response = await sendX(ctx, request);
+	if (
+		!response.ok &&
+		((await creditsExhausted(response)) || !(await isDone?.(response)))
+	) {
+		const failure = await failureOf(ctx, request, response);
 		await response.body?.cancel();
-		throw failureOf(ctx, request, response);
+		throw failure;
 	}
+	if (response.ok) await recordCost(ctx, request);
 	await response.body?.cancel();
 }

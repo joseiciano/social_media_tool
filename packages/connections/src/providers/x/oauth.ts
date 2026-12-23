@@ -9,6 +9,7 @@ import type {
 } from "../../contract/types";
 import { PermanentError, ReconnectNeededError } from "../../errors";
 import type { XSecret } from "./secret";
+import { checkSpend } from "./spend";
 import {
 	AUTH_URL,
 	basicAuthorization,
@@ -128,6 +129,7 @@ export async function completeAuthorization(
 		});
 	}
 	const client = clientOf(ctx);
+	await checkSpend(ctx, { item: "user_read" }, { connecting: true });
 	const token = await callX(
 		ctx,
 		{
@@ -157,6 +159,7 @@ export async function completeAuthorization(
 			url: USERS_ME_URL,
 			headers: { authorization: bearerAuthorization(token.access_token) },
 			connecting: true,
+			cost: { item: "user_read" },
 		},
 		UsersMe,
 	);

@@ -352,6 +352,21 @@ describe("YouTube client", () => {
 		["web", webEnvSchema, webEnv],
 		["jobs", jobsEnvSchema, jobsEnv],
 	] as const)(
+		"%s: accepts X_MONTHLY_LIMIT_USD as an optional text",
+		(worker, schema, makeEnv) => {
+			expect(() =>
+				checkEnv(worker, schema, { ...makeEnv(), X_MONTHLY_LIMIT_USD: "10" }),
+			).not.toThrow();
+			expect(() =>
+				checkEnv(worker, schema, { ...makeEnv(), X_MONTHLY_LIMIT_USD: "" }),
+			).not.toThrow();
+		},
+	);
+
+	it.each([
+		["web", webEnvSchema, webEnv],
+		["jobs", jobsEnvSchema, jobsEnv],
+	] as const)(
 		"%s: a partial pair fails and names the missing key only",
 		(worker, schema, makeEnv) => {
 			const onlyId = { ...makeEnv(), YOUTUBE_CLIENT_ID: "id" };
