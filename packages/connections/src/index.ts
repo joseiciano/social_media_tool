@@ -139,6 +139,10 @@ export {
 	redirectUriOf,
 } from "./providers/bluesky/client-metadata";
 export {
+	cleanupBufferPosts,
+	summarizeBufferPosts,
+} from "./providers/buffer/account-deletion";
+export {
 	FakeSignIn,
 	isAllowedFakeRedirect,
 	makeFakeAuthorizationCode,
