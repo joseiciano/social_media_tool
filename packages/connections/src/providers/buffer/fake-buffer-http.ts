@@ -1,4 +1,5 @@
 import { API_URL, TOKEN_URL } from "./buffer-api";
+import type { BufferChannelRecord } from "./channels";
 import { challengeOf } from "./oauth";
 
 export const FAKE_BUFFER_CLIENT_ID = "fake-buffer-client-id";
@@ -27,7 +28,33 @@ export const ORGANIZATION_2: FakeBufferOrganization = {
 	limits: { channels: 10 },
 };
 
+/** The channels the fake lists for an organization with no script: one X and one YouTube channel. */
+export const DEFAULT_CHANNELS: BufferChannelRecord[] = [
+	{
+		id: "buffer-channel-x",
+		name: "firstaccount",
+		displayName: "First Account",
+		service: "twitter",
+		serviceId: "x-user-1",
+		isLocked: false,
+		isDisconnected: false,
+		type: "profile",
+	},
+	{
+		id: "buffer-channel-youtube",
+		name: "firstchannel",
+		displayName: "First Channel",
+		service: "youtube",
+		serviceId: "UC-first",
+		isLocked: false,
+		isDisconnected: false,
+		type: "channel",
+	},
+];
+
 export type FakeBufferOptions = {
+	/** The channels `Channels` returns, by organization id. An organization not listed gets `DEFAULT_CHANNELS`. */
+	channels?: Record<string, BufferChannelRecord[]>;
 	/** The organizations of the account (default: one). */
 	organizations?: FakeBufferOrganization[];
 	/** Leave `refresh_token` out of token answers. */
@@ -52,6 +79,7 @@ export type FakeBufferCall = {
 	authorization: string | null;
 	form: URLSearchParams | null;
 	operation: string | null;
+	variables: Record<string, unknown> | null;
 };
 
 export type FakeBuffer = {
@@ -157,6 +185,7 @@ export function createFakeBuffer(options: FakeBufferOptions = {}): FakeBuffer {
 	const apiCall = (
 		authorization: string | null,
 		operation: string | null,
+		variables: Record<string, unknown> | null,
 	): Response => {
 		if (options.apiStatus) {
 			return json(
@@ -191,6 +220,37 @@ export function createFakeBuffer(options: FakeBufferOptions = {}): FakeBuffer {
 				},
 			});
 		}
+		if (operation === "PlanLimits") {
+			return json({
+				data: {
+					account: {
+						organizations: organizations.map((entry) => ({
+							id: entry.id,
+							limits: entry.limits ?? { channels: 3 },
+						})),
+					},
+				},
+			});
+		}
+		if (operation === "Channels") {
+			const organizationId = variables?.organizationId;
+			if (typeof organizationId !== "string") {
+				return json({
+					data: null,
+					errors: [
+						{
+							message: "Missing organization",
+							extensions: { code: "BAD_USER_INPUT" },
+						},
+					],
+				});
+			}
+			return json({
+				data: {
+					channels: options.channels?.[organizationId] ?? DEFAULT_CHANNELS,
+				},
+			});
+		}
 		return json({
 			data: null,
 			errors: [
@@ -205,6 +265,7 @@ export function createFakeBuffer(options: FakeBufferOptions = {}): FakeBuffer {
 		const isToken = request.url === TOKEN_URL;
 		const form = isToken ? new URLSearchParams(text) : null;
 		let operation: string | null = null;
+		let variables: Record<string, unknown> | null = null;
 		if (new URL(request.url).href === new URL(API_URL).href && text) {
 			const body: unknown = JSON.parse(text);
 			operation =
@@ -214,6 +275,15 @@ export function createFakeBuffer(options: FakeBufferOptions = {}): FakeBuffer {
 				typeof body.operationName === "string"
 					? body.operationName
 					: null;
+			if (
+				typeof body === "object" &&
+				body !== null &&
+				"variables" in body &&
+				typeof body.variables === "object" &&
+				body.variables !== null
+			) {
+				variables = Object.fromEntries(Object.entries(body.variables));
+			}
 		}
 		calls.push({
 			url: request.url,
@@ -221,10 +291,15 @@ export function createFakeBuffer(options: FakeBufferOptions = {}): FakeBuffer {
 			authorization: request.headers.get("authorization"),
 			form,
 			operation,
+			variables,
 		});
 		if (form) return tokenCall(form);
 		if (new URL(request.url).href === new URL(API_URL).href) {
-			return apiCall(request.headers.get("authorization"), operation);
+			return apiCall(
+				request.headers.get("authorization"),
+				operation,
+				variables,
+			);
 		}
 		return new Response("not found", { status: 404 });
 	}) as typeof fetch;
