@@ -10,6 +10,7 @@ import {
 	LONG_UPLOAD_LIMIT_TEXT,
 	VERIFY_URL,
 } from "./channel-status";
+import { fetchAccountMetrics, fetchPostMetrics } from "./metrics";
 import { YOUTUBE_POST_OPTION_FIELDS, YoutubePostOptions } from "./options";
 import { publish } from "./publish";
 import { refresh } from "./refresh";
@@ -25,7 +26,7 @@ export const youtubeAdapter = {
 	isConfigured: (env) =>
 		Boolean(env.YOUTUBE_CLIENT_ID) && Boolean(env.YOUTUBE_CLIENT_SECRET),
 	capabilities: {
-		metrics: false,
+		metrics: true,
 		deletePost: false,
 		revoke: true,
 		refresh: true,
@@ -65,4 +66,9 @@ export const youtubeAdapter = {
 	postOptionsSchema: (_platform: PlatformId) => YoutubePostOptions,
 
 	publish: (ctx, input, cred) => publish(ctx, input, cred),
+
+	fetchPostMetrics: (ctx, cred, _channel, externalPostIds) =>
+		fetchPostMetrics(ctx, cred, externalPostIds),
+
+	fetchAccountMetrics: (ctx, cred, _channel) => fetchAccountMetrics(ctx, cred),
 } satisfies ProviderAdapter<typeof YoutubeSecret>;
