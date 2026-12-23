@@ -7,6 +7,14 @@ export {
 	runChannelMetrics,
 } from "./channel-metrics-job";
 export {
+	GetInsightsInput,
+	getInsights,
+	type InsightsResult,
+	type InsightsTile,
+	listLatestPostReadings,
+	POSTS_PER_RANGE_CAP,
+} from "./get-insights";
+export {
 	createPostMetricsJob,
 	POST_METRICS_JOB_TYPE,
 	PostMetricsPayload,

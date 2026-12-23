@@ -1,3 +1,4 @@
+import { RangeDaysSchema } from "@app/insights/format";
 import { QUEUE_STATUS_FILTERS, QueueSince } from "@app/scheduler/queue-window";
 import { z } from "zod";
 
@@ -35,4 +36,12 @@ export const QueueSearch = z.object({
 	since: QueueSince.optional().catch(undefined),
 	/** How many posts the composer just made. The Queue shows "Scheduled N posts." once and clears it. */
 	scheduled: z.number().int().min(1).max(20).optional().catch(undefined),
+});
+
+/**
+ * The Insights page's own search: `range`, the days shown (7, 30 or 90). Absent means 30; a value
+ * that does not parse is dropped. Sits beside `profile`.
+ */
+export const InsightsSearch = z.object({
+	range: RangeDaysSchema.optional().catch(undefined),
 });

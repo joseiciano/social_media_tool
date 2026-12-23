@@ -17,6 +17,7 @@
 		"@app/config": "workspace:*",
 		"@app/connections": "workspace:*",
 		"@app/db": "workspace:*",
+		"@app/insights": "workspace:*",
 		"@app/jobs": "workspace:*",
 		"@app/mail": "workspace:*",
 		"@app/media": "workspace:*",

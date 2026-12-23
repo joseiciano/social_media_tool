@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ProfileSearch, profileSearch, QueueSearch } from "./search-schema";
+import {
+	InsightsSearch,
+	ProfileSearch,
+	profileSearch,
+	QueueSearch,
+} from "./search-schema";
 
 const ID = "6f1c1b0e-3b1a-4c53-9c59-0d6f6a3f5a11";
 
@@ -63,5 +68,25 @@ describe("compose and scheduled", () => {
 		for (const scheduled of [0, 21, 1.5, "2", -1, null]) {
 			expect(QueueSearch.parse({ scheduled }).scheduled).toBeUndefined();
 		}
+	});
+});
+
+describe("InsightsSearch", () => {
+	it("keeps a range of 7, 30 or 90 and drops anything else", () => {
+		for (const range of [7, 30, 90]) {
+			expect(InsightsSearch.parse({ range }).range).toBe(range);
+		}
+		for (const range of [0, 14, "30", null, 30.5]) {
+			expect(InsightsSearch.parse({ range }).range).toBeUndefined();
+		}
+		expect(InsightsSearch.parse({}).range).toBeUndefined();
+	});
+
+	it("parses together with the profile", () => {
+		const both = InsightsSearch.extend(ProfileSearch.shape).parse({
+			profile: ID,
+			range: 7,
+		});
+		expect(both).toMatchObject({ profile: ID, range: 7 });
 	});
 });

@@ -451,3 +451,24 @@ export async function postCaptionsFor(
 		}));
 	});
 }
+
+/** A `done` reading of a published post, as the metrics job writes it. A null count is a number the platform did not give. */
+export async function addReadingFor(
+	postId: string,
+	reading: {
+		views: number | null;
+		likes: number | null;
+		comments: number | null;
+	},
+): Promise<void> {
+	await withStepDb(dbConfig, async () => {
+		await getDb().query(
+			`INSERT INTO post_metric_sample (post_id, sample_key, workspace_id, channel_id, external_post_id,
+				published_at, due_at, state, attempt, attempt_started_at, captured_at, views, likes, comments)
+			SELECT p.id, '1h', p.workspace_id, p.channel_id, p.external_post_id, p.published_at, p.published_at,
+				'done', 0, now(), now(), $2, $3, $4
+			FROM post p WHERE p.id = $1`,
+			[postId, reading.views, reading.likes, reading.comments],
+		);
+	});
+}
