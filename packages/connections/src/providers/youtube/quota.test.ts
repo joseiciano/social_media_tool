@@ -234,7 +234,11 @@ describe("a job that meets the daily limit", () => {
 		expect(sleeps).toEqual([
 			{ name: "start upload wait 1", duration: `${19 * HOUR} seconds` },
 		]);
-		expect(stepNames.slice(0, 2)).toEqual(["start upload", "start upload #2"]);
+		expect(stepNames.slice(0, 3)).toEqual([
+			"check",
+			"start upload",
+			"start upload #2",
+		]);
 		expect(lines).toContain("vendor_wait");
 		expect(server.videos()).toBe(1);
 		expect(result.externalPostId).toBe(FAKE_VIDEO_ID);

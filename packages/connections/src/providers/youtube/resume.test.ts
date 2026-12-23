@@ -121,6 +121,7 @@ describe("a part that fails in the middle", () => {
 		expect(server.videos()).toBe(1);
 		expect(server.sessions()).toBe(1);
 		expect(log).toEqual([
+			"check",
 			"start upload",
 			"upload part 1",
 			"upload part 2",
@@ -181,6 +182,7 @@ describe("a session YouTube forgot", () => {
 		expect(await result).toMatchObject({ externalPostId: FAKE_VIDEO_ID });
 
 		expect(log).toEqual([
+			"check",
 			"start upload",
 			"upload part 1",
 			"upload part 2",

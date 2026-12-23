@@ -31,6 +31,8 @@ export type FakeGoogleOptions = {
 	rotateRefreshToken?: boolean;
 	/** Answer the token call with this status and error. */
 	tokenFailure?: { status: number; error?: string };
+	/** The `status.longUploadsStatus` the channels call returns; absent leaves the field out. */
+	longUploadsStatus?: string;
 	/** Answer the channels call with this status and reason. */
 	channelsFailure?: { status: number; reason?: string };
 	/** The channel list is empty (a Google account without a channel). */
@@ -189,7 +191,12 @@ export function createFakeGoogle(options: FakeGoogleOptions = {}): FakeGoogle {
 							title: channel.title,
 							...(channel.customUrl ? { customUrl: channel.customUrl } : {}),
 						},
-						status: { privacyStatus: "public" },
+						status: {
+							privacyStatus: "public",
+							...(options.longUploadsStatus
+								? { longUploadsStatus: options.longUploadsStatus }
+								: {}),
+						},
 					},
 				],
 			});

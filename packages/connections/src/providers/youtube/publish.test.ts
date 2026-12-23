@@ -161,7 +161,12 @@ describe("publish", () => {
 			},
 		});
 
-		expect(names).toEqual(["start upload", "upload part 1", "upload part 2"]);
+		expect(names).toEqual([
+			"check",
+			"start upload",
+			"upload part 1",
+			"upload part 2",
+		]);
 		expect(video.reads).toEqual([
 			{ offset: 0, length: 8 * MIB },
 			{ offset: 8 * MIB, length: 8 * MIB },
