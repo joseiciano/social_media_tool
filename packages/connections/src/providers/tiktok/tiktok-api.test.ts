@@ -38,6 +38,12 @@ describe("typedErrorOfResponse", () => {
 			retryAfterSeconds: 12,
 		});
 		expect(map(429)).toMatchObject({ retryAfterSeconds: 60 });
+		expect(map(429, { "retry-after": "" })).toMatchObject({
+			retryAfterSeconds: 60,
+		});
+		expect(map(429, { "retry-after": "0" })).toMatchObject({
+			retryAfterSeconds: 60,
+		});
 		expect(map(429, { "retry-after": "soon" })).toMatchObject({
 			retryAfterSeconds: 60,
 		});
@@ -97,6 +103,16 @@ describe("callTikTok", () => {
 				schema,
 			),
 		).resolves.toEqual({ a: 1 });
+	});
+
+	it("treats a body-level rate_limit_exceeded as retryable", async () => {
+		await expect(
+			callTikTok(
+				answering({ error: { code: "rate_limit_exceeded" } }),
+				request,
+				z.object({}),
+			),
+		).rejects.toBeInstanceOf(RetryableError);
 	});
 
 	it("lets onError supply the error first, with the reason", async () => {

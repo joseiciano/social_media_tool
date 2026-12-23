@@ -114,7 +114,7 @@ export async function reasonOf(
 
 function retryAfterOf(headers: Headers): number {
 	const after = Number(headers.get("retry-after"));
-	if (headers.has("retry-after") && Number.isFinite(after) && after >= 0) {
+	if (headers.get("retry-after") && Number.isFinite(after) && after > 0) {
 		return Math.ceil(after);
 	}
 	return DEFAULT_RETRY_SECONDS;
@@ -208,10 +208,15 @@ export async function callTikTok<T extends z.ZodType>(
 		await response.body?.cancel();
 		throw (
 			custom ??
-			typedErrorOfResponse(new Response(null, { status: 400 }), {
-				connecting,
-				reason,
-			})
+			typedErrorOfResponse(
+				new Response(null, {
+					status: reason === "rate_limit_exceeded" ? 429 : 400,
+				}),
+				{
+					connecting,
+					reason,
+				},
+			)
 		);
 	}
 	return parseTikTok(response, schema, request.creates ?? false);
