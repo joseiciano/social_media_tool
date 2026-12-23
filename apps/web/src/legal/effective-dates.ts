@@ -1,5 +1,5 @@
 /** Change a page's text, change its date here in the same commit. */
-export const PRIVACY_POLICY_EFFECTIVE_DATE = "December 14, 2026";
+export const PRIVACY_POLICY_EFFECTIVE_DATE = "December 23, 2026";
 export const TERMS_EFFECTIVE_DATE = "December 9, 2026";
 
 /**

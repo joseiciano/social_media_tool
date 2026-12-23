@@ -1,7 +1,16 @@
 import { getDb, withStepDb } from "@app/db";
 import type { Page } from "@playwright/test";
 import { expectNoSeriousAxeViolations, type Theme } from "./axe";
-import { expect, expectSignedInAs, openSidebar, test } from "./fixtures";
+import {
+	addChannelFor,
+	addChannelSampleFor,
+	addPostFor,
+	addReadingFor,
+	expect,
+	expectSignedInAs,
+	openSidebar,
+	test,
+} from "./fixtures";
 
 const PASSWORD = "correct horse battery";
 const LANDING_MESSAGE =
@@ -233,4 +242,43 @@ test("sign-in: a pending deletion shows its own message, not the generic error",
 	await expect(page.getByRole("alert")).toHaveText(
 		"This account is being deleted.",
 	);
+});
+
+for (const theme of ["light", "dark"] as Theme[]) {
+	test(`Delete account says how much metric history is deleted, ${theme} theme`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({ colorScheme: theme });
+		const email = await signUp(page);
+		await addChannelFor(email, { platform: "tiktok", handle: "@tt" });
+		await addChannelFor(email, { platform: "x", handle: "@xx" });
+		for (const handle of ["@tt", "@xx"]) {
+			const postId = await addPostFor(email, {
+				handle,
+				caption: `post ${handle}`,
+				status: "published",
+				scheduledAt: new Date(Date.now() - 86_400_000),
+			});
+			await addReadingFor(postId, { views: 10, likes: 1, comments: 0 });
+			await addChannelSampleFor(email, handle, {
+				followers: 5,
+				capturedAt: new Date(),
+			});
+		}
+		await openSettings(page);
+		const dialog = await openDialog(page);
+		await expect(
+			dialog.getByText("Metric history of 2 posts and 2 accounts is deleted."),
+		).toBeVisible();
+		await expectNoSeriousAxeViolations(page, theme);
+	});
+}
+
+test("Delete account shows no metric history line when nothing is read yet", async ({
+	page,
+}) => {
+	await signUp(page);
+	await openSettings(page);
+	const dialog = await openDialog(page);
+	await expect(dialog.getByText(/Metric history/)).toHaveCount(0);
 });
