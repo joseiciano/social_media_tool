@@ -278,6 +278,14 @@ describe("the post", () => {
 		expect(await KV.get(KEY)).toBeNull();
 	});
 
+	it("makes an unreadable 201 answer an UnknownOutcomeError, because the post may exist", async () => {
+		for (const postBody of ["not json", "{}"]) {
+			const t = run({ postBody });
+			await expect(t.publish()).rejects.toBeInstanceOf(UnknownOutcomeError);
+			expect(tweets(t.fake)).toHaveLength(1);
+		}
+	});
+
 	it("makes a create network failure an UnknownOutcomeError after exactly one create request", async () => {
 		const t = run({ postNetworkError: true });
 		await expect(t.publish()).rejects.toBeInstanceOf(UnknownOutcomeError);

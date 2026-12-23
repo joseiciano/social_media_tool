@@ -56,6 +56,8 @@ export type FakeXMedia = {
 	/** Answer of the post create with this status (not 201), or a lost answer. */
 	postStatus?: number;
 	postNetworkError?: boolean;
+	/** Answer the post create with this raw 201 body. */
+	postBody?: string;
 };
 
 export type FakeXCall = {
@@ -235,6 +237,9 @@ export function createFakeX(options: FakeXOptions = {}): FakeX {
 		if (isMedia) return mediaAnswer(request, url, media, segment);
 		if (isPost) {
 			if (media.postNetworkError) throw new TypeError("network down");
+			if (media.postBody !== undefined) {
+				return new Response(media.postBody, { status: 201 });
+			}
 			if (media.postStatus) return json({ title: "Failed" }, media.postStatus);
 			return json({ data: { id: FAKE_POST_ID, text: "" } }, 201);
 		}

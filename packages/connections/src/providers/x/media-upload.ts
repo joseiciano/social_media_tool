@@ -7,7 +7,7 @@ export const MEDIA_UPLOAD_URL = "https://api.x.com/2/media/upload";
 
 /** Bytes of one segment. */
 export const SEGMENT_BYTES = 4 * 1024 * 1024;
-/** Segments one `append <n>` step sends: at most 16 MiB are held in memory at once, one segment at a time. */
+/** Segments one `append <n>` step sends: one segment is read at a time (a segment is held about three times while it is sent: buffer, blob, request). */
 export const SEGMENTS_PER_STEP = 4;
 
 const MediaId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
