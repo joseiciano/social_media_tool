@@ -6,7 +6,7 @@ import {
 } from "@app/connections";
 import { getDb } from "@app/db";
 import { listPublishedPosts, type PublishedPost } from "@app/scheduler";
-import { assertProfileInWorkspace } from "@app/workspace";
+import { assertProfileInWorkspace, listProfiles } from "@app/workspace";
 import { z } from "zod";
 import {
 	latestSyncByChannel,
@@ -56,6 +56,18 @@ export type InsightsChannel = {
 	lastSyncAt: string | null;
 };
 
+/**
+ * One row of the By profile table: every channel of the profile (Buffer included) and the sums of
+ * its By channel rows. A sum where no channel gave a value is null, never 0.
+ */
+export type InsightsProfile = {
+	profileId: string;
+	channels: number;
+	views: number | null;
+	likes: number | null;
+	comments: number | null;
+};
+
 /** One published post of the range, newest first. A missing number is null, never 0. */
 export type InsightsPost = {
 	postId: string;
@@ -98,6 +110,8 @@ export type InsightsResult = {
 	days: InsightsDay[];
 	tiles: InsightsTile[];
 	channels: InsightsChannel[];
+	/** One row per profile; empty unless the profile is "all" and the workspace has several profiles. */
+	profiles: InsightsProfile[];
 	/** The time the numbers were read, ISO. "Last sync" ages are measured against it. */
 	generatedAt: string;
 	/** More than 1000 posts in a range: only the newest 1000 are counted. */
@@ -266,6 +280,10 @@ export async function getInsights(
 		rangeDays,
 		deps,
 	});
+	const profileRows =
+		profile === "all"
+			? buildProfileRows(await listProfiles(workspaceId), channelRows)
+			: [];
 	return {
 		rangeDays,
 		tzOffsetMinutes,
@@ -295,6 +313,7 @@ export async function getInsights(
 			offset: tzOffsetMinutes,
 		}),
 		channels: channelRows,
+		profiles: profileRows,
 		generatedAt: now.toISOString(),
 		tiles: [
 			{
@@ -316,6 +335,23 @@ export async function getInsights(
 		],
 		capped,
 	};
+}
+
+function buildProfileRows(
+	profiles: { id: string }[],
+	channelRows: InsightsChannel[],
+): InsightsProfile[] {
+	if (profiles.length < 2) return [];
+	return profiles.map((profile) => {
+		const rows = channelRows.filter((row) => row.profileId === profile.id);
+		return {
+			profileId: profile.id,
+			channels: rows.length,
+			views: sumOf(rows.map((row) => row.views)),
+			likes: sumOf(rows.map((row) => row.likes)),
+			comments: sumOf(rows.map((row) => row.comments)),
+		};
+	});
 }
 
 /** Whether the channel's adapter gives metrics. An adapter that is not listed counts as no metrics. */

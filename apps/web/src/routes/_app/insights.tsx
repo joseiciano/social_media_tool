@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "../../components/empty-state";
 import { ChannelTable } from "../../components/insights/channel-table";
 import { PostTable } from "../../components/insights/post-table";
+import { ProfileTable } from "../../components/insights/profile-table";
 import { Tiles } from "../../components/insights/tiles";
 import { ViewsChart } from "../../components/insights/views-chart";
 import { LiveMessage, type PageMessage } from "../../components/result-message";
@@ -151,6 +152,9 @@ function InsightsPage() {
 				</p>
 			) : null}
 			{noPosts ? null : <ViewsChart days={data.days} />}
+			{profile === ALL_PROFILES && data.profiles.length > 1 ? (
+				<ProfileTable rows={data.profiles} profiles={profiles} />
+			) : null}
 			<ChannelTable
 				rows={data.channels}
 				profiles={profiles}

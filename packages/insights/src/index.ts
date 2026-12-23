@@ -13,6 +13,7 @@ export {
 	type InsightsDay,
 	type InsightsDeps,
 	type InsightsPost,
+	type InsightsProfile,
 	type InsightsResult,
 	type InsightsTile,
 	listLatestPostReadings,

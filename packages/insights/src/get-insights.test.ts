@@ -1,5 +1,9 @@
 import { env } from "cloudflare:workers";
-import { getAdapter, type ProviderAdapter } from "@app/connections";
+import {
+	getAdapter,
+	type ProviderAdapter,
+	updateChannel,
+} from "@app/connections";
 import { getDb } from "@app/db";
 import { claimPost, insertPost, markPublished } from "@app/scheduler";
 import { fakeChannel } from "@app/scheduler/testing";
@@ -637,5 +641,141 @@ describe("getInsights post rows, isolation and links", () => {
 		expect(webUrlOrNull("javascript:alert(1)")).toBeNull();
 		expect(webUrlOrNull("not a url")).toBeNull();
 		expect(webUrlOrNull(null)).toBeNull();
+	});
+});
+
+describe("getInsights profile rows", () => {
+	it("gives one row per profile with the sums of its channel rows, and follows a moved account", async () => {
+		const alice = await users.create("alice");
+		await users.inRequest(async () => {
+			const first = await fakeChannel(alice.workspaceId);
+			const second = await fakeChannel(alice.workspaceId);
+			const third = await fakeChannel(alice.workspaceId);
+			const buffer = await fakeChannel(alice.workspaceId, {
+				publishVia: "buffer",
+			});
+			const cooking = await createProfile(alice.workspaceId, {
+				name: "Cooking",
+			});
+			await updateChannel({
+				workspaceId: alice.workspaceId,
+				channelId: second.channel.id,
+				profileId: cooking.id,
+			});
+			await updateChannel({
+				workspaceId: alice.workspaceId,
+				channelId: buffer.channel.id,
+				profileId: cooking.id,
+			});
+			await publish(alice.workspaceId, first.channel.id, 2, {
+				readings: [reading(10, 1, null)],
+			});
+			await publish(alice.workspaceId, third.channel.id, 3, {
+				readings: [reading(5, 2, 1)],
+			});
+			await publish(alice.workspaceId, second.channel.id, 2, {
+				readings: [reading(100, 20, 3)],
+			});
+			await publish(alice.workspaceId, buffer.channel.id, 2, {
+				via: "buffer",
+			});
+			const sumsOf = (
+				r: Awaited<ReturnType<typeof ask>>,
+				profileId: string,
+			) => {
+				const rows = r.channels.filter((row) => row.profileId === profileId);
+				const sum = (key: "views" | "likes" | "comments") =>
+					rows.reduce<number | null>(
+						(total, row) =>
+							row[key] === null ? total : (total ?? 0) + (row[key] ?? 0),
+						null,
+					);
+				return {
+					profileId,
+					channels: rows.length,
+					views: sum("views"),
+					likes: sum("likes"),
+					comments: sum("comments"),
+				};
+			};
+			const before = await ask(alice.workspaceId);
+			expect(before.profiles).toHaveLength(2);
+			const home = before.channels.find(
+				(row) => row.channelId === first.channel.id,
+			)?.profileId;
+			if (!home) throw new Error("channel has no profile");
+			expect(before.profiles).toEqual([
+				sumsOf(before, home),
+				sumsOf(before, cooking.id),
+			]);
+			expect(before.profiles[0]).toEqual({
+				profileId: home,
+				channels: 2,
+				views: 15,
+				likes: 3,
+				comments: 1,
+			});
+			expect(before.profiles[1]).toEqual({
+				profileId: cooking.id,
+				channels: 2,
+				views: 100,
+				likes: 20,
+				comments: 3,
+			});
+
+			await updateChannel({
+				workspaceId: alice.workspaceId,
+				channelId: second.channel.id,
+				profileId: home,
+			});
+			const after = await ask(alice.workspaceId);
+			expect(after.profiles).toEqual([
+				{ profileId: home, channels: 3, views: 115, likes: 23, comments: 4 },
+				{
+					profileId: cooking.id,
+					channels: 1,
+					views: null,
+					likes: null,
+					comments: null,
+				},
+			]);
+		});
+	});
+
+	it("has no rows for one selected profile or a workspace with one profile", async () => {
+		const alice = await users.create("alice");
+		await users.inRequest(async () => {
+			const { channel } = await fakeChannel(alice.workspaceId);
+			await publish(alice.workspaceId, channel.id, 2, {
+				readings: [reading(10, 1, 1)],
+			});
+			expect((await ask(alice.workspaceId)).profiles).toEqual([]);
+			const cooking = await createProfile(alice.workspaceId, {
+				name: "Cooking",
+			});
+			expect(
+				(await ask(alice.workspaceId, { profile: cooking.id })).profiles,
+			).toEqual([]);
+			expect((await ask(alice.workspaceId)).profiles).toHaveLength(2);
+		});
+	});
+
+	it("keeps another workspace's profiles and numbers out", async () => {
+		const alice = await users.create("alice");
+		const bob = await users.create("bob");
+		await users.inRequest(async () => {
+			const mine = await fakeChannel(alice.workspaceId);
+			const theirs = await fakeChannel(bob.workspaceId);
+			await createProfile(alice.workspaceId, { name: "Cooking" });
+			await createProfile(bob.workspaceId, { name: "Travel" });
+			await publish(bob.workspaceId, theirs.channel.id, 2, {
+				readings: [reading(9999, 9, 9)],
+			});
+			const result = await ask(alice.workspaceId);
+			expect(result.profiles).toHaveLength(2);
+			expect(result.profiles.reduce((n, row) => n + row.channels, 0)).toBe(1);
+			expect(result.profiles.every((row) => row.views === null)).toBe(true);
+			expect(mine.channel.id).toBeTruthy();
+		});
 	});
 });
