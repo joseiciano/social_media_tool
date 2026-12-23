@@ -8,7 +8,7 @@ import { type DbConfig, withStepDb } from "@app/db";
 import { defineJob, type JobContext } from "@app/jobs";
 import { z } from "zod";
 import { logMetricsEvent } from "./log";
-import { readMetrics } from "./read-metrics";
+import { type BlockReason, readMetrics } from "./read-metrics";
 import {
 	finishPostSample,
 	getCurrentPostSample,
@@ -50,6 +50,12 @@ type ContextResult =
 			externalPostId: string;
 			platform: PlatformId;
 	  }
+	| {
+			kind: "blocked";
+			channelId: string;
+			reason: BlockReason;
+			platform: PlatformId;
+	  }
 	| { kind: "stale" };
 
 type WriteResult = { kind: "written" } | { kind: "lost" };
@@ -68,7 +74,7 @@ function hasData(reading: PostReading | null): reading is PostReading {
 }
 
 /**
- * One post reading. Steps: `context` (the row's channel and the platform), `read` (through
+ * One post reading. Steps: `context` (the row's channel and the platform; a Buffer or sign-in-needed account blocks the row with no vendor call), `read` (through
  * `vendorStep`, one external post id per call) and `write` (one guarded `UPDATE`). A read with no
  * data ends `done` / `no_data`; a rejected or unavailable read ends `skipped`. `adapterOf` is
  * injectable for tests.
@@ -95,13 +101,32 @@ export async function runPostMetrics(
 				if (!row) return { kind: "stale" };
 				try {
 					const channel = await getChannel(workspaceId, row.channelId);
+					const platform =
+						adapterOf(channel.provider, ctx.env).platforms[0] ??
+						channel.platform;
+					const reason: BlockReason | null =
+						channel.publishVia === "buffer"
+							? "buffer"
+							: channel.status === "reconnect_needed"
+								? "reconnect_needed"
+								: null;
+					if (reason !== null) {
+						const changed = await finishPostSample({
+							workspaceId,
+							postId,
+							sampleKey,
+							attempt,
+							result: { kind: "blocked", reason },
+						});
+						return changed
+							? { kind: "blocked", channelId: row.channelId, reason, platform }
+							: { kind: "stale" };
+					}
 					return {
 						kind: "ready",
 						channelId: row.channelId,
 						externalPostId: row.externalPostId,
-						platform:
-							adapterOf(channel.provider, ctx.env).platforms[0] ??
-							channel.platform,
+						platform,
 					};
 				} catch (error) {
 					if (error instanceof ChannelNotFoundError) return { kind: "stale" };
@@ -110,6 +135,19 @@ export async function runPostMetrics(
 			}),
 	);
 	if (context.kind === "stale") return;
+	if (context.kind === "blocked") {
+		logMetricsEvent("metrics_read_blocked", {
+			workspaceId,
+			channelId: context.channelId,
+			postId,
+			sampleKey,
+			attempt,
+			jobId: ctx.jobId,
+			platform: context.platform,
+			reason: context.reason,
+		});
+		return;
+	}
 	const { channelId, externalPostId, platform } = context;
 	const logIds = {
 		workspaceId,

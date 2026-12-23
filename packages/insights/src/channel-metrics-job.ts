@@ -13,7 +13,12 @@ import {
 } from "@app/jobs";
 import { z } from "zod";
 import { logMetricsEvent } from "./log";
-import { readMetrics, type SkipReason } from "./read-metrics";
+import {
+	type BlockReason,
+	type ReadOutcome,
+	readMetrics,
+	type SkipReason,
+} from "./read-metrics";
 import {
 	blockChannelPlan,
 	type ChannelReading,
@@ -51,7 +56,17 @@ type WriteResult =
 	| { kind: "lost"; platform: PlatformId }
 	| { kind: "gone" };
 
-type BlockResult = { kind: "blocked"; platform: PlatformId } | { kind: "gone" };
+type BlockResult =
+	| { kind: "blocked"; platform: PlatformId }
+	| { kind: "lost"; platform: PlatformId }
+	| { kind: "gone" };
+
+/** What the `context` step reports: the reason this account cannot be read now, or nothing. */
+type ContextResult =
+	| { kind: "ready" }
+	| { kind: "blocked"; reason: BlockReason }
+	| { kind: "stale" }
+	| { kind: "gone" };
 
 /**
  * The plan's platform: the adapter's first platform, which is the channel's platform for every real
@@ -73,7 +88,7 @@ async function platformOf(
 }
 
 /**
- * One follower reading. Steps: `read` (through `vendorStep`), then `write` (the day's sample and the
+ * One follower reading. Steps: `context` (a Buffer or sign-in-needed account blocks the plan row with no vendor call), `read` (through `vendorStep`), then `write` (the day's sample and the
  * plan row move in one transaction) and `next` (the next instance). A read that ends skipped or with
  * no data still moves the plan, so one bad day does not stop the chain. A sign-in that ended blocks
  * the plan row; the chain restarts from the sweep. `adapterOf` is injectable for tests.
@@ -89,30 +104,58 @@ export async function runChannelMetrics(
 	const adapterOf = options.adapterOf ?? getAdapter;
 	const logIds = { workspaceId, channelId, attempt, jobId: ctx.jobId };
 
-	const outcome = await readMetrics<ChannelReading | null>({
-		job: ctx,
-		workspaceId,
-		channelId,
-		step: "read",
-		isCurrent: () => isChannelPlanCurrent(workspaceId, channelId, attempt),
-		adapterOf,
-		call: async (adapter, cred, channel, adapterCtx) => {
-			if (!adapter.fetchAccountMetrics) return null;
-			const metrics = await adapter.fetchAccountMetrics(
-				adapterCtx,
-				cred,
-				channel,
-			);
-			return { followers: metrics.followers, audience: metrics.audience };
-		},
-	});
+	const context = await ctx.step(
+		"context",
+		(): Promise<ContextResult> =>
+			withStepDb(db, async (): Promise<ContextResult> => {
+				if (!(await isChannelPlanCurrent(workspaceId, channelId, attempt))) {
+					return { kind: "stale" };
+				}
+				try {
+					const channel = await getChannel(workspaceId, channelId);
+					if (channel.publishVia === "buffer") {
+						return { kind: "blocked", reason: "buffer" };
+					}
+					if (channel.status === "reconnect_needed") {
+						return { kind: "blocked", reason: "reconnect_needed" };
+					}
+					return { kind: "ready" };
+				} catch (error) {
+					if (error instanceof ChannelNotFoundError) return { kind: "gone" };
+					throw error;
+				}
+			}),
+	);
+	if (context.kind === "gone" || context.kind === "stale") return;
+
+	const outcome: ReadOutcome<ChannelReading | null> =
+		context.kind === "blocked"
+			? { kind: "blocked", reason: context.reason }
+			: await readMetrics<ChannelReading | null>({
+					job: ctx,
+					workspaceId,
+					channelId,
+					step: "read",
+					isCurrent: () =>
+						isChannelPlanCurrent(workspaceId, channelId, attempt),
+					adapterOf,
+					call: async (adapter, cred, channel, adapterCtx) => {
+						if (!adapter.fetchAccountMetrics) return null;
+						const metrics = await adapter.fetchAccountMetrics(
+							adapterCtx,
+							cred,
+							channel,
+						);
+						return { followers: metrics.followers, audience: metrics.audience };
+					},
+				});
 	if (outcome.kind === "stale") return;
 
 	if (outcome.kind === "blocked") {
 		const blocked = await ctx.step(
 			"block",
 			(): Promise<BlockResult> =>
-				withStepDb(db, async () => {
+				withStepDb(db, async (): Promise<BlockResult> => {
 					const platform = await platformOf(
 						ctx.env,
 						adapterOf,
@@ -120,13 +163,13 @@ export async function runChannelMetrics(
 						channelId,
 					);
 					if (platform === null) return { kind: "gone" };
-					await blockChannelPlan({
+					const changed = await blockChannelPlan({
 						workspaceId,
 						channelId,
 						attempt,
 						reason: outcome.reason,
 					});
-					return { kind: "blocked", platform };
+					return { kind: changed ? "blocked" : "lost", platform };
 				}),
 		);
 		if (blocked.kind === "blocked") {
@@ -134,6 +177,11 @@ export async function runChannelMetrics(
 				...logIds,
 				platform: blocked.platform,
 				reason: outcome.reason,
+			});
+		} else if (blocked.kind === "lost") {
+			logMetricsEvent("metrics_read_lost_race", {
+				...logIds,
+				platform: blocked.platform,
 			});
 		}
 		return;

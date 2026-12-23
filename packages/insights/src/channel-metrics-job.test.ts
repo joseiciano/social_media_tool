@@ -8,6 +8,7 @@ import {
 	ReconnectNeededError,
 	RetryableError,
 	setFakeFaults,
+	UnknownOutcomeError,
 } from "@app/connections";
 import { getDb } from "@app/db";
 import { startJob } from "@app/jobs";
@@ -61,10 +62,14 @@ const parsed = () =>
 /** A due time 2 hours before the next hh:07 slot: old + 24 hours is still ahead of now. */
 const recentDue = () => new Date(nextHh07(new Date()).getTime() - 2 * HOUR);
 
-async function setup(options: { dueAt?: Date } = {}) {
+async function setup(
+	options: { dueAt?: Date; publishVia?: "api" | "buffer" } = {},
+) {
 	const alice = await users.create("alice");
 	return users.inRequest(async () => {
-		const { channel, credentialId } = await fakeChannel(alice.workspaceId);
+		const { channel, credentialId } = await fakeChannel(alice.workspaceId, {
+			publishVia: options.publishVia ?? "api",
+		});
 		const dueAt = options.dueAt ?? recentDue();
 		await insertChannelPlan({
 			workspaceId: alice.workspaceId,
@@ -309,6 +314,118 @@ describe("channel-metrics job", () => {
 		expect(
 			parsed().find((line) => line.msg === "metrics_read_blocked"),
 		).toMatchObject({ reason: "reconnect_needed" });
+	});
+
+	it("blocks the plan row with reason buffer, with no vendor call and no next instance, for a Buffer channel", async () => {
+		const ctx = await setup({ publishVia: "buffer" });
+		let calls = 0;
+		scriptedChannelMetrics.adapter = scripted(async () => {
+			calls += 1;
+			return { followers: 1, audience: null };
+		});
+		await run(ctx, { type: "scripted-channel-metrics" });
+		expect(calls).toBe(0);
+		expect(await planOf(ctx)).toMatchObject({
+			state: "blocked",
+			reason: "buffer",
+			attempt: 0,
+		});
+		expect(await samplesOf(ctx)).toEqual([]);
+		expect(startedLine(ctx, 1, "scripted-channel-metrics")).toBeUndefined();
+		expect(
+			parsed().find((line) => line.msg === "metrics_read_blocked"),
+		).toMatchObject({ reason: "buffer", channelId: ctx.channel.id });
+	});
+
+	it("blocks the plan row with reason reconnect_needed and makes no vendor call when the account needs a new sign-in", async () => {
+		const ctx = await setup();
+		await users.inRequest(() =>
+			getDb().query(
+				"UPDATE provider_credential SET status = 'reconnect_needed' WHERE id = $1",
+				[ctx.credentialId],
+			),
+		);
+		await run(ctx);
+		expect(await planOf(ctx)).toMatchObject({
+			state: "blocked",
+			reason: "reconnect_needed",
+			attempt: 0,
+		});
+		await users.inRequest(async () => {
+			expect(await listFakeCalls(env, ctx.credentialId)).toEqual([]);
+		});
+		expect(startedLine(ctx, 1)).toBeUndefined();
+	});
+
+	it("marks the credential and blocks the plan row when the platform answers reconnect at read time", async () => {
+		const ctx = await setup();
+		await setFakeFaults(env, { metrics: "reconnect" });
+		await run(ctx);
+		expect(await planOf(ctx)).toMatchObject({
+			state: "blocked",
+			reason: "reconnect_needed",
+		});
+		const status = await users.inRequest(() =>
+			getDb().query("SELECT status FROM provider_credential WHERE id = $1", [
+				ctx.credentialId,
+			]),
+		);
+		expect(status.rows[0]).toMatchObject({ status: "reconnect_needed" });
+	});
+
+	it("sleeps once for a two-hour wait, then reads again", async () => {
+		const ctx = await setup();
+		let calls = 0;
+		scriptedChannelMetrics.adapter = scripted(async () => {
+			calls += 1;
+			if (calls === 1) {
+				throw new RetryableError({
+					message: "slow down",
+					retryAfterSeconds: 7_200,
+				});
+			}
+			return { followers: 55, audience: null };
+		});
+		await run(ctx, { type: "scripted-channel-metrics" });
+		expect(calls).toBe(2);
+		expect((await samplesOf(ctx))[0]).toMatchObject({ followers: 55 });
+		const waits = parsed().filter((line) => line.msg === "vendor_wait");
+		expect(waits).toHaveLength(1);
+		expect(waits[0]).toMatchObject({ seconds: 7_200 });
+	});
+
+	it("skips with unavailable after the fourth long wait and still moves the plan", async () => {
+		const ctx = await setup();
+		let calls = 0;
+		scriptedChannelMetrics.adapter = scripted(async () => {
+			calls += 1;
+			throw new RetryableError({
+				message: "slow down",
+				retryAfterSeconds: 601,
+			});
+		});
+		await run(ctx, { type: "scripted-channel-metrics" });
+		expect(calls).toBe(4);
+		expect(
+			parsed().find((line) => line.msg === "metrics_read_skipped"),
+		).toMatchObject({ reason: "unavailable" });
+		expect(await samplesOf(ctx)).toEqual([]);
+		expect((await planOf(ctx))?.attempt).toBe(1);
+	});
+
+	it("does not retry an UnknownOutcomeError and skips with unavailable", async () => {
+		const ctx = await setup();
+		let calls = 0;
+		scriptedChannelMetrics.adapter = scripted(async () => {
+			calls += 1;
+			throw new UnknownOutcomeError({ message: "lost reply" });
+		});
+		await run(ctx, { type: "scripted-channel-metrics" });
+		expect(calls).toBe(1);
+		expect(
+			parsed().find((line) => line.msg === "metrics_read_skipped"),
+		).toMatchObject({ reason: "unavailable" });
+		expect((await planOf(ctx))?.attempt).toBe(1);
 	});
 
 	it("exits with no vendor call for a stale attempt", async () => {

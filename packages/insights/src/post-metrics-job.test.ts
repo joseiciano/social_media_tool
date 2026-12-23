@@ -61,10 +61,14 @@ const parsed = () =>
 		.filter((line) => line.startsWith("{"))
 		.map((line) => JSON.parse(line) as Record<string, unknown>);
 
-async function setup(options: { keys?: readonly SampleKey[] } = {}) {
+async function setup(
+	options: { keys?: readonly SampleKey[]; publishVia?: "api" | "buffer" } = {},
+) {
 	const alice = await users.create("alice");
 	return users.inRequest(async () => {
-		const { channel, credentialId } = await fakeChannel(alice.workspaceId);
+		const { channel, credentialId } = await fakeChannel(alice.workspaceId, {
+			publishVia: options.publishVia ?? "api",
+		});
 		const scheduled = await insertPost({
 			workspaceId: alice.workspaceId,
 			channelId: channel.id,
@@ -372,6 +376,108 @@ describe("post-metrics job", () => {
 		expect(
 			parsed().find((line) => line.msg === "metrics_read_blocked"),
 		).toMatchObject({ reason: "reconnect_needed" });
+	});
+
+	it("blocks the row with reason buffer and makes no vendor call for a Buffer channel", async () => {
+		const ctx = await setup({ keys: ["1h"], publishVia: "buffer" });
+		let calls = 0;
+		scriptedPostMetrics.adapter = scripted(async () => {
+			calls += 1;
+			return [];
+		});
+		await run(ctx, "1h", { type: "scripted-post-metrics" });
+		expect(calls).toBe(0);
+		expect(await rowOf(ctx, "1h")).toMatchObject({
+			state: "blocked",
+			reason: "buffer",
+			attempt: 0,
+			views: null,
+			capturedAt: null,
+		});
+		expect(
+			parsed().find((line) => line.msg === "metrics_read_blocked"),
+		).toMatchObject({ reason: "buffer", postId: ctx.postId });
+	});
+
+	it("blocks the row with reason reconnect_needed and makes no vendor call when the account needs a new sign-in", async () => {
+		const ctx = await setup({ keys: ["1h"] });
+		await users.inRequest(() =>
+			getDb().query(
+				"UPDATE provider_credential SET status = 'reconnect_needed' WHERE id = $1",
+				[ctx.credentialId],
+			),
+		);
+		await run(ctx, "1h");
+		expect(await rowOf(ctx, "1h")).toMatchObject({
+			state: "blocked",
+			reason: "reconnect_needed",
+			attempt: 0,
+			views: null,
+		});
+		await users.inRequest(async () => {
+			expect(await listFakeCalls(env, ctx.credentialId)).toEqual([]);
+		});
+		expect(
+			parsed().find((line) => line.msg === "metrics_read_blocked"),
+		).toMatchObject({ reason: "reconnect_needed" });
+	});
+
+	it("marks the credential and blocks the row when the platform answers reconnect at read time", async () => {
+		const ctx = await setup({ keys: ["1h"] });
+		await setFakeFaults(env, { metrics: "reconnect" });
+		await run(ctx, "1h");
+		expect(await rowOf(ctx, "1h")).toMatchObject({
+			state: "blocked",
+			reason: "reconnect_needed",
+		});
+		const status = await users.inRequest(() =>
+			getDb().query("SELECT status FROM provider_credential WHERE id = $1", [
+				ctx.credentialId,
+			]),
+		);
+		expect(status.rows[0]).toMatchObject({ status: "reconnect_needed" });
+	});
+
+	it("sleeps once for a two-hour wait, then reads again", async () => {
+		const ctx = await setup({ keys: ["1h"] });
+		let calls = 0;
+		scriptedPostMetrics.adapter = scripted(async (_c, _cr, _ch, ids) => {
+			calls += 1;
+			if (calls === 1) {
+				throw new RetryableError({
+					message: "slow down",
+					retryAfterSeconds: 7_200,
+				});
+			}
+			return ids.map((id) => metricsOf(id, { views: 8 }));
+		});
+		await run(ctx, "1h", { type: "scripted-post-metrics" });
+		expect(calls).toBe(2);
+		expect(await rowOf(ctx, "1h")).toMatchObject({ state: "done", views: 8 });
+		const waits = parsed().filter((line) => line.msg === "vendor_wait");
+		expect(waits).toHaveLength(1);
+		expect(waits[0]).toMatchObject({ seconds: 7_200 });
+	});
+
+	it("ends skipped / unavailable after the fourth long wait", async () => {
+		const ctx = await setup({ keys: ["1h"] });
+		let calls = 0;
+		scriptedPostMetrics.adapter = scripted(async () => {
+			calls += 1;
+			throw new RetryableError({
+				message: "slow down",
+				retryAfterSeconds: 601,
+			});
+		});
+		await run(ctx, "1h", { type: "scripted-post-metrics" });
+		expect(calls).toBe(4);
+		expect(await rowOf(ctx, "1h")).toMatchObject({
+			state: "skipped",
+			reason: "unavailable",
+		});
+		expect(parsed().filter((line) => line.msg === "vendor_wait")).toHaveLength(
+			3,
+		);
 	});
 
 	it("exits with no vendor call and no write for a stale attempt", async () => {

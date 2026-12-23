@@ -17,12 +17,14 @@ import type { JobContext } from "@app/jobs";
 import { SKIP_WAIT_SECONDS } from "./sync-plan";
 
 export type SkipReason = "long_wait" | "rejected" | "unavailable";
+/** Why a row waits for the sweep: the sign-in ended, or the account posts through Buffer. */
+export type BlockReason = "reconnect_needed" | "buffer";
 
 /** What one reading ended as. `value` is plain data from the adapter call. */
 export type ReadOutcome<T> =
 	| { kind: "value"; value: T }
 	| { kind: "stale" }
-	| { kind: "blocked"; reason: "reconnect_needed" }
+	| { kind: "blocked"; reason: BlockReason }
 	| { kind: "skipped"; reason: SkipReason };
 
 /** The step result: a vendor wait over `SKIP_WAIT_SECONDS` is a value, so `vendorStep` never sleeps on it. */
