@@ -31,16 +31,14 @@ describe("adapter kit: x", () => {
 });
 
 describe("shell", () => {
-	it("has the capabilities of ticket 01 and no metrics methods", () => {
+	it("has metrics, delete, revoke and refresh", () => {
 		expect(xAdapter.capabilities).toEqual({
-			metrics: false,
-			deletePost: false,
+			metrics: true,
+			deletePost: true,
 			revoke: true,
 			refresh: true,
 		});
 		expect(xAdapter.platforms).toEqual(["x"]);
-		expect("fetchPostMetrics" in xAdapter).toBe(false);
-		expect("deletePost" in xAdapter).toBe(false);
 	});
 
 	it("is configured only when both secrets are set", () => {
