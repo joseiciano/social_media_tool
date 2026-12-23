@@ -1,6 +1,5 @@
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId } from "../../contract/types";
-import { PermanentError } from "../../errors";
 import { countCaption } from "./count-caption";
 import {
 	beginAuthorization,
@@ -11,10 +10,9 @@ import {
 } from "./oauth";
 import { describePostOptions } from "./post-options";
 import { TikTokPostOptions } from "./post-options-schema";
+import { publish } from "./publish";
 import { TikTokSecret } from "./secret";
 import { TIKTOK_VIDEO_RULES } from "./video-rules";
-
-const NOT_AVAILABLE = "TikTok posting is not available yet.";
 
 export const tiktokAdapter = {
 	id: "tiktok",
@@ -49,10 +47,5 @@ export const tiktokAdapter = {
 
 	postOptionsSchema: (_platform: PlatformId) => TikTokPostOptions,
 
-	publish: async (_ctx, _input, _cred) => {
-		throw new PermanentError({
-			message: NOT_AVAILABLE,
-			userMessage: NOT_AVAILABLE,
-		});
-	},
+	publish: (ctx, input, cred) => publish(ctx, input, cred),
 } satisfies ProviderAdapter<typeof TikTokSecret>;
