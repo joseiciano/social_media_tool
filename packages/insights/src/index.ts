@@ -79,3 +79,4 @@ export {
 	SKIP_WAIT_SECONDS,
 	sampleKeysOf,
 } from "./sync-plan";
+export type { InsightsYoutube, InsightsYoutubeChannel } from "./youtube";

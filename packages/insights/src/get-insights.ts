@@ -14,6 +14,7 @@ import {
 	listPausedChannels,
 } from "./channel-rows";
 import { type RangeDays, RangeDaysSchema, type TileKey } from "./format";
+import { buildYoutube, type InsightsYoutube } from "./youtube";
 
 export const POSTS_PER_RANGE_CAP = 1000;
 const DAY_MS = 86_400_000;
@@ -112,6 +113,8 @@ export type InsightsResult = {
 	channels: InsightsChannel[];
 	/** One row per profile; empty unless the profile is "all" and the workspace has several profiles. */
 	profiles: InsightsProfile[];
+	/** Watch figures and audience of the shown YouTube channels; null when there is nothing to show. */
+	youtube: InsightsYoutube | null;
 	/** The time the numbers were read, ISO. "Last sync" ages are measured against it. */
 	generatedAt: string;
 	/** More than 1000 posts in a range: only the newest 1000 are counted. */
@@ -314,6 +317,11 @@ export async function getInsights(
 		}),
 		channels: channelRows,
 		profiles: profileRows,
+		youtube: await buildYoutube({
+			workspaceId,
+			channels,
+			posts: current.filter(isDirect),
+		}),
 		generatedAt: now.toISOString(),
 		tiles: [
 			{

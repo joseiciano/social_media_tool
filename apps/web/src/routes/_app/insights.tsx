@@ -16,6 +16,7 @@ import { PostTable } from "../../components/insights/post-table";
 import { ProfileTable } from "../../components/insights/profile-table";
 import { Tiles } from "../../components/insights/tiles";
 import { ViewsChart } from "../../components/insights/views-chart";
+import { YoutubeSection } from "../../components/insights/youtube-section";
 import { LiveMessage, type PageMessage } from "../../components/result-message";
 import { ALL_PROFILES, InsightsSearch } from "../../lib/search-schema";
 import { getInsights } from "../../server/insights";
@@ -162,6 +163,7 @@ function InsightsPage() {
 				rangeDays={data.rangeDays}
 				generatedAt={data.generatedAt}
 			/>
+			{data.youtube ? <YoutubeSection youtube={data.youtube} /> : null}
 			<PostTable
 				key={`${profile}-${range}`}
 				posts={data.posts}

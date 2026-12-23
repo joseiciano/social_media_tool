@@ -22,6 +22,8 @@ export type {
 	InsightsProfile,
 	InsightsResult,
 	InsightsTile,
+	InsightsYoutube,
+	InsightsYoutubeChannel,
 	PostHistory,
 	PostHistoryReading,
 } from "@app/insights";
