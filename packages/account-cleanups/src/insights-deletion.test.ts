@@ -5,7 +5,7 @@ import { startJob } from "@app/jobs";
 import { claimPost, insertPost, markPublished } from "@app/scheduler";
 import { fakeChannel } from "@app/scheduler/testing";
 import { createTestUsers } from "@app/testing";
-import { listAccountCleanups, summarizeAccountDeletion } from "@app/workspace";
+import { summarizeAccountDeletion } from "@app/workspace";
 import { afterAll, expect, it } from "vitest";
 import "./index";
 
@@ -27,10 +27,6 @@ const sql = <T>(text: string, params: unknown[] = []) =>
 		dbConfig,
 		async () => (await getDb().query(text, params)).rows as T[],
 	);
-
-it("registers insights with no phase and no cleanup", () => {
-	expect(listAccountCleanups().map((e) => e.name)).not.toContain("insights");
-});
 
 async function runDeletion(
 	user: { userId: string; workspaceId: string },

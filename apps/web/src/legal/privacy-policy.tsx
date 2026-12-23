@@ -206,9 +206,9 @@ export function PrivacyPolicy({ operatorName, contactEmail }: Props) {
 					When you disconnect an account, we remove our access at the platform
 					where the platform allows it. Then we delete the account's tokens. If
 					another connected account uses the same sign-in, we keep the tokens
-					until you disconnect that account too. We also delete the view, like
-					and comment counts and the follower history that we stored for that
-					account and its posts.
+					until you disconnect that account too. We also delete the metrics that
+					we stored for that account and its posts: their view, like, comment
+					and share counts and the follower history.
 				</p>
 				<p>
 					"Delete account" in Settings deletes your workspace and everything in
