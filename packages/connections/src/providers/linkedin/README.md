@@ -11,7 +11,7 @@ Open items this check closes are marked **[open]**. Each one is a small fix in o
 3. On the Auth tab, add the redirect URL `<BETTER_AUTH_URL>/connect/linkedin/callback`. LinkedIn accepts HTTPS only.
 4. Set `LINKEDIN_CLIENT_ID` and `LINKEDIN_CLIENT_SECRET` on both Workers (same values). In dev, uncomment the lines in `apps/web/.dev.vars` and `apps/jobs/.dev.vars`.
 5. Run `pnpm tunnel` and set `BETTER_AUTH_URL` to the tunnel's HTTPS address. Add that exact address in step 3.
-6. Have a short MP4 (3 to 30 seconds, over 75 KB, under 500 MB), and a second MP4 larger than 32 MB if you want to see more than one upload step.
+6. Have a short MP4 (3 seconds to 30 minutes, over 75 KB, under 500 MB), and a second MP4 larger than 32 MB if you want to see more than one upload step.
 
 ## 1. Connect a profile
 
@@ -33,12 +33,12 @@ Open items this check closes are marked **[open]**. Each one is a small fix in o
 
 ## 3. Upload mechanics
 
-1. **[open] Upload hosts.** `LINKEDIN_UPLOAD_HOSTS` in `http.ts` is `www.linkedin.com` and `dms-uploads.linkedin.com`, a guess. Read the host of each upload URL from `initializeUpload` (a Worker debug log of the host only; never log the whole URL, it is a capability). If LinkedIn returns another host, the publish fails at `init` with an upload address error: add that exact host to `LINKEDIN_UPLOAD_HOSTS`. Do not widen it to a pattern.
+1. **[open] Upload hosts.** `LINKEDIN_UPLOAD_HOSTS` in `http.ts` is `www.linkedin.com` and `dms-uploads.linkedin.com`, a guess. Read the host of each upload URL from `initializeUpload` (a Worker debug log of the host only; never log the whole URL, it is a capability). If LinkedIn returns another host, the publish fails at `init` with an upload address error: add that exact host to `LINKEDIN_UPLOAD_HOSTS`. Do not widen it to a pattern. `assertUploadUrl` in `upload.ts` also requires https, no user info, no port, and for `www.linkedin.com` a path starting with `/dms-uploads/`; any failure gives the same upload address error, so also log the path prefix and port (never the whole URL).
 2. **[open] ETag quotes.** Each part's `ETag` goes into `uploadedPartIds` at finalize. Check the raw header: with or without quotes. Finalize must succeed. If LinkedIn rejects the ids (4xx at `finalize`), strip or keep the quotes in `upload.ts`.
 3. **[open] `Content-Length` from workerd.** Part bodies are sent as `PUT` with a `FixedLengthStream` body and no `Authorization` header. No test can show that workerd sends the right `Content-Length`. Publish the larger MP4 (more than one part). Expect every part to be accepted. If LinkedIn answers `400`, `411` or `501` on a part, or the part is sent chunked, the fix is in `upload.ts`.
 4. **[open] Finalize can be repeated.** A failed `finalize` step is run again by the engine. Force it once (stop the network just after finalize starts, or restart the jobs Worker during it). Expect the second `finalizeUpload` to succeed or give a harmless answer, then the video reaches `AVAILABLE`. If LinkedIn rejects the second call with a 4xx, the step must treat "already finalized" as done: report it and fix `finalizeUpload` in `upload.ts`.
 5. Part resend: stop the network for about 30 seconds in the middle of a multi-part upload. Expect the step to send its parts again and end with one post.
-6. **[open] The 75 KB minimum.** Publish an MP4 under 75 KB. Expect a failed post with a sentence from LinkedIn's rejection at `init` (a `4xx`, mapped to a permanent error), and no post. Record the status and the shape of LinkedIn's answer (never copy the body into a log).
+6. **[open] The 75 KB minimum.** Publish an MP4 under 75 KB. Expect a failed post with "LinkedIn refused the request." at `init` (a `4xx`, mapped to a permanent error), and no post. The status is only in the step's error message; the body is never copied. Record the status from the Worker log or the step error.
 
 ## 4. Processing
 
@@ -70,7 +70,7 @@ LinkedIn tokens last 60 days and cannot be refreshed. The adapter asks for a fre
 
 ## 9. Metrics
 
-LinkedIn ships without metrics (`capabilities.metrics` is false). Insights shows "LinkedIn metrics are not available yet." Confirm that text on the insights page for the LinkedIn channel.
+LinkedIn ships without metrics (`capabilities.metrics` is false). Insights shows "LinkedIn metrics are not available yet." Confirm that the insights page shows no metrics for the LinkedIn channel and does not error (the exact text is owned by the insights spec).
 
 **[open] Second LinkedIn app (spec Open Question 1).** Post statistics need the Community Management API, a vetted product. LinkedIn grants it only to a new app that has no other products, and member ids differ per app. So metrics need a second LinkedIn app, and either a second, metrics-only credential on each LinkedIn channel or every LinkedIn channel connected again. That changes the channel and credential contracts of connections-core. Decide it when the application is made, after launch. Do not add `r_member_postAnalytics` to this app: a scope change needs an ask first.
 
