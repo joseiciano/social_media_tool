@@ -55,7 +55,7 @@ export type PostHistoryReading = {
 	averageViewPercent: number | null;
 };
 
-/** The readings of a post in key order. `readings` is empty for a post of a Buffer channel. */
+/** The readings of a post in key order. */
 export type PostHistory = {
 	postId: string;
 	channelId: string;
@@ -78,7 +78,7 @@ const PostRow = z.object({
  * Needs a DB scope. The readings of a published post, one per planned key of its platform, in key
  * order, each with its state, reason, due time, capture time and numbers. The post is found inside
  * the workspace: a missing post, a post of another workspace and a post that is not published all
- * reject with `HistoryNotFoundError`. A post sent through Buffer has no readings.
+ * reject with `HistoryNotFoundError`. A post sent through Buffer is hidden like a missing one.
  */
 export async function getPostHistory(
 	input: GetPostHistoryInput,
@@ -98,9 +98,11 @@ export async function getPostHistory(
 			throw error;
 		},
 	);
-	const viaBuffer = (post.published_via ?? channel.publishVia) === "buffer";
+	if ((post.published_via ?? channel.publishVia) === "buffer") {
+		throw new HistoryNotFoundError();
+	}
 	const keys = sampleKeysOf(channel.platform);
-	const rows = viaBuffer ? [] : await listPostSamples(workspaceId, postId);
+	const rows = await listPostSamples(workspaceId, postId);
 	const readings = SAMPLE_KEYS.flatMap((key) => {
 		const row = rows.find((r) => r.sampleKey === key);
 		if (!row || !keys.includes(key)) return [];

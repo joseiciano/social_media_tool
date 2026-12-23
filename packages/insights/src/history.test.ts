@@ -190,17 +190,15 @@ describe("getPostHistory", () => {
 		});
 	}
 
-	it("returns no readings for a Buffer channel", async () => {
+	it("hides a post of a Buffer channel like a missing post", async () => {
 		const alice = await users.create("alice");
 		await users.inRequest(async () => {
 			const { postId } = await publishedPost(alice.workspaceId, {
 				publishVia: "buffer",
 			});
-			const history = await getPostHistory({
-				workspaceId: alice.workspaceId,
-				postId,
-			});
-			expect(history.readings).toEqual([]);
+			await expect(
+				getPostHistory({ workspaceId: alice.workspaceId, postId }),
+			).rejects.toBeInstanceOf(HistoryNotFoundError);
 		});
 	});
 
