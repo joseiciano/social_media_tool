@@ -72,6 +72,14 @@ describe("shell", () => {
 		expect(X_VIDEO_RULES.captionMaxLength).toBe(280);
 	});
 
+	it("counts a caption the way X does, against the 280 limit", () => {
+		const limit = xAdapter.videoRules("x").captionMaxLength;
+		expect(xAdapter.countCaption("x", "a".repeat(280))).toBe(280);
+		expect(xAdapter.countCaption("x", "a".repeat(281))).toBe(281);
+		expect(xAdapter.countCaption("x", "a".repeat(281))).toBeGreaterThan(limit);
+		expect(xAdapter.countCaption("x", "漢".repeat(141))).toBeGreaterThan(limit);
+	});
+
 	it("has no post options and accepts only undefined or an empty object", async () => {
 		expect(
 			await xAdapter.describePostOptions(xCtx(), xChannel, xCred()),
