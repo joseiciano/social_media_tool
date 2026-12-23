@@ -1,6 +1,7 @@
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId } from "../../contract/types";
 import { countCaption } from "./count-caption";
+import { fetchAccountMetrics, fetchPostMetrics } from "./metrics";
 import {
 	beginAuthorization,
 	completeAuthorization,
@@ -22,7 +23,7 @@ export const tiktokAdapter = {
 	isConfigured: (env) =>
 		Boolean(env.TIKTOK_CLIENT_KEY) && Boolean(env.TIKTOK_CLIENT_SECRET),
 	capabilities: {
-		metrics: false,
+		metrics: true,
 		deletePost: false,
 		revoke: true,
 		refresh: true,
@@ -48,4 +49,9 @@ export const tiktokAdapter = {
 	postOptionsSchema: (_platform: PlatformId) => TikTokPostOptions,
 
 	publish: (ctx, input, cred) => publish(ctx, input, cred),
+
+	fetchPostMetrics: (ctx, cred, _channel, externalPostIds) =>
+		fetchPostMetrics(ctx, cred, externalPostIds),
+
+	fetchAccountMetrics: (ctx, cred, _channel) => fetchAccountMetrics(ctx, cred),
 } satisfies ProviderAdapter<typeof TikTokSecret>;

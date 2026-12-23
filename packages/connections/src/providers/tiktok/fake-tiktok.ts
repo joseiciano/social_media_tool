@@ -6,6 +6,7 @@ import {
 	STATUS_URL,
 	TOKEN_URL,
 	USER_INFO_URL,
+	VIDEO_QUERY_URL,
 } from "./tiktok-api";
 
 export type FakeTikTokAccount = {
@@ -53,6 +54,24 @@ export type FakeTikTokPublishOptions = {
 	statusFailure?: { status: number; code?: string };
 };
 
+export type FakeTikTokVideoCounts = {
+	view_count?: number;
+	like_count?: number;
+	comment_count?: number;
+	share_count?: number;
+};
+
+export type FakeTikTokMetricsOptions = {
+	/** Public videos by id (digits) -> counts. A video that is not here is not returned, as TikTok does for a post that is not public. */
+	videos?: Record<string, FakeTikTokVideoCounts>;
+	/** `follower_count` of the user info answer; absent -> the answer has no `follower_count`. */
+	followerCount?: number;
+	/** Answer every video query with this HTTP status and API error code. */
+	videoQueryFailure?: { status: number; code?: string };
+	/** Raw JSON text of the `videos` list of the video query answer (replaces the built one). */
+	videosRaw?: string;
+};
+
 export type FakeTikTokOptions = {
 	/** The account of any access token the fake did not issue (a stored credential of a test). */
 	otherTokens?: FakeTikTokAccount;
@@ -74,6 +93,8 @@ export type FakeTikTokOptions = {
 	userInfoRedirect?: boolean;
 	/** The Direct Post calls: init, chunk upload and status. */
 	publish?: FakeTikTokPublishOptions;
+	/** The metrics calls: video query and the follower count of user info. */
+	metrics?: FakeTikTokMetricsOptions;
 };
 
 export type FakeTikTokCall = {
@@ -106,6 +127,8 @@ export type FakeTikTok = {
 	uploaded(): Uint8Array;
 	/** How many init calls the fake saw. */
 	initCount(): number;
+	/** The video ids asked by each video query call, in order. */
+	videoQueries(): string[][];
 };
 
 const json = (body: unknown, status = 200) =>
@@ -113,6 +136,18 @@ const json = (body: unknown, status = 200) =>
 		status,
 		headers: { "content-type": "application/json" },
 	});
+
+function videoIdsOf(body: unknown): string[] {
+	if (typeof body !== "object" || body === null || !("filters" in body)) {
+		return [];
+	}
+	const filters = body.filters;
+	if (typeof filters !== "object" || filters === null) return [];
+	const ids = "video_ids" in filters ? filters.video_ids : undefined;
+	return Array.isArray(ids)
+		? ids.filter((id): id is string => typeof id === "string")
+		: [];
+}
 
 const OK = { code: "ok", message: "", log_id: "log-1" };
 
@@ -131,6 +166,7 @@ export function createFakeTikTok(options: FakeTikTokOptions = {}): FakeTikTok {
 	const stored: Uint8Array[] = [];
 	let storedBytes = 0;
 	let statusCalls = 0;
+	const videoQueryIds: string[][] = [];
 	const starts: number[] = [];
 	const chunkAnswers = new Map<number, number[]>(
 		Object.entries(options.publish?.chunkStatuses ?? {}).map(([n, list]) => [
@@ -300,6 +336,37 @@ export function createFakeTikTok(options: FakeTikTokOptions = {}): FakeTikTok {
 			}
 			return json({ data: next, error: OK });
 		}
+		if (url === VIDEO_QUERY_URL && request.method === "POST") {
+			const metrics = options.metrics ?? {};
+			if (metrics.videoQueryFailure) {
+				return json(
+					{
+						data: {},
+						error: {
+							...OK,
+							code: metrics.videoQueryFailure.code ?? "internal_error",
+						},
+					},
+					metrics.videoQueryFailure.status,
+				);
+			}
+			if (!accountOf(authorization)) return invalidToken();
+			const asked = videoIdsOf(parsedJson);
+			videoQueryIds.push(asked);
+			const list =
+				metrics.videosRaw ??
+				`[${asked
+					.filter((id) => metrics.videos?.[id])
+					.map(
+						(id) =>
+							`{"id":${id},"view_count":${metrics.videos?.[id]?.view_count ?? 0},"like_count":${metrics.videos?.[id]?.like_count ?? 0},"comment_count":${metrics.videos?.[id]?.comment_count ?? 0},"share_count":${metrics.videos?.[id]?.share_count ?? 0}}`,
+					)
+					.join(",")}]`;
+			return new Response(
+				`{"data":{"videos":${list},"cursor":0,"has_more":false},"error":${JSON.stringify(OK)}}`,
+				{ status: 200, headers: { "content-type": "application/json" } },
+			);
+		}
 		if (url === TOKEN_URL && body) return token(body);
 		if (url === USER_INFO_URL) {
 			if (options.userInfoRedirect) {
@@ -313,7 +380,13 @@ export function createFakeTikTok(options: FakeTikTokOptions = {}): FakeTikTok {
 			if (!account) return invalidToken();
 			return json({
 				data: {
-					user: { open_id: account.openId, display_name: account.displayName },
+					user: {
+						open_id: account.openId,
+						display_name: account.displayName,
+						...(options.metrics?.followerCount !== undefined
+							? { follower_count: options.metrics.followerCount }
+							: {}),
+					},
 				},
 				error: OK,
 			});
@@ -394,6 +467,7 @@ export function createFakeTikTok(options: FakeTikTokOptions = {}): FakeTikTok {
 			}
 			return all;
 		},
+		videoQueries: () => videoQueryIds.map((ids) => [...ids]),
 		initCount: () => calls.filter((call) => call.url === INIT_URL).length,
 	};
 }

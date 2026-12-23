@@ -39,9 +39,9 @@ describe("adapter kit: tiktok", () => {
 });
 
 describe("shell", () => {
-	it("can revoke and refresh and has no metrics or delete yet", () => {
+	it("can revoke and refresh and has metrics and no delete", () => {
 		expect(tiktokAdapter.capabilities).toEqual({
-			metrics: false,
+			metrics: true,
 			deletePost: false,
 			revoke: true,
 			refresh: true,
