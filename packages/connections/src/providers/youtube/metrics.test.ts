@@ -6,7 +6,7 @@ import {
 } from "../../errors";
 import { youtubeAdapter } from "./adapter";
 import { createFakeGoogle, FAKE_CHANNEL_1 } from "./fake-google";
-import { VIDEOS_URL } from "./google";
+import { ANALYTICS_URL, VIDEOS_URL } from "./google";
 import { fetchAccountMetrics, fetchPostMetrics } from "./metrics";
 import { youtubeChannel, youtubeCred, youtubeCtx } from "./test-support";
 
@@ -81,7 +81,92 @@ describe("fetchPostMetrics", () => {
 			["a", "a"],
 		);
 		expect(result.map((r) => r.views)).toEqual([12345678901, 12345678901]);
-		expect(google.calls).toHaveLength(1);
+		expect(
+			google.calls.filter((c) => c.url.startsWith(VIDEOS_URL)),
+		).toHaveLength(1);
+		expect(
+			google.calls.filter((c) => c.url.startsWith(ANALYTICS_URL)),
+		).toHaveLength(1);
+	});
+
+	it("makes one Analytics call per found video and merges the rows by video id", async () => {
+		const google = createFakeGoogle({
+			videoStatistics: {
+				a: { viewCount: "5" },
+				b: { viewCount: "6" },
+				c: { viewCount: "7" },
+			},
+			videoPublishedAt: { a: "2026-10-03T08:00:00Z" },
+			analyticsVideos: {
+				b: {
+					shares: 4,
+					estimatedMinutesWatched: 90,
+					averageViewDuration: 31,
+					averageViewPercentage: 52.5,
+				},
+				a: {
+					shares: 1,
+					estimatedMinutesWatched: 2,
+					averageViewDuration: 3,
+					averageViewPercentage: 4,
+				},
+			},
+		});
+		const result = await fetchPostMetrics(
+			youtubeCtx({
+				fetch: google.fetch,
+				now: () => new Date("2026-12-10T20:00:00Z"),
+			}),
+			youtubeCred(),
+			["b", "a", "c", "gone"],
+		);
+		const calls = google.calls.filter((c) => c.url.startsWith(ANALYTICS_URL));
+		expect(calls).toHaveLength(3);
+		const first = new URL(calls[0]?.url ?? "").searchParams;
+		expect(first.get("ids")).toBe("channel==MINE");
+		expect(first.get("metrics")).toBe(
+			"shares,estimatedMinutesWatched,averageViewDuration,averageViewPercentage",
+		);
+		expect(first.get("dimensions")).toBeNull();
+		expect(first.get("startDate")).toBe("2026-11-01");
+		expect(first.get("endDate")).toBe("2026-12-10");
+		expect(first.get("filters")).toBe("video==b");
+		expect(new URL(calls[1]?.url ?? "").searchParams.get("startDate")).toBe(
+			"2026-10-03",
+		);
+		expect(calls[0]?.authorization).toBe("Bearer fake-access-token");
+		expect(
+			result.map((r) => [
+				r.externalPostId,
+				r.views,
+				r.shares,
+				r.watchMinutes,
+				r.averageViewSeconds,
+				r.averageViewPercent,
+			]),
+		).toEqual([
+			["b", 6, 4, 90, 31, 52.5],
+			["a", 5, 1, 2, 3, 4],
+			["c", 7, null, null, null, null],
+			["gone", null, null, null, null, null],
+		]);
+	});
+
+	it("maps a quota error from Analytics to a wait until Pacific midnight", async () => {
+		const google = createFakeGoogle({
+			videoStatistics: { a: { viewCount: "5" } },
+			analyticsFailure: { status: 403, reason: "quotaExceeded" },
+		});
+		const error = await fetchPostMetrics(
+			youtubeCtx({
+				fetch: google.fetch,
+				now: () => new Date("2026-12-10T20:00:00Z"),
+			}),
+			youtubeCred(),
+			["a"],
+		).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(RetryableError);
+		expect((error as RetryableError).retryAfterSeconds).toBe(12 * 3600);
 	});
 
 	it("makes no call for no ids", async () => {
@@ -145,10 +230,10 @@ describe("fetchAccountMetrics", () => {
 			youtubeCred(),
 		);
 
-	it("returns subscriberCount as followers and no audience", async () => {
+	it("returns subscriberCount as followers and an empty audience", async () => {
 		expect(
 			await run({ channelStatistics: { subscriberCount: "4200" } }),
-		).toEqual({ followers: 4200, audience: null });
+		).toEqual({ followers: 4200, audience: [] });
 	});
 
 	it("returns null followers when the subscriber count is hidden", async () => {
@@ -159,17 +244,51 @@ describe("fetchAccountMetrics", () => {
 					hiddenSubscriberCount: true,
 				},
 			}),
-		).toEqual({ followers: null, audience: null });
+		).toEqual({ followers: null, audience: [] });
 	});
 
 	it("returns null followers when Google sends no statistics", async () => {
-		expect(await run({})).toEqual({ followers: null, audience: null });
+		expect(await run({})).toEqual({ followers: null, audience: [] });
 	});
 
 	it("maps a failed answer to a typed error", async () => {
 		await expect(
 			run({ channelsFailure: { status: 401 } }),
 		).rejects.toBeInstanceOf(ReconnectNeededError);
+		await expect(
+			run({ analyticsFailure: { status: 403, reason: "forbidden" } }),
+		).rejects.toBeInstanceOf(ReconnectNeededError);
+	});
+
+	it("reads the audience of the last 28 days with no subscribedStatus", async () => {
+		const google = createFakeGoogle({
+			otherTokens: FAKE_CHANNEL_1,
+			analyticsAudience: [
+				["age18-24", "female", 12.5],
+				["age25-34", "male", 30],
+				["age25-34", "user_specified", 1.5],
+			],
+		});
+		const account = await fetchAccountMetrics(
+			youtubeCtx({
+				fetch: google.fetch,
+				now: () => new Date("2026-12-10T20:00:00Z"),
+			}),
+			youtubeCred(),
+		);
+		expect(account.audience).toEqual([
+			{ ageGroup: "age18-24", gender: "female", percent: 12.5 },
+			{ ageGroup: "age25-34", gender: "male", percent: 30 },
+			{ ageGroup: "age25-34", gender: "user_specified", percent: 1.5 },
+		]);
+		const calls = google.calls.filter((c) => c.url.startsWith(ANALYTICS_URL));
+		expect(calls).toHaveLength(1);
+		const query = new URL(calls[0]?.url ?? "").searchParams;
+		expect(query.get("startDate")).toBe("2026-11-12");
+		expect(query.get("endDate")).toBe("2026-12-10");
+		expect(query.get("metrics")).toBe("viewerPercentage");
+		expect(query.get("dimensions")).toBe("ageGroup,gender");
+		expect(calls[0]?.url).not.toContain("subscribedStatus");
 	});
 });
 

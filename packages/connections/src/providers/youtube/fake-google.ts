@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { READONLY_SCOPE, UPLOAD_SCOPE } from "./authorize";
 import {
+	ANALYTICS_URL,
 	AUTH_URL,
 	CHANNELS_URL,
 	REVOKE_URL,
@@ -54,7 +55,17 @@ export type FakeGoogleOptions = {
 	videoStatistics?: Record<string, Record<string, string>>;
 	/** Answer the `videos.list` call with this status and reason. */
 	videosFailure?: { status: number; reason?: string };
+	/** `snippet.publishedAt` per video id (default `FAKE_PUBLISHED_AT`). */
+	videoPublishedAt?: Record<string, string>;
+	/** Analytics report rows per video id: header name -> value. A video without an entry has no rows. */
+	analyticsVideos?: Record<string, Record<string, number>>;
+	/** Audience rows `[ageGroup, gender, viewerPercentage]`; none gives an answer without `rows`. */
+	analyticsAudience?: [string, string, number][];
+	/** Answer every Analytics call with this status and reason. */
+	analyticsFailure?: { status: number; reason?: string };
 };
+
+export const FAKE_PUBLISHED_AT = "2026-11-01T10:00:00Z";
 
 export type FakeGoogleCall = {
 	url: string;
@@ -191,7 +202,45 @@ export function createFakeGoogle(options: FakeGoogleOptions = {}): FakeGoogle {
 			return Response.json({
 				items: ids
 					.filter((id) => id in known)
-					.map((id) => ({ id, statistics: known[id] })),
+					.map((id) => ({
+						id,
+						statistics: known[id],
+						snippet: {
+							publishedAt: options.videoPublishedAt?.[id] ?? FAKE_PUBLISHED_AT,
+						},
+					})),
+			});
+		}
+		if (url.origin + url.pathname === ANALYTICS_URL) {
+			if (options.analyticsFailure) {
+				return Response.json(
+					{
+						error: {
+							errors: [
+								{ reason: options.analyticsFailure.reason ?? "backendError" },
+							],
+						},
+					},
+					{ status: options.analyticsFailure.status },
+				);
+			}
+			const metrics = (url.searchParams.get("metrics") ?? "").split(",");
+			if (url.searchParams.get("dimensions") === "ageGroup,gender") {
+				const rows = options.analyticsAudience ?? [];
+				return Response.json({
+					columnHeaders: [
+						{ name: "ageGroup" },
+						{ name: "gender" },
+						{ name: "viewerPercentage" },
+					],
+					...(rows.length > 0 ? { rows } : {}),
+				});
+			}
+			const id = (url.searchParams.get("filters") ?? "").replace("video==", "");
+			const values = options.analyticsVideos?.[id];
+			return Response.json({
+				columnHeaders: metrics.map((name) => ({ name })),
+				...(values ? { rows: [metrics.map((name) => values[name] ?? 0)] } : {}),
 			});
 		}
 		if (url.origin + url.pathname === CHANNELS_URL) {
