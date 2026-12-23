@@ -1,4 +1,3 @@
-import { z } from "zod";
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId } from "../../contract/types";
 import { PermanentError } from "../../errors";
@@ -10,10 +9,10 @@ import {
 	refresh,
 	revoke,
 } from "./oauth";
+import { describePostOptions } from "./post-options";
+import { TikTokPostOptions } from "./post-options-schema";
 import { TikTokSecret } from "./secret";
 import { TIKTOK_VIDEO_RULES } from "./video-rules";
-
-const NoOptions = z.object({}).strict().optional();
 
 const NOT_AVAILABLE = "TikTok posting is not available yet.";
 
@@ -45,9 +44,10 @@ export const tiktokAdapter = {
 
 	videoRules: (_platform: PlatformId) => TIKTOK_VIDEO_RULES,
 
-	describePostOptions: async (_ctx, _channel, _cred) => [],
+	describePostOptions: (ctx, channel, cred) =>
+		describePostOptions(ctx, channel, cred),
 
-	postOptionsSchema: (_platform: PlatformId) => NoOptions,
+	postOptionsSchema: (_platform: PlatformId) => TikTokPostOptions,
 
 	publish: async (_ctx, _input, _cred) => {
 		throw new PermanentError({

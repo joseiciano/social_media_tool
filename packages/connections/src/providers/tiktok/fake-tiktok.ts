@@ -43,6 +43,8 @@ export type FakeTikTokOptions = {
 	userInfoStatus?: number;
 	/** Answer the creator info call with this status and API error code. */
 	creatorInfoFailure?: { status: number; code?: string };
+	/** Fields of the creator info answer to replace (privacy options, disabled switches, maximum length, nickname). */
+	creatorInfo?: Record<string, unknown>;
 	/** Answer the revoke call with this status and error. */
 	revokeFailure?: { status: number; error?: string };
 	/** Answer the user info call with a redirect. */
@@ -191,6 +193,16 @@ export function createFakeTikTok(options: FakeTikTokOptions = {}): FakeTikTok {
 				data: {
 					creator_username: account.username,
 					creator_nickname: account.displayName,
+					privacy_level_options: [
+						"PUBLIC_TO_EVERYONE",
+						"MUTUAL_FOLLOW_FRIENDS",
+						"SELF_ONLY",
+					],
+					comment_disabled: false,
+					duet_disabled: false,
+					stitch_disabled: false,
+					max_video_post_duration_sec: 600,
+					...options.creatorInfo,
 				},
 				error: OK,
 			});
