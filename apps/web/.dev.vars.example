@@ -30,3 +30,8 @@ BLUESKY_CLIENT_PRIVATE_JWK='{"kty":"EC","crv":"P-256","x":"Q-azCPnCXk6zp2aTIuKBd
 # X_CLIENT_SECRET=fake-x-client-secret
 # The tool's monthly X spend limit in US dollars. Default 25.
 # X_MONTHLY_LIMIT_USD=25
+# TikTok is off until both values are set. Remove the # to try it with these fake, non-working values, or set your TikTok app.
+# TIKTOK_CLIENT_KEY=fake-tiktok-client-key
+# TIKTOK_CLIENT_SECRET=fake-tiktok-client-secret
+# Set to 1 only after TikTok has audited the app for public posts.
+# TIKTOK_AUDITED=1

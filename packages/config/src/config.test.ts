@@ -510,3 +510,59 @@ describe("X client", () => {
 		},
 	);
 });
+
+describe("TikTok app", () => {
+	it("is a provider secret group of the client key and the client secret", () => {
+		expect(providerSecretGroups).toContainEqual({
+			provider: "tiktok",
+			keys: ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"],
+		});
+	});
+
+	it.each([
+		["web", webEnvSchema, webEnv],
+		["jobs", jobsEnvSchema, jobsEnv],
+	] as const)(
+		"%s: accepts none, both, an empty pair and TIKTOK_AUDITED",
+		(worker, schema, makeEnv) => {
+			expect(() => checkEnv(worker, schema, makeEnv())).not.toThrow();
+			expect(() =>
+				checkEnv(worker, schema, {
+					...makeEnv(),
+					TIKTOK_CLIENT_KEY: "",
+					TIKTOK_CLIENT_SECRET: "",
+				}),
+			).not.toThrow();
+			expect(() =>
+				checkEnv(worker, schema, {
+					...makeEnv(),
+					TIKTOK_CLIENT_KEY: "key",
+					TIKTOK_CLIENT_SECRET: "secret",
+					TIKTOK_AUDITED: "1",
+				}),
+			).not.toThrow();
+		},
+	);
+
+	it.each([
+		["web", webEnvSchema, webEnv],
+		["jobs", jobsEnvSchema, jobsEnv],
+	] as const)(
+		"%s: one key alone fails and names the other",
+		(worker, schema, makeEnv) => {
+			expect(
+				missingOf(() =>
+					checkEnv(worker, schema, { ...makeEnv(), TIKTOK_CLIENT_KEY: "key" }),
+				),
+			).toEqual(["TIKTOK_CLIENT_SECRET"]);
+			expect(
+				missingOf(() =>
+					checkEnv(worker, schema, {
+						...makeEnv(),
+						TIKTOK_CLIENT_SECRET: "secret",
+					}),
+				),
+			).toEqual(["TIKTOK_CLIENT_KEY"]);
+		},
+	);
+});

@@ -98,6 +98,7 @@ describe("buildChannelsPage", () => {
 			expect.objectContaining({ id: "youtube", configured: true }),
 			expect.objectContaining({ id: "linkedin", configured: true }),
 			expect.objectContaining({ id: "x", configured: true }),
+			expect.objectContaining({ id: "tiktok", configured: true }),
 			expect.objectContaining({ id: "fake", configured: true }),
 			expect.objectContaining({ id: "buffer", configured: true }),
 		]);
@@ -269,6 +270,7 @@ describe("buildChannelsPage", () => {
 			"youtube",
 			"linkedin",
 			"x",
+			"tiktok",
 		]);
 	});
 });

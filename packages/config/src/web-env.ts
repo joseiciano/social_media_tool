@@ -47,6 +47,12 @@ export const webEnvSchema = z.object({
 	X_CLIENT_SECRET: optionalVar(),
 	/** The tool's monthly X spend limit in US dollars. Missing or not a positive number means 25. Same value on both Workers, and set X's own spend cap in the developer console to the same amount. */
 	X_MONTHLY_LIMIT_USD: optionalVar(),
+	/** The TikTok app client key. Set with `TIKTOK_CLIENT_SECRET` or not at all. Same value on both Workers. */
+	TIKTOK_CLIENT_KEY: optionalVar(),
+	/** The TikTok app client secret. Same value on both Workers. */
+	TIKTOK_CLIENT_SECRET: optionalVar(),
+	/** `1` once TikTok has audited the app for public posts. Same value on both Workers. */
+	TIKTOK_AUDITED: optionalVar(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),

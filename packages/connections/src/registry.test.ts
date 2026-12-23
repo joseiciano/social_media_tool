@@ -15,6 +15,7 @@ describe("provider registry", () => {
 			"youtube",
 			"linkedin",
 			"x",
+			"tiktok",
 		]);
 		expect(() => getAdapter("fake", { ...env, DEV_ROUTES: "0" })).toThrow(
 			UnknownProviderError,
@@ -68,6 +69,14 @@ describe("provider registry", () => {
 				id: "x",
 				displayName: "X",
 				platforms: ["x"],
+				configured: true,
+				revokes: true,
+				refreshes: true,
+			},
+			{
+				id: "tiktok",
+				displayName: "TikTok",
+				platforms: ["tiktok"],
 				configured: true,
 				revokes: true,
 				refreshes: true,
@@ -135,6 +144,19 @@ describe("provider registry", () => {
 		expect(x({ X_CLIENT_SECRET: "" })).toBe(false);
 		expect(x({ X_CLIENT_ID: "" })).toBe(false);
 		expect(x({})).toBe(true);
+	});
+
+	it("lists TikTok as not configured unless both secrets are set", () => {
+		const tiktok = (overrides: Partial<Env>) =>
+			listProviders({ ...off, ...overrides } as Env).find(
+				(entry) => entry.id === "tiktok",
+			)?.configured;
+		expect(tiktok({ TIKTOK_CLIENT_KEY: "", TIKTOK_CLIENT_SECRET: "" })).toBe(
+			false,
+		);
+		expect(tiktok({ TIKTOK_CLIENT_SECRET: "" })).toBe(false);
+		expect(tiktok({ TIKTOK_CLIENT_KEY: "" })).toBe(false);
+		expect(tiktok({})).toBe(true);
 	});
 
 	it("throws for an unknown id", () => {

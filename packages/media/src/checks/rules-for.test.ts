@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import type { PlatformId } from "@app/connections";
 import { describe, expect, it, vi } from "vitest";
 import type { CheckedVideo } from "./check-video";
 import {
@@ -37,7 +38,7 @@ describe("rulesFor", () => {
 	});
 
 	it("returns nothing for a platform with no adapter, and does not throw", () => {
-		expect(rulesFor(on, "tiktok")).toBeUndefined();
+		expect(rulesFor(on, "nope" as PlatformId)).toBeUndefined();
 		expect(rulesFor(off, "fake")).toBeUndefined();
 		expect(rulesFor(off, "fake", "buffer")).toBeUndefined();
 	});
@@ -121,7 +122,9 @@ describe("checkVideoForPlatform", () => {
 	});
 
 	it("returns nothing for a platform with no adapter", () => {
-		expect(checkVideoForPlatform(on, FITS, "tiktok")).toBeUndefined();
+		expect(
+			checkVideoForPlatform(on, FITS, "nope" as PlatformId),
+		).toBeUndefined();
 	});
 });
 
@@ -130,6 +133,7 @@ describe("checks on every registered platform", () => {
 		expect(checkedPlatforms(on)).toEqual([
 			"linkedin",
 			"x",
+			"tiktok",
 			"bluesky",
 			"youtube",
 			"fake",
@@ -137,6 +141,7 @@ describe("checks on every registered platform", () => {
 		expect(checkVideoOnAllPlatforms(on, FITS)).toEqual([
 			{ platform: "linkedin", name: "LinkedIn", ok: true, problems: [] },
 			{ platform: "x", name: "X", ok: true, problems: [] },
+			{ platform: "tiktok", name: "TikTok", ok: true, problems: [] },
 			{ platform: "bluesky", name: "Bluesky", ok: true, problems: [] },
 			{ platform: "youtube", name: "YouTube", ok: true, problems: [] },
 			{ platform: "fake", name: "Fake", ok: true, problems: [] },
@@ -144,6 +149,7 @@ describe("checks on every registered platform", () => {
 		expect(checkedPlatforms(off)).toEqual([
 			"linkedin",
 			"x",
+			"tiktok",
 			"bluesky",
 			"youtube",
 		]);
@@ -252,6 +258,26 @@ describe("X limits", () => {
 			{ ...FITS, container: "mov" },
 		]) {
 			expect(checkVideoForPlatform(on, video, "x")?.ok).toBe(false);
+		}
+	});
+});
+
+describe("TikTok limits", () => {
+	it("accepts a 10-minute mov and rejects 2 seconds, 11 minutes, a 359 px side and an avi", () => {
+		expect(
+			checkVideoForPlatform(
+				on,
+				{ ...FITS, durationSeconds: 600, container: "mov" },
+				"tiktok",
+			),
+		).toEqual({ ok: true, problems: [] });
+		for (const video of [
+			{ ...FITS, durationSeconds: 2 },
+			{ ...FITS, durationSeconds: 601 },
+			{ ...FITS, width: 359 },
+			{ ...FITS, container: "avi" },
+		]) {
+			expect(checkVideoForPlatform(on, video, "tiktok")?.ok).toBe(false);
 		}
 	});
 });

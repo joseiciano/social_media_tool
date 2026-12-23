@@ -5,6 +5,7 @@ import { fakeAdapter } from "./providers/fake/adapter";
 import { isFakeEnabled } from "./providers/fake/enabled";
 import { fakeBufferAdapter } from "./providers/fake-buffer/adapter";
 import { linkedinAdapter } from "./providers/linkedin/adapter";
+import { tiktokAdapter } from "./providers/tiktok/adapter";
 import { xAdapter } from "./providers/x/adapter";
 import { youtubeAdapter } from "./providers/youtube/adapter";
 
@@ -41,6 +42,7 @@ function adapters(env: Env): ProviderAdapter[] {
 		youtubeAdapter,
 		linkedinAdapter,
 		xAdapter,
+		tiktokAdapter,
 		...(isFakeEnabled(env) ? [fakeAdapter, fakeBufferAdapter] : []),
 	];
 }

@@ -82,6 +82,8 @@ export default defineConfig({
 					LINKEDIN_CLIENT_SECRET: "fake-linkedin-client-secret",
 					X_CLIENT_ID: "fake-x-client-id",
 					X_CLIENT_SECRET: "fake-x-client-secret",
+					TIKTOK_CLIENT_KEY: "fake-tiktok-client-key",
+					TIKTOK_CLIENT_SECRET: "fake-tiktok-client-secret",
 				},
 			},
 		}),
