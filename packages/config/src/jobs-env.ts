@@ -39,6 +39,8 @@ export const jobsEnvSchema = z.object({
 	X_CLIENT_ID: optionalVar(),
 	/** The X app OAuth 2.0 client secret. Same value on both Workers. */
 	X_CLIENT_SECRET: optionalVar(),
+	/** The tool's monthly X spend limit in US dollars. Missing or not a positive number means 25. Same value on both Workers, and set X's own spend cap in the developer console to the same amount. */
+	X_MONTHLY_LIMIT_USD: optionalVar(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),
