@@ -41,7 +41,11 @@ type SweepLogFields = {
 
 /** One structured line per sweep event. Ids, counts and the platform name only: never a token or a caption. */
 export function logSweepEvent(
-	msg: "metrics_planned" | "metrics_sweep" | "metrics_sweep_workspace_failed",
+	msg:
+		| "metrics_planned"
+		| "metrics_sweep"
+		| "metrics_sweep_workspace_failed"
+		| "metrics_start_failed",
 	fields: SweepLogFields,
 	level: "info" | "error" = "info",
 ): void {

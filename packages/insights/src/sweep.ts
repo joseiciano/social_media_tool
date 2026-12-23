@@ -84,17 +84,18 @@ function metricsChannels(
 	return found;
 }
 
-/** Starts a job. True when it started or already existed; false when the start failed. */
+/** Starts a job. Null when it started or already existed; the error name when the start failed. */
 async function start(
 	type: string,
 	payload: unknown,
 	options: { id: string; runAt: Date },
-): Promise<boolean> {
+): Promise<string | null> {
 	try {
 		await startJob(type, payload, options);
-		return true;
+		return null;
 	} catch (error) {
-		return error instanceof JobAlreadyExistsError;
+		if (error instanceof JobAlreadyExistsError) return null;
+		return error instanceof Error ? error.name : "unknown";
 	}
 }
 
@@ -118,7 +119,7 @@ async function planChannels(
 			{ workspaceId, channelId: channel.id, attempt: 0 },
 			{ id: channelMetricsJobId(channel.id, 0, type), runAt: dueAt },
 		);
-		if (started) {
+		if (started === null) {
 			counts.channelPlans += 1;
 			logSweepEvent("metrics_planned", {
 				workspaceId,
@@ -127,6 +128,11 @@ async function planChannels(
 			});
 		} else {
 			await deleteUnstartedChannelPlan(workspaceId, channel.id);
+			logSweepEvent(
+				"metrics_start_failed",
+				{ workspaceId, channelId: channel.id, platform, error: started },
+				"error",
+			);
 			counts.failedStarts += 1;
 		}
 	}
@@ -170,7 +176,7 @@ async function planPosts(
 				{ workspaceId, postId: post.postId, sampleKey, attempt: 0 },
 				{ id: postMetricsJobId(post.postId, sampleKey, 0, type), runAt: dueAt },
 			);
-			if (started) {
+			if (started === null) {
 				counts.postRows += 1;
 				logSweepEvent("metrics_planned", {
 					workspaceId,
@@ -181,6 +187,18 @@ async function planPosts(
 				});
 			} else {
 				await deleteUnstartedPostSample(workspaceId, post.postId, sampleKey);
+				logSweepEvent(
+					"metrics_start_failed",
+					{
+						workspaceId,
+						channelId: post.channelId,
+						postId: post.postId,
+						platform: target.platform,
+						sampleKey,
+						error: started,
+					},
+					"error",
+				);
 				counts.failedStarts += 1;
 			}
 		}

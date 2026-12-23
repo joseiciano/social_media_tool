@@ -351,6 +351,11 @@ describe("metrics sweep", () => {
 				getChannelPlan(ctx.workspaceId, ctx.channel.id),
 			),
 		).toBeNull();
+		const failures = parsed().filter(
+			(line) => line.msg === "metrics_start_failed",
+		);
+		expect(failures).toHaveLength(5);
+		expect(failures[0]).toMatchObject({ workspaceId: ctx.workspaceId });
 
 		const retried = await sweepOf([ctx.workspaceId]);
 		expect(retried).toMatchObject({
@@ -379,6 +384,25 @@ describe("metrics sweep", () => {
 		const result = await sweepOf([ctx.workspaceId]);
 		expect(result).toMatchObject({ postRows: 4, failedStarts: 0 });
 		expect(await rowsOf(ctx.workspaceId, ctx.postId)).toHaveLength(4);
+	});
+
+	it("keeps a channel plan whose job already exists", async () => {
+		const ctx = await setup();
+		await startJob(
+			"channel-metrics",
+			{ workspaceId: ctx.workspaceId, channelId: ctx.channel.id, attempt: 0 },
+			{
+				id: channelMetricsJobId(ctx.channel.id, 0),
+				runAt: new Date(Date.now() + 2 * HOUR),
+			},
+		);
+		const result = await sweepOf([ctx.workspaceId]);
+		expect(result).toMatchObject({ channelPlans: 1, failedStarts: 0 });
+		expect(
+			await users.inRequest(() =>
+				getChannelPlan(ctx.workspaceId, ctx.channel.id),
+			),
+		).toMatchObject({ state: "pending", attempt: 0 });
 	});
 
 	it("goes on with the next workspace when one throws", async () => {
