@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ProviderAdapter } from "../../contract/adapter";
 import type { PlatformId } from "../../contract/types";
 import { PermanentError } from "../../errors";
+import { countCaption } from "./count-caption";
 import {
 	beginAuthorization,
 	completeAuthorization,
@@ -39,6 +40,8 @@ export const tiktokAdapter = {
 	refresh: (ctx, cred) => refresh(ctx, cred),
 
 	revoke: (ctx, cred) => revoke(ctx, cred),
+
+	countCaption: (_platform: PlatformId, text: string) => countCaption(text),
 
 	videoRules: (_platform: PlatformId) => TIKTOK_VIDEO_RULES,
 
