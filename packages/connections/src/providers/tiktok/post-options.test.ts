@@ -146,6 +146,8 @@ describe("unaudited mode", () => {
 		);
 		expect(fields.find((field) => field.id === "privacy")).toMatchObject({
 			choices: [],
+			disabledReason:
+				"TikTok has not approved this app for public posts yet, and your TikTok account does not offer Only me.",
 		});
 	});
 

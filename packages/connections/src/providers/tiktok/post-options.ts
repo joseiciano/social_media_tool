@@ -29,6 +29,8 @@ const BRANDED_CONTENT_POLICY_URL =
 
 const UNAUDITED_NOTICE =
 	"TikTok has not approved this app for public posts yet. Posts are visible only to you, and your TikTok account must be set to private.";
+const UNAUDITED_NO_PRIVATE_REASON =
+	"TikTok has not approved this app for public posts yet, and your TikTok account does not offer Only me.";
 const UNAUDITED_BRANDED_REASON =
 	"Branded content must be public, and TikTok has not approved this app for public posts yet.";
 
@@ -119,6 +121,9 @@ export async function describePostOptions(
 			label: "Who can watch this video",
 			required: true,
 			choices,
+			...(choices.length === 0
+				? { disabledReason: UNAUDITED_NO_PRIVATE_REASON }
+				: {}),
 		},
 		interaction("allowComments", "Allow comments", creator.comment_disabled),
 		interaction("allowDuet", "Allow Duet", creator.duet_disabled),
