@@ -75,7 +75,7 @@ function safeText(value: unknown): string {
 function errorText(error: unknown): string {
 	if (!(error instanceof Error)) return safeText(error);
 	const user = (error as { userMessage?: unknown }).userMessage;
-	return `${error.name} ${error.message} ${typeof user === "string" ? user : ""} ${error.stack ?? ""}`;
+	return `${error.name} ${error.message} ${typeof user === "string" ? user : ""} ${error.stack ?? ""} ${safeText(error.cause)}`;
 }
 
 /** The fake X, with the sentinel client secret accepted and every token it issues recorded as a secret. */

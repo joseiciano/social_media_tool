@@ -13,7 +13,7 @@ Open items this check closes are marked **[open]**. Each one is a small fix in o
 5. Set `X_CLIENT_ID` and `X_CLIENT_SECRET` on both Workers (same values). In dev, uncomment the lines in `apps/web/.dev.vars` and `apps/jobs/.dev.vars`. Leave `X_MONTHLY_LIMIT_USD` unset (25) for now.
 6. Try `http://localhost:<port>` first (section 1, item 3). If X refuses it, run `pnpm tunnel`, set `BETTER_AUTH_URL` to the tunnel's HTTPS address and add that exact callback URL in the app.
 7. Have a short MP4 (H.264 and AAC, 5 to 30 seconds), a second MP4 over 8 MiB so the upload has more than one segment (segments are 4 MiB; four per step), and an MP4 longer than 140 seconds and shorter than 20 minutes.
-8. Note the console's charges and the counter before you start. Read the counter with `curl localhost:5173/cdn-cgi/local/explorer/api/storage/kv/namespaces` (key `x-spend:<YYYY-MM>`, value in thousandths of a dollar: post create 15, post read 5, user read 10).
+8. Note the console's charges and the counter before you start. Read the counter in the `HEARTBEAT_KV` namespace (locally with `pnpm exec wrangler kv key get --binding HEARTBEAT_KV --local` and the key; in production in the Cloudflare dashboard) (key `x-spend:<YYYY-MM>`, value in thousandths of a dollar: post create 15, post read 5, user read 10).
 
 ## 1. Connect an account
 
