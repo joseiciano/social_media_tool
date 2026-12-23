@@ -109,3 +109,73 @@ export function syncAgeText(capturedAtMs: number, nowMs: number): string {
 export function syncedText(capturedAtMs: number, nowMs: number): string {
 	return `Synced ${syncAgeText(capturedAtMs, nowMs)}`;
 }
+
+export const VIEWS_CHART_TITLE = "Views by publish day";
+export const VIEWS_CHART_CAPTION =
+	"Total views so far of the posts published each day.";
+export const BY_POST_TITLE = "By post";
+export const FIRST_READING_TEXT = "First reading soon";
+export const SHOW_MORE_TEXT = "Show more";
+export const POSTS_PAGE_SIZE = 50;
+
+const DAY_NAMES = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec",
+];
+
+/** `2026-12-20` as "Dec 20". The day is already in the browser's zone; no zone math here. */
+export function dayLabel(day: string): string {
+	const [, month, date] = day.split("-").map(Number);
+	return `${DAY_NAMES[(month ?? 1) - 1] ?? ""} ${date}`;
+}
+
+/** `2026-12-20` as "Dec 20, 2026". */
+export function dayLabelWithYear(day: string): string {
+	return `${dayLabel(day)}, ${day.slice(0, 4)}`;
+}
+
+/** The text alternative of the chart: the peak day and its value, and where the details are. */
+export function chartLabel(
+	days: readonly { day: string; views: number | null }[],
+): string {
+	let peak: { day: string; views: number } | null = null;
+	for (const entry of days) {
+		if (
+			entry.views !== null &&
+			entry.views > 0 &&
+			(!peak || entry.views > peak.views)
+		) {
+			peak = { day: entry.day, views: entry.views };
+		}
+	}
+	const where = "The By post table has the details.";
+	if (!peak) return `Bar chart of views by publish day. No views yet. ${where}`;
+	return `Bar chart of views by publish day. The peak is ${dayLabelWithYear(peak.day)} with ${formatCount(peak.views)} ${peak.views === 1 ? "view" : "views"}. ${where}`;
+}
+
+/** The title of one bar. */
+export function barTitle(entry: {
+	day: string;
+	posts: number;
+	views: number | null;
+}): string {
+	const posts = `${entry.posts} ${entry.posts === 1 ? "post" : "posts"}`;
+	if (entry.views === null)
+		return `${dayLabel(entry.day)}: ${posts}, no view data yet`;
+	return `${dayLabel(entry.day)}: ${formatCount(entry.views)} ${entry.views === 1 ? "view" : "views"} from ${posts}`;
+}
+
+/** The name of the link to a post. */
+export function openOnText(platformName: string): string {
+	return `Open on ${platformName}`;
+}

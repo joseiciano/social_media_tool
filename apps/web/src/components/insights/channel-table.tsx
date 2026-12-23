@@ -13,7 +13,7 @@ import {
 import type { Profile } from "@app/workspace";
 import type { InsightsChannel } from "../../server/insights";
 import { PlatformBadge } from "../channels/platform-badge";
-import { DOT_CLASS } from "../media/profile-color";
+import { ProfileTag } from "./profile-tag";
 
 const HEAD = "px-4 py-2 font-medium";
 const CELL = "px-4 py-2";
@@ -29,18 +29,6 @@ function Count(props: { value: number | null }) {
 		);
 	}
 	return <>{formatCount(props.value)}</>;
-}
-
-function ProfileTag(props: { profile: Pick<Profile, "name" | "color"> }) {
-	return (
-		<span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-1.5 py-px text-[11px] text-slate-800 dark:bg-slate-800 dark:text-slate-200">
-			<span
-				aria-hidden="true"
-				className={`inline-block h-1.5 w-1.5 rounded-full ${DOT_CLASS[props.profile.color]}`}
-			/>
-			{props.profile.name}
-		</span>
-	);
 }
 
 function sentenceOf(row: InsightsChannel): string {
@@ -72,7 +60,7 @@ export function ChannelTable(props: {
 				// biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard user scrolls the table sideways
 				tabIndex={0}
 				aria-labelledby="insights-by-channel"
-				className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600"
+				className="relative overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600"
 			>
 				<table
 					aria-labelledby="insights-by-channel"
