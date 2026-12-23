@@ -45,13 +45,16 @@ function Cell(props: { percent: number | null; peak: number }) {
 	}
 	const width = props.peak > 0 ? (props.percent / props.peak) * 100 : 0;
 	return (
-		<td className="relative px-4 py-2 text-right tabular-nums">
-			<span
-				aria-hidden="true"
-				className="absolute inset-y-1 right-0 rounded-l bg-indigo-100 dark:bg-indigo-900"
-				style={{ width: `${Math.min(100, Math.max(0, width))}%` }}
-			/>
-			<span className="relative">{formatPercent(props.percent)}</span>
+		<td className="px-4 py-2 text-right tabular-nums">
+			<div className="relative">
+				<span
+					data-audience-bar
+					aria-hidden="true"
+					className="absolute inset-y-0 right-0 min-w-0.5 rounded-sm bg-indigo-100 dark:bg-indigo-900"
+					style={{ width: `${Math.min(100, Math.max(0, width))}%` }}
+				/>
+				<span className="relative">{formatPercent(props.percent)}</span>
+			</div>
 		</td>
 	);
 }

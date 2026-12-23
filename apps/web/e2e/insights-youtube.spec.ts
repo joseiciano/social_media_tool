@@ -135,6 +135,26 @@ test("the YouTube section shows the weighted figures and one audience table for 
 	await expect(
 		section.getByRole("heading", { level: 3 }).first(),
 	).toContainText("Audience, last 28 days (as of");
+	const bars = await first.locator("[data-audience-bar]").evaluateAll((els) =>
+		els.map((el) => {
+			const bar = el.getBoundingClientRect();
+			const cell = el.closest("td")?.getBoundingClientRect();
+			return {
+				width: bar.width,
+				inside:
+					cell !== undefined &&
+					bar.left >= cell.left - 0.5 &&
+					bar.right <= cell.right + 0.5 &&
+					bar.top >= cell.top - 0.5 &&
+					bar.bottom <= cell.bottom + 0.5,
+			};
+		}),
+	);
+	expect(bars).toHaveLength(3);
+	for (const bar of bars) {
+		expect(bar.inside).toBe(true);
+		expect(bar.width).toBeGreaterThan(0);
+	}
 	await section.scrollIntoViewIfNeeded();
 	await shot(page, "youtube", testInfo.project.name);
 	for (const theme of THEMES) await expectNoSeriousAxeViolations(page, theme);
