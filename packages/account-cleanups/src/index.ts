@@ -1,4 +1,9 @@
-import { cleanupConnections, summarizeConnections } from "@app/connections";
+import {
+	cleanupBufferPosts,
+	cleanupConnections,
+	summarizeBufferPosts,
+	summarizeConnections,
+} from "@app/connections";
 import { cleanupMedia, summarizeMedia } from "@app/media";
 import { cleanupScheduler, summarizeScheduler } from "@app/scheduler";
 import { registerAccountCleanup, summarizeProfiles } from "@app/workspace";
@@ -25,4 +30,10 @@ registerAccountCleanup({
 	phase: "stop",
 	summarize: (workspaceId) => summarizeScheduler(workspaceId),
 	cleanup: (workspaceId) => cleanupScheduler(workspaceId),
+});
+registerAccountCleanup({
+	name: "buffer-posts",
+	phase: "vendor",
+	summarize: (workspaceId) => summarizeBufferPosts(workspaceId),
+	cleanup: (workspaceId) => cleanupBufferPosts(workspaceId),
 });

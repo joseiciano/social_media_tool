@@ -71,6 +71,8 @@ export type FakeBufferOptions = {
 	createdPostId?: string;
 	/** The answers of the `Post` polls in order; the last one repeats. Default: one `sent` answer. */
 	postAnswers?: FakePostAnswer[];
+	/** `deletePost` answers this mutation error member instead of success. */
+	deleteError?: { typename: string; message: string };
 	/** The channels `Channels` returns, by organization id. An organization not listed gets `DEFAULT_CHANNELS`. */
 	channels?: Record<string, BufferChannelRecord[]>;
 	/** The organizations of the account (default: one). */
@@ -291,6 +293,21 @@ export function createFakeBuffer(options: FakeBufferOptions = {}): FakeBuffer {
 						},
 					},
 				},
+			});
+		}
+		if (operation === "DeletePost") {
+			if (options.deleteError) {
+				return json({
+					data: {
+						deletePost: {
+							__typename: options.deleteError.typename,
+							message: options.deleteError.message,
+						},
+					},
+				});
+			}
+			return json({
+				data: { deletePost: { __typename: "DeletePostSuccess" } },
 			});
 		}
 		if (operation === "Post") {
