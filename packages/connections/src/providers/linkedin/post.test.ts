@@ -143,6 +143,22 @@ describe("post step", () => {
 		expect(call?.authorization).toBe("Bearer fresh-post-token");
 	});
 
+	it("a failure to read the credential is retryable and sends no post", async () => {
+		const { fake, ctx } = setup(
+			{},
+			{
+				freshCredential: (async () => {
+					throw new Error("database down");
+				}) as PublishCtx["freshCredential"],
+			},
+		);
+		const error = await outcome(publishWith(ctx));
+		expect(error).toBeInstanceOf(RetryableError);
+		expect(
+			fake.calls.filter((c) => c.url.endsWith("/rest/posts")),
+		).toHaveLength(0);
+	});
+
 	it("waits for AVAILABLE before it posts", async () => {
 		const { fake, ctx } = setup({
 			video: { statuses: ["PROCESSING", "AVAILABLE"] },

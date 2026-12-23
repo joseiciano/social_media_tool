@@ -124,17 +124,16 @@ export async function publish(
 	}
 
 	return ctx.step("post", async () => {
+		const accessToken = await vendorCall(async () => {
+			return (await freshCredentialOf(ctx, cred)).secret.accessToken;
+		});
 		try {
-			return await createPost(
-				ctx,
-				(await freshCredentialOf(ctx, cred)).secret.accessToken,
-				{
-					memberId: cred.externalAccountId,
-					video: plan.video,
-					caption: input.caption,
-					title: options.data.title,
-				},
-			);
+			return await createPost(ctx, accessToken, {
+				memberId: cred.externalAccountId,
+				video: plan.video,
+				caption: input.caption,
+				title: options.data.title,
+			});
 		} catch (error) {
 			throw classifyError(error, { creates: true });
 		}
