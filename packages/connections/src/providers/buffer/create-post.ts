@@ -8,7 +8,12 @@ import type {
 } from "../../contract/types";
 import { classifyError, PermanentError } from "../../errors";
 import { freshCredentialOf } from "../../publish-ctx";
-import { callBuffer, typedErrorOfMutation } from "./buffer-api";
+import {
+	BufferId,
+	callBuffer,
+	secretsOf,
+	typedErrorOfMutation,
+} from "./buffer-api";
 import { insertBufferPost } from "./buffer-post-store";
 import { bufferPostOptionsSchema } from "./post-options";
 import type { BufferSecret } from "./secret";
@@ -45,7 +50,7 @@ const CreatePostData = z.object({
 	createPost: z.union([
 		z.object({
 			__typename: z.literal("PostActionSuccess"),
-			post: z.object({ id: z.string().min(1), status: z.string() }),
+			post: z.object({ id: BufferId, status: z.string() }),
 		}),
 		z.object({ __typename: z.string(), message: z.string().default("") }),
 	]),
@@ -166,10 +171,10 @@ export async function createPostStep(
 	);
 	const result = data.createPost;
 	if (!("post" in result)) {
-		throw typedErrorOfMutation({
-			typename: result.__typename,
-			message: result.message,
-		});
+		throw typedErrorOfMutation(
+			{ typename: result.__typename, message: result.message },
+			[...secretsOf(ctx, fresh.secret.accessToken), url],
+		);
 	}
 	const bufferPostId = result.post.id;
 	try {

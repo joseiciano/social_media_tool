@@ -24,6 +24,40 @@ export const NO_LONG_LIVED_ACCESS =
 	"Buffer did not grant long-lived access. Nothing was connected.";
 export const NOT_SET_UP = "Buffer is not set up on this server.";
 
+const PLAIN_WORD = /^[A-Za-z0-9_]{1,64}$/;
+const URL_IN_TEXT = /\bhttps?:\/\/\S+/gi;
+const MIN_SECRET_LENGTH = 6;
+
+/** A vendor word that is safe in a log or message: one plain word, else `other`. Buffer's type names and codes are free text. */
+export function plainWord(value: string | undefined): string {
+	return value !== undefined && PLAIN_WORD.test(value) ? value : "other";
+}
+
+/**
+ * Buffer's free text with every link and every given secret taken out. A Buffer reason can repeat the public video
+ * link (a failed fetch) or a token; the text is shown to the user and may reach a log.
+ */
+export function hideSecrets(
+	text: string,
+	secrets: readonly (string | undefined)[],
+): string {
+	let hidden = text.replace(URL_IN_TEXT, "[link]");
+	for (const secret of secrets) {
+		if (secret && secret.length >= MIN_SECRET_LENGTH) {
+			hidden = hidden.split(secret).join("[removed]");
+		}
+	}
+	return hidden;
+}
+
+/** What a Buffer call must keep out of any text it shows: the token it sent and the app's client secret. */
+export function secretsOf(
+	ctx: AdapterCtx,
+	accessToken: string,
+): Array<string | undefined> {
+	return [accessToken, ctx.env.BUFFER_CLIENT_SECRET];
+}
+
 function refuse(message: string): PermanentError {
 	return new PermanentError({ message, userMessage: SIGN_IN_FAILED });
 }
@@ -89,12 +123,18 @@ function retryAfterOf(headers: Headers): number {
 	return DEFAULT_RETRY_SECONDS;
 }
 
+/** A header value cut to a short, plain form before it is logged. */
+function plainHeader(value: string | null): string | null {
+	if (value === null) return null;
+	return /^[\w\s=;,."-]{0,200}$/.test(value) ? value : "other";
+}
+
 function rateLimited(ctx: AdapterCtx, response: Response): RetryableError {
 	ctx.log("buffer_rate_limited", {
 		status: response.status,
-		rateLimit: response.headers.get("ratelimit"),
-		rateLimitPolicy: response.headers.get("ratelimit-policy"),
-		retryAfter: response.headers.get("retry-after"),
+		rateLimit: plainHeader(response.headers.get("ratelimit")),
+		rateLimitPolicy: plainHeader(response.headers.get("ratelimit-policy")),
+		retryAfter: plainHeader(response.headers.get("retry-after")),
 	});
 	return new RetryableError({
 		message: "Buffer asked us to slow down.",
@@ -234,6 +274,7 @@ const Envelope = z.object({
 });
 
 function typedErrorOfGraphql(
+	ctx: AdapterCtx,
 	errors: z.infer<typeof GraphqlErrors>,
 	request: GraphqlRequest,
 ): TypedError {
@@ -258,9 +299,13 @@ function typedErrorOfGraphql(
 			? new UnknownOutcomeError({ message: "Buffer had a server error." })
 			: new RetryableError({ message: "Buffer had a server error." });
 	}
+	const shown = hideSecrets(
+		first?.message ?? "",
+		secretsOf(ctx, request.accessToken),
+	).slice(0, 300);
 	return new PermanentError({
-		message: `Buffer answered with an error${code ? ` (${code})` : ""}.`,
-		userMessage: first?.message?.slice(0, 300) || "Buffer refused the request.",
+		message: `Buffer answered with an error${code ? ` (${plainWord(code)})` : ""}.`,
+		userMessage: shown || "Buffer refused the request.",
 	});
 }
 
@@ -269,18 +314,23 @@ function typedErrorOfGraphql(
  * `__typename`: `UnauthorizedError` is a reconnect, every other one is permanent with Buffer's message (the post
  * was not made, so no outcome is unknown).
  */
-export function typedErrorOfMutation(error: {
-	typename: string;
-	message: string;
-}): TypedError {
+export function typedErrorOfMutation(
+	error: {
+		typename: string;
+		message: string;
+	},
+	hide: readonly (string | undefined)[] = [],
+): TypedError {
 	if (error.typename === "UnauthorizedError") {
 		return new ReconnectNeededError({
 			message: "Buffer rejected the saved sign-in.",
 		});
 	}
 	return new PermanentError({
-		message: `Buffer refused the request (${error.typename}).`,
-		userMessage: error.message || "Buffer refused the request.",
+		message: `Buffer refused the request (${plainWord(error.typename)}).`,
+		userMessage:
+			hideSecrets(error.message, hide).slice(0, 300) ||
+			"Buffer refused the request.",
 	});
 }
 
@@ -320,9 +370,12 @@ export async function callBuffer<T extends z.ZodType>(
 	const envelope = Envelope.safeParse(await readJson(response));
 	if (!envelope.success) throw unreadable(creates);
 	if (envelope.data.errors && envelope.data.errors.length > 0) {
-		throw typedErrorOfGraphql(envelope.data.errors, request);
+		throw typedErrorOfGraphql(ctx, envelope.data.errors, request);
 	}
 	const parsed = schema.safeParse(envelope.data.data);
 	if (!parsed.success) throw unreadable(creates);
 	return parsed.data;
 }
+
+/** A Buffer object id: one token with no spaces. An id is logged and stored, so free text is refused. */
+export const BufferId = z.string().regex(/^[\w.:=+/-]{1,128}$/);

@@ -12,7 +12,7 @@ import {
 } from "../../errors";
 import { logConnectEvent } from "../../oauth/log";
 import { CredentialNotFoundError } from "../../stores/errors";
-import { callBuffer, typedErrorOfMutation } from "./buffer-api";
+import { callBuffer, secretsOf, typedErrorOfMutation } from "./buffer-api";
 import {
 	type BufferPostRecord,
 	listPendingBufferPosts,
@@ -207,10 +207,10 @@ async function callDeletePost(input: {
 	const answer = data.deletePost;
 	if (answer.__typename.includes("NotFound")) return "gone";
 	if (answer.message !== undefined) {
-		throw typedErrorOfMutation({
-			typename: answer.__typename,
-			message: answer.message,
-		});
+		throw typedErrorOfMutation(
+			{ typename: answer.__typename, message: answer.message },
+			secretsOf(input.ctx, input.accessToken),
+		);
 	}
 	return "deleted";
 }
