@@ -19,7 +19,7 @@ const EMOJI_PATTERN = new RegExp(
 	[
 		"[0-9#*]\\uFE0F?\\u20E3",
 		"\\p{Regional_Indicator}{2}",
-		"\\p{Extended_Pictographic}(?:[\\uFE0F\\u{1F3FB}-\\u{1F3FF}\\u20E3]|\\u200D\\p{Extended_Pictographic})*",
+		"(?:(?![\\u0000-\\u10FF])\\p{Extended_Pictographic}|\\p{Extended_Pictographic}(?=\\uFE0F))(?:[\\uFE0F\\u{1F3FB}-\\u{1F3FF}\\u20E3]|\\u200D\\p{Extended_Pictographic})*",
 	].join("|"),
 	"gu",
 );
