@@ -23,6 +23,7 @@ import { fakeChannel, readyVideo } from "../testing/support";
 import { checkPost } from "./checks";
 import { claimPost, getPost, insertPost, type PostRecord } from "./post-store";
 import { publishPostJobId } from "./publish-job";
+import { listPublishedPosts } from "./published-posts";
 
 const users = createTestUsers({
 	DATABASE_URL: env.DATABASE_URL,
@@ -50,10 +51,13 @@ const parsed = () =>
 		.filter((line) => line.startsWith("{"))
 		.map((line) => JSON.parse(line) as Record<string, unknown>);
 
-async function setup() {
+async function setup(options: { publishVia?: "api" | "buffer" } = {}) {
 	const alice = await users.create("alice");
 	return users.inRequest(async () => {
-		const { channel, credentialId } = await fakeChannel(alice.workspaceId);
+		const { channel, credentialId } = await fakeChannel(
+			alice.workspaceId,
+			options,
+		);
 		const videoId = await readyVideo(alice.workspaceId);
 		const post = await insertPost({
 			workspaceId: alice.workspaceId,
@@ -130,6 +134,24 @@ describe("publish-post job", () => {
 			expect(publishes[0]?.externalPostId).toContain(ctx.post.idempotencyKey);
 			expect(publishes[0]?.outcome).toBe("ok");
 			expect(await linksOf(ctx.post.idempotencyKey)).toEqual([]);
+			const listed = await listPublishedPosts({ workspaceId: ctx.workspaceId });
+			expect(listed).toMatchObject([
+				{ postId: ctx.post.id, caption: CAPTION, publishedVia: "api" },
+			]);
+		});
+	});
+
+	it("records a post sent through a Buffer channel as published via buffer", async () => {
+		const ctx = await setup({ publishVia: "buffer" });
+		expect(await run("publish-post", ctx.post)).toEqual({ ran: true });
+		await users.inRequest(async () => {
+			expect(await rowOf(ctx.workspaceId, ctx.post.id)).toMatchObject({
+				status: "published",
+			});
+			const listed = await listPublishedPosts({ workspaceId: ctx.workspaceId });
+			expect(listed).toMatchObject([
+				{ postId: ctx.post.id, publishedVia: "buffer" },
+			]);
 		});
 	});
 

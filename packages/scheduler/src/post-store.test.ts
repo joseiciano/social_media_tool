@@ -60,6 +60,7 @@ describe("post store", () => {
 					version: 1,
 					externalPostId: "x",
 					externalUrl: null,
+					publishedVia: "api",
 				}),
 			).rejects.toBeInstanceOf(PostChangedError);
 			await expect(
@@ -104,6 +105,7 @@ describe("post store", () => {
 				version: 1,
 				externalPostId: "ext-1",
 				externalUrl: "https://example.test/1",
+				publishedVia: "api",
 			});
 			expect(done).toMatchObject({
 				status: "published",

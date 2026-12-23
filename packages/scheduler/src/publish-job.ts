@@ -64,6 +64,7 @@ type Claimed =
 			idempotencyKey: string;
 			platform: PlatformId;
 			handle: string;
+			publishVia: "api" | "buffer";
 			delayMs: number;
 	  };
 
@@ -116,6 +117,7 @@ export async function runPublish(
 					idempotencyKey: post.idempotencyKey,
 					platform: channel.platform,
 					handle: channel.handle,
+					publishVia: channel.publishVia,
 					delayMs: Date.now() - post.scheduledAt.getTime(),
 				};
 			}),
@@ -137,7 +139,18 @@ export async function runPublish(
 	const platformName = providerDisplayName(claim.platform);
 	const outcomeContext = { platformName, handle: claim.handle };
 	const finish = (end: EndState) =>
-		finishPost(ctx, db, { payload, idempotencyKey, channelId, logIds }, end);
+		finishPost(
+			ctx,
+			db,
+			{
+				payload,
+				idempotencyKey,
+				channelId,
+				publishVia: claim.publishVia,
+				logIds,
+			},
+			end,
+		);
 
 	if (videoId === null) {
 		await finish({ kind: "failed", ...VIDEO_MISSING_OUTCOME });
@@ -270,6 +283,7 @@ type FinishInput = {
 	payload: PublishPostPayload;
 	idempotencyKey: string;
 	channelId: string;
+	publishVia: "api" | "buffer";
 	logIds: Parameters<typeof logPostEvent>[1];
 };
 
@@ -286,7 +300,7 @@ async function finishPost(
 	end: EndState,
 ): Promise<void> {
 	const { workspaceId, postId, version } = input.payload;
-	const { logIds, idempotencyKey, channelId } = input;
+	const { logIds, idempotencyKey, channelId, publishVia } = input;
 	await ctx.step("finish", () =>
 		withStepDb(db, async () => {
 			if (end.kind === "failed" && end.reconnect) {
@@ -300,6 +314,7 @@ async function finishPost(
 						version,
 						externalPostId: end.externalPostId,
 						externalUrl: end.url,
+						publishedVia: publishVia,
 					});
 				} else {
 					await markFailed({
