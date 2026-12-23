@@ -24,6 +24,7 @@ const options = {
 	skipErrorMapping: ["publish", "listAccounts"],
 } satisfies Parameters<typeof adapterKitCases<typeof XSecret>>[1];
 
+// Ticket 04 removes this name filter and the "publish" skip above, with the interim publish.
 describe("adapter kit: x", () => {
 	const cases = adapterKitCases(xAdapter, options).filter(
 		(kitCase) => kitCase.name !== "publish returns an externalPostId",
