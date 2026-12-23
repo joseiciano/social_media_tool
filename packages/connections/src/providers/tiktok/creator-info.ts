@@ -6,6 +6,7 @@ import {
 	bearerAuthorization,
 	CREATOR_INFO_URL,
 	callTikTok,
+	plainReason,
 } from "./tiktok-api";
 
 export const CreatorInfoAnswer = z.object({
@@ -54,7 +55,10 @@ export function creatorInfoErrorOf(
 	) {
 		return undefined;
 	}
-	const known = reason ? POSTING_REFUSALS[reason] : undefined;
+	const known =
+		reason && Object.hasOwn(POSTING_REFUSALS, reason)
+			? POSTING_REFUSALS[reason]
+			: undefined;
 	if (known) {
 		return new PermanentError({
 			message: `TikTok refused creator info: ${reason}.`,
@@ -63,7 +67,7 @@ export function creatorInfoErrorOf(
 	}
 	ctx.log("tiktok_creator_info_refused", {
 		status: response.status,
-		code: reason ?? "none",
+		code: plainReason(reason),
 	});
 	return new PermanentError({
 		message: `TikTok refused creator info with status ${response.status}.`,
