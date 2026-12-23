@@ -22,8 +22,6 @@ export const BUFFER_PLATFORMS: readonly PlatformId[] = [
 	"youtube",
 ];
 
-export const NOT_AVAILABLE_YET = "Posting through Buffer is not available yet.";
-
 export type BufferAdapterDeps = {
 	/** Every direct provider adapter. Read when `videoRules` runs, so an adapter added later to the same array counts. */
 	directAdapters: readonly ProviderAdapter[];
@@ -88,12 +86,9 @@ export function createBufferAdapter({ directAdapters }: BufferAdapterDeps) {
 		postOptionsSchema: (platform: PlatformId) =>
 			bufferPostOptionsSchema(platform),
 
-		publish: async (_ctx, _input, _cred) => {
-			throw new PermanentError({
-				message: NOT_AVAILABLE_YET,
-				userMessage: NOT_AVAILABLE_YET,
-			});
-		},
+		/** Loaded on first use: `publish-ctx` reaches the registry, which builds this adapter, so a static import is a cycle. */
+		publish: async (ctx, input, cred) =>
+			(await import("./publish")).publishThroughBuffer(ctx, input, cred),
 	} satisfies ProviderAdapter<typeof BufferSecret>;
 }
 

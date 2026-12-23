@@ -1,4 +1,7 @@
 import { env } from "cloudflare:workers";
+import { getDb } from "@app/db";
+import type { createTestUsers } from "@app/testing";
+import { z } from "zod";
 import "../../registry";
 import type { ProviderAdapter } from "../../contract/adapter";
 import type {
@@ -8,6 +11,9 @@ import type {
 	PublishInput,
 	VideoSource,
 } from "../../contract/types";
+import { createKeyRing } from "../../crypto/key-ring";
+import { createChannel } from "../../stores/channel-store";
+import { upsertCredential } from "../../stores/credential-store";
 import { blueskyAdapter } from "../bluesky/adapter";
 import { tiktokAdapter } from "../tiktok/adapter";
 import { xAdapter } from "../x/adapter";
@@ -134,4 +140,106 @@ export function bufferPublishInput(
 		idempotencyKey: key,
 		...overrides,
 	};
+}
+
+export type PublishTarget = {
+	workspaceId: string;
+	cred: Cred<BufferSecret>;
+	channel: ChannelRef;
+};
+
+/**
+ * A real workspace row set for a publish: a stored Buffer credential and a channel of the given platform, so the
+ * `buffer_post` foreign keys hold. Call it inside `users.inRequest`.
+ */
+export async function seedPublishTarget(
+	users: ReturnType<typeof createTestUsers>,
+	platform: ChannelRef["platform"] = "x",
+): Promise<PublishTarget> {
+	const keyRing = await createKeyRing({ current: env.TOKEN_ENCRYPTION_KEY });
+	const user = await users.create("buffer-publish");
+	const profileId = z
+		.string()
+		.parse(
+			(
+				await getDb().query("SELECT id FROM profile WHERE workspace_id = $1", [
+					user.workspaceId,
+				])
+			).rows[0]?.id,
+		);
+	const secret = bufferSecret({ organizationId: "org-1" });
+	const stored = await upsertCredential({
+		keyRing,
+		workspaceId: user.workspaceId,
+		provider: "buffer",
+		credential: {
+			externalAccountId: FAKE_BUFFER_ACCOUNT_ID,
+			secret,
+			accessExpiresAt: new Date(Date.now() + 3_600_000),
+			refreshExpiresAt: null,
+			scopes: ["posts:write"],
+		},
+	});
+	const channel = await createChannel(user.workspaceId, {
+		profileId,
+		platform,
+		externalAccountId: `acct-${crypto.randomUUID()}`,
+		handle: "@firstaccount",
+		displayName: "First Account",
+		publishVia: "buffer",
+		credentialId: stored.id,
+		vendorChannelId: "buffer-channel-1",
+	});
+	return {
+		workspaceId: user.workspaceId,
+		cred: bufferCred({
+			credentialId: stored.id,
+			workspaceId: user.workspaceId,
+			secret,
+		}),
+		channel,
+	};
+}
+
+export type StepRecord = { name: string; replayed: boolean };
+
+/**
+ * A `PublishCtx` that records sleeps and logs and keeps each step result as JSON, like the job runner: a step whose
+ * name already has a saved result is not run again (a replay). `saved` can be passed to a second run to replay it.
+ */
+export function recordingCtx(
+	fetchImpl: typeof fetch,
+	options: {
+		saved?: Map<string, string>;
+		freshCredential?: PublishCtx["freshCredential"];
+	} = {},
+) {
+	const saved = options.saved ?? new Map<string, string>();
+	const sleeps: Array<{ name: string; seconds: number }> = [];
+	const steps: StepRecord[] = [];
+	const logs: Array<{ event: string; fields: unknown }> = [];
+	const ctx = bufferCtx({
+		fetch: fetchImpl,
+		log: (event: string, fields?: Record<string, unknown>) => {
+			logs.push({ event, fields });
+		},
+		step: async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
+			const hit = saved.get(name);
+			if (hit !== undefined) {
+				steps.push({ name, replayed: true });
+				return JSON.parse(hit) as T;
+			}
+			steps.push({ name, replayed: false });
+			const value = await fn();
+			saved.set(name, JSON.stringify(value));
+			return value;
+		},
+		sleep: async (name, seconds) => {
+			sleeps.push({ name, seconds });
+		},
+		...(options.freshCredential
+			? { freshCredential: options.freshCredential }
+			: {}),
+	});
+	return { ctx, saved, sleeps, steps, logs };
 }
