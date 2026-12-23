@@ -7,6 +7,14 @@ export {
 	runChannelMetrics,
 } from "./channel-metrics-job";
 export {
+	createPostMetricsJob,
+	POST_METRICS_JOB_TYPE,
+	PostMetricsPayload,
+	postMetricsJob,
+	postMetricsJobId,
+	runPostMetrics,
+} from "./post-metrics-job";
+export {
 	type ReadOutcome,
 	readMetrics,
 	type SkipReason,
@@ -16,9 +24,17 @@ export {
 	type ChannelMetricPlan,
 	type ChannelReading,
 	type ChannelSample,
+	finishPostSample,
 	getChannelPlan,
+	getPostSample,
 	insertChannelPlan,
+	insertPostSamples,
 	listChannelSamples,
+	listPostSamples,
+	type PostMetricSample,
+	type PostReading,
+	type PostSampleResult,
+	type PostSampleState,
 } from "./sample-store";
 export {
 	BLOCKED_TOO_LATE_DAYS,

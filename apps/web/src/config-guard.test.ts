@@ -19,6 +19,7 @@ const full = {
 	CREDENTIAL_EXPIRY_WORKFLOW: { create: () => null, get: () => null },
 	PUBLISH_POST_WORKFLOW: { create: () => null, get: () => null },
 	CHANNEL_METRICS_WORKFLOW: { create: () => null, get: () => null },
+	POST_METRICS_WORKFLOW: { create: () => null, get: () => null },
 	JOBS: { fetch: () => null },
 	AUTH_IP_LIMIT: { limit: () => null },
 	SIGNIN_EMAIL_LIMIT: { limit: () => null },

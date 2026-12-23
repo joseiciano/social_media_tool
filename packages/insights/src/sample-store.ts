@@ -1,5 +1,7 @@
+import type { PostMetrics } from "@app/connections";
 import { getDb, type Tx, withTransaction } from "@app/db";
 import { z } from "zod";
+import { SAMPLE_KEYS, type SampleKey } from "./sync-plan";
 
 export const Audience = z.array(
 	z.object({
@@ -216,4 +218,218 @@ export async function listChannelSamples(
 					: Audience.parse(row.audience),
 		};
 	});
+}
+
+export type PostReading = Omit<PostMetrics, "externalPostId">;
+
+export type PostSampleState = "pending" | "blocked" | "done" | "skipped";
+
+export type PostMetricSample = {
+	postId: string;
+	sampleKey: SampleKey;
+	workspaceId: string;
+	channelId: string;
+	externalPostId: string;
+	publishedAt: Date;
+	dueAt: Date;
+	state: PostSampleState;
+	reason: string | null;
+	attempt: number;
+	attemptStartedAt: Date;
+	capturedAt: Date | null;
+	views: number | null;
+	likes: number | null;
+	comments: number | null;
+	shares: number | null;
+	watchMinutes: number | null;
+	averageViewSeconds: number | null;
+	averageViewPercent: number | null;
+};
+
+const count = z.string().nullable();
+
+const PostSampleRow = z.object({
+	post_id: z.uuid(),
+	sample_key: z.enum(SAMPLE_KEYS),
+	workspace_id: z.uuid(),
+	channel_id: z.uuid(),
+	external_post_id: z.string(),
+	published_at: z.date(),
+	due_at: z.date(),
+	state: z.enum(["pending", "blocked", "done", "skipped"]),
+	reason: z.string().nullable(),
+	attempt: z.number().int(),
+	attempt_started_at: z.date(),
+	captured_at: z.date().nullable(),
+	views: count,
+	likes: count,
+	comments: count,
+	shares: count,
+	watch_minutes: z.number().nullable(),
+	average_view_seconds: z.number().nullable(),
+	average_view_percent: z.number().nullable(),
+});
+
+const numberOrNull = (value: string | null): number | null =>
+	value === null ? null : Number(value);
+
+const POST_SAMPLE_COLUMNS =
+	"post_id, sample_key, workspace_id, channel_id, external_post_id, published_at, due_at, state, reason, attempt, attempt_started_at, captured_at, views, likes, comments, shares, watch_minutes, average_view_seconds, average_view_percent";
+
+function postSampleOf(raw: unknown): PostMetricSample {
+	const row = PostSampleRow.parse(raw);
+	return {
+		postId: row.post_id,
+		sampleKey: row.sample_key,
+		workspaceId: row.workspace_id,
+		channelId: row.channel_id,
+		externalPostId: row.external_post_id,
+		publishedAt: row.published_at,
+		dueAt: row.due_at,
+		state: row.state,
+		reason: row.reason,
+		attempt: row.attempt,
+		attemptStartedAt: row.attempt_started_at,
+		capturedAt: row.captured_at,
+		views: numberOrNull(row.views),
+		likes: numberOrNull(row.likes),
+		comments: numberOrNull(row.comments),
+		shares: numberOrNull(row.shares),
+		watchMinutes: row.watch_minutes,
+		averageViewSeconds: row.average_view_seconds,
+		averageViewPercent: row.average_view_percent,
+	};
+}
+
+/**
+ * Needs a DB scope. Plans readings for one post: one `pending` row per key at attempt 0. A key that
+ * already has a row is left alone. Returns the number of rows inserted.
+ */
+export async function insertPostSamples(input: {
+	workspaceId: string;
+	postId: string;
+	channelId: string;
+	externalPostId: string;
+	publishedAt: Date;
+	samples: { sampleKey: SampleKey; dueAt: Date }[];
+}): Promise<number> {
+	const result = await getDb().query(
+		"INSERT INTO post_metric_sample (post_id, sample_key, workspace_id, channel_id, external_post_id, published_at, due_at, state, attempt, attempt_started_at) SELECT $1, t.sample_key, $2, $3, $4, $5, t.due_at, 'pending', 0, now() FROM unnest($6::text[], $7::timestamptz[]) AS t (sample_key, due_at) ON CONFLICT (post_id, sample_key) DO NOTHING",
+		[
+			input.postId,
+			input.workspaceId,
+			input.channelId,
+			input.externalPostId,
+			input.publishedAt,
+			input.samples.map((sample) => sample.sampleKey),
+			input.samples.map((sample) => sample.dueAt),
+		],
+	);
+	return result.rowCount ?? 0;
+}
+
+/** Needs a DB scope. One row of a post, or null. */
+export async function getPostSample(
+	workspaceId: string,
+	postId: string,
+	sampleKey: SampleKey,
+): Promise<PostMetricSample | null> {
+	const result = await getDb().query(
+		`SELECT ${POST_SAMPLE_COLUMNS} FROM post_metric_sample WHERE workspace_id = $1 AND post_id = $2 AND sample_key = $3`,
+		[workspaceId, postId, sampleKey],
+	);
+	return result.rows[0] ? postSampleOf(result.rows[0]) : null;
+}
+
+/** Needs a DB scope. The rows of a post, oldest key first by due time. */
+export async function listPostSamples(
+	workspaceId: string,
+	postId: string,
+): Promise<PostMetricSample[]> {
+	const result = await getDb().query(
+		`SELECT ${POST_SAMPLE_COLUMNS} FROM post_metric_sample WHERE workspace_id = $1 AND post_id = $2 ORDER BY due_at, sample_key`,
+		[workspaceId, postId],
+	);
+	return result.rows.map(postSampleOf);
+}
+
+/**
+ * Needs a DB scope. The row a job at this attempt may read: `pending`, same attempt, workspace not
+ * under deletion. Null otherwise.
+ */
+export async function getCurrentPostSample(
+	workspaceId: string,
+	postId: string,
+	sampleKey: SampleKey,
+	attempt: number,
+): Promise<{ channelId: string; externalPostId: string } | null> {
+	const result = await getDb().query(
+		"SELECT s.channel_id, s.external_post_id FROM post_metric_sample s JOIN workspace w ON w.id = s.workspace_id WHERE s.workspace_id = $1 AND s.post_id = $2 AND s.sample_key = $3 AND s.state = 'pending' AND s.attempt = $4 AND w.deletion_requested_at IS NULL",
+		[workspaceId, postId, sampleKey, attempt],
+	);
+	const row = result.rows[0];
+	if (!row) return null;
+	return z
+		.object({ channel_id: z.uuid(), external_post_id: z.string() })
+		.transform((r) => ({
+			channelId: r.channel_id,
+			externalPostId: r.external_post_id,
+		}))
+		.parse(row);
+}
+
+/** Needs a DB scope. True when the row exists, is pending, has this attempt and its workspace is not being deleted. */
+export async function isPostSampleCurrent(
+	workspaceId: string,
+	postId: string,
+	sampleKey: SampleKey,
+	attempt: number,
+): Promise<boolean> {
+	return (
+		(await getCurrentPostSample(workspaceId, postId, sampleKey, attempt)) !==
+		null
+	);
+}
+
+export type PostSampleResult =
+	| { kind: "done"; reading: PostReading | null; now: Date }
+	| { kind: "skipped"; reason: string }
+	| { kind: "blocked"; reason: string };
+
+/**
+ * Needs a DB scope. One guarded `UPDATE`: the row ends `done` (all metrics null and reason `no_data`
+ * when `reading` is null), `skipped` or `blocked`. True when this call changed the row; false when the row is
+ * not `pending` at this attempt any more (a lost race: nothing is written).
+ */
+export async function finishPostSample(input: {
+	workspaceId: string;
+	postId: string;
+	sampleKey: SampleKey;
+	attempt: number;
+	result: PostSampleResult;
+}): Promise<boolean> {
+	const { result } = input;
+	const reading = result.kind === "done" ? result.reading : null;
+	const reason =
+		result.kind === "done" ? (reading ? null : "no_data") : result.reason;
+	const outcome = await getDb().query(
+		"UPDATE post_metric_sample SET state = $5, reason = $6, captured_at = $7, views = $8, likes = $9, comments = $10, shares = $11, watch_minutes = $12, average_view_seconds = $13, average_view_percent = $14 WHERE workspace_id = $1 AND post_id = $2 AND sample_key = $3 AND attempt = $4 AND state = 'pending'",
+		[
+			input.workspaceId,
+			input.postId,
+			input.sampleKey,
+			input.attempt,
+			result.kind,
+			reason,
+			result.kind === "done" ? result.now : null,
+			reading?.views ?? null,
+			reading?.likes ?? null,
+			reading?.comments ?? null,
+			reading?.shares ?? null,
+			reading?.watchMinutes ?? null,
+			reading?.averageViewSeconds ?? null,
+			reading?.averageViewPercent ?? null,
+		],
+	);
+	return outcome.rowCount === 1;
 }

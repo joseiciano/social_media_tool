@@ -36,6 +36,7 @@ interface __BaseEnv_Env {
 	CREDENTIAL_EXPIRY_WORKFLOW: Workflow /* CredentialExpiryWorkflow from app-jobs */;
 	PUBLISH_POST_WORKFLOW: Workflow /* PublishPostWorkflow from app-jobs */;
 	CHANNEL_METRICS_WORKFLOW: Workflow /* ChannelMetricsWorkflow from app-jobs */;
+	POST_METRICS_WORKFLOW: Workflow /* PostMetricsWorkflow from app-jobs */;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
