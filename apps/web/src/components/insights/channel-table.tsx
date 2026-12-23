@@ -64,120 +64,127 @@ export function ChannelTable(props: {
 }) {
 	const nowMs = Date.parse(props.generatedAt);
 	return (
-		<section
-			aria-labelledby="insights-by-channel"
-			// biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard user scrolls the table sideways
-			tabIndex={0}
-			className="mt-4 overflow-x-auto rounded-lg border border-slate-200 bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 dark:border-slate-800 dark:bg-slate-900"
-		>
+		<div className="mt-4 rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
 			<h2 id="insights-by-channel" className="px-4 pt-4 text-sm font-semibold">
 				By channel
 			</h2>
-			<table
+			<section
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard user scrolls the table sideways
+				tabIndex={0}
 				aria-labelledby="insights-by-channel"
-				className="mt-2 w-full min-w-[40rem] text-sm"
+				className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600"
 			>
-				<thead className="text-left text-xs text-slate-600 dark:text-slate-400">
-					<tr>
-						<th scope="col" className={HEAD}>
-							Channel
-						</th>
-						{props.showProfile ? (
-							<th scope="col" className={HEAD}>
-								Profile
-							</th>
-						) : null}
-						<th scope="col" className={`${HEAD} text-right`}>
-							Views
-						</th>
-						<th scope="col" className={`${HEAD} text-right`}>
-							Likes
-						</th>
-						<th scope="col" className={`${HEAD} text-right`}>
-							Comments
-						</th>
-						<th scope="col" className={`${HEAD} text-right`}>
-							Followers
-						</th>
-						<th scope="col" className={HEAD}>
-							Last sync
-						</th>
-					</tr>
-				</thead>
-				<tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-					{props.rows.length === 0 ? (
+				<table
+					aria-labelledby="insights-by-channel"
+					className="mt-2 w-full min-w-[40rem] text-sm"
+				>
+					<thead className="text-left text-xs text-slate-600 dark:text-slate-400">
 						<tr>
-							<td
-								colSpan={props.showProfile ? 7 : 6}
-								className={`${CELL} text-slate-600 dark:text-slate-400`}
-							>
-								No channels in this profile.
-							</td>
-						</tr>
-					) : null}
-					{props.rows.map((row) => {
-						const profile = props.profiles.find((p) => p.id === row.profileId);
-						return (
-							<tr key={row.channelId}>
-								<th scope="row" className={`${CELL} text-left font-normal`}>
-									<span className="flex items-center gap-2 whitespace-nowrap">
-										<PlatformBadge platform={row.platform} size="sm" />
-										{providerDisplayName(row.platform)}
-										<span className="text-slate-600 dark:text-slate-400">
-											{row.handle}
-										</span>
-									</span>
+							<th scope="col" className={HEAD}>
+								Channel
+							</th>
+							{props.showProfile ? (
+								<th scope="col" className={HEAD}>
+									Profile
 								</th>
-								{props.showProfile ? (
-									<td className={CELL}>
-										{profile ? <ProfileTag profile={profile} /> : null}
-									</td>
-								) : null}
-								{row.kind === "numbers" ? (
-									<>
-										<td className={NUMBER}>
-											<Count value={row.views} />
-										</td>
-										<td className={NUMBER}>
-											<Count value={row.likes} />
-										</td>
-										<td className={NUMBER}>
-											<Count value={row.comments} />
-										</td>
-										<td className={NUMBER}>
-											<Count value={row.followers} />
-											{row.followers === null ? null : (
-												<span className="block text-xs text-slate-600 dark:text-slate-400">
-													{followersChangeText(
-														row.followersChange,
-														props.rangeDays,
-													)}
-												</span>
-											)}
-										</td>
-										<td
-											className={`${CELL} whitespace-nowrap ${row.paused ? "text-amber-800 dark:text-amber-300" : "text-slate-600 dark:text-slate-400"}`}
-										>
-											{row.paused
-												? PAUSED_TEXT
-												: row.lastSyncAt
-													? syncAgeText(Date.parse(row.lastSyncAt), nowMs)
-													: NO_NUMBER}
-										</td>
-									</>
-								) : (
-									<td
-										colSpan={5}
-										className={`${CELL} text-slate-600 dark:text-slate-400 ${row.kind === "buffer" ? "italic" : ""}`}
-									>
-										{sentenceOf(row)}
-									</td>
-								)}
+							) : null}
+							<th scope="col" className={`${HEAD} text-right`}>
+								Views
+							</th>
+							<th scope="col" className={`${HEAD} text-right`}>
+								Likes
+							</th>
+							<th scope="col" className={`${HEAD} text-right`}>
+								Comments
+							</th>
+							<th scope="col" className={`${HEAD} text-right`}>
+								Followers
+							</th>
+							<th scope="col" className={HEAD}>
+								Last sync
+							</th>
+						</tr>
+					</thead>
+					<tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+						{props.rows.length === 0 ? (
+							<tr>
+								<td
+									colSpan={props.showProfile ? 7 : 6}
+									className={`${CELL} text-slate-600 dark:text-slate-400`}
+								>
+									No channels in this profile.
+								</td>
 							</tr>
-						);
-					})}
-				</tbody>
-			</table>
-		</section>
+						) : null}
+						{props.rows.map((row) => {
+							const profile = props.profiles.find(
+								(p) => p.id === row.profileId,
+							);
+							return (
+								<tr key={row.channelId}>
+									<th
+										scope="row"
+										className={`${CELL} sticky left-0 bg-white text-left font-normal dark:bg-slate-900`}
+									>
+										<span className="flex items-center gap-2 whitespace-nowrap">
+											<PlatformBadge platform={row.platform} size="sm" />
+											{providerDisplayName(row.platform)}
+											<span className="text-slate-600 dark:text-slate-400">
+												{row.handle}
+											</span>
+										</span>
+									</th>
+									{props.showProfile ? (
+										<td className={CELL}>
+											{profile ? <ProfileTag profile={profile} /> : null}
+										</td>
+									) : null}
+									{row.kind === "numbers" ? (
+										<>
+											<td className={NUMBER}>
+												<Count value={row.views} />
+											</td>
+											<td className={NUMBER}>
+												<Count value={row.likes} />
+											</td>
+											<td className={NUMBER}>
+												<Count value={row.comments} />
+											</td>
+											<td className={NUMBER}>
+												<Count value={row.followers} />
+												{row.followers === null ? null : (
+													<span className="block text-xs text-slate-600 dark:text-slate-400">
+														{followersChangeText(
+															row.followersChange,
+															props.rangeDays,
+														)}
+													</span>
+												)}
+											</td>
+											<td
+												className={`${CELL} whitespace-nowrap ${row.paused ? "text-amber-800 dark:text-amber-300" : "text-slate-600 dark:text-slate-400"}`}
+											>
+												{row.paused
+													? PAUSED_TEXT
+													: row.lastSyncAt
+														? syncAgeText(Date.parse(row.lastSyncAt), nowMs)
+														: NO_NUMBER}
+											</td>
+										</>
+									) : (
+										<td
+											colSpan={5}
+											className={`${CELL} text-slate-600 dark:text-slate-400 ${row.kind === "buffer" ? "italic" : ""}`}
+										>
+											{sentenceOf(row)}
+										</td>
+									)}
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			</section>
+		</div>
 	);
 }
