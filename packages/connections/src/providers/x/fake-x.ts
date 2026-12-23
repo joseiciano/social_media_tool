@@ -1,3 +1,4 @@
+import { MEDIA_UPLOAD_URL, type ProcessingInfo } from "./media-upload";
 import { AUTH_URL, REVOKE_URL, TOKEN_URL, USERS_ME_URL } from "./x-api";
 
 export type FakeXAccount = { id: string; name: string; username: string };
@@ -34,6 +35,29 @@ export type FakeXOptions = {
 	revokeFailure?: { status: number; error?: string };
 	/** Answer the `users/me` call with a redirect. */
 	usersMeRedirect?: boolean;
+	/** The media upload and post create calls. */
+	media?: FakeXMedia;
+};
+
+export const FAKE_MEDIA_ID = "3_1900000000000000001";
+export const FAKE_POST_ID = "1900000000000000009";
+
+export type FakeXMedia = {
+	/** Answer of finalize: processing info, or `null` for none. Default: pending, check after 1 s. */
+	finalizeInfo?: ProcessingInfo | null;
+	/** Answers of the status calls in order; the last one repeats. Default: succeeded. */
+	statuses?: ProcessingInfo[];
+	/** Status code for initialize, finalize or the status call. */
+	initializeStatus?: number;
+	finalizeStatus?: number;
+	statusStatus?: number;
+	/** segment index -> status; the segment fails this many times (default once) before it is accepted. */
+	appendFailures?: Record<number, { status: number; times?: number }>;
+	/** Answer of the post create with this status (not 201), or a lost answer. */
+	postStatus?: number;
+	postNetworkError?: boolean;
+	/** Answer the post create with this raw 201 body. */
+	postBody?: string;
 };
 
 export type FakeXCall = {
@@ -41,6 +65,12 @@ export type FakeXCall = {
 	method: string;
 	authorization: string | null;
 	body: URLSearchParams | null;
+	/** The JSON body of a media initialize or post create. */
+	json: unknown;
+	/** The query string, with the leading `?` or empty. */
+	search: string;
+	/** The segment of an append call. */
+	segment: { index: number; bytes: Uint8Array } | null;
 };
 
 export type FakeX = {
@@ -53,6 +83,8 @@ export type FakeX = {
 	/** Refresh tokens that can still be used. */
 	liveRefreshTokens(): string[];
 };
+
+const POST_URL = "https://api.x.com/2/tweets";
 
 const BASIC = `Basic ${btoa(`${FAKE_CLIENT_ID}:${FAKE_CLIENT_SECRET}`)}`;
 
@@ -117,15 +149,100 @@ export function createFakeX(options: FakeXOptions = {}): FakeX {
 		return json({ error: "unsupported_grant_type" }, 400);
 	}
 
+	const appendAttempts = new Map<number, number>();
+	let statusCalls = 0;
+
+	function mediaAnswer(
+		request: Request,
+		url: string,
+		media: FakeXMedia,
+		segment: FakeXCall["segment"],
+	): Response {
+		if (url === `${MEDIA_UPLOAD_URL}/initialize`) {
+			if (media.initializeStatus) return json({}, media.initializeStatus);
+			return json({ data: { id: FAKE_MEDIA_ID, expires_after_secs: 86400 } });
+		}
+		if (url === `${MEDIA_UPLOAD_URL}/${FAKE_MEDIA_ID}/append` && segment) {
+			const planned = media.appendFailures?.[segment.index];
+			const seen = appendAttempts.get(segment.index) ?? 0;
+			appendAttempts.set(segment.index, seen + 1);
+			if (planned && seen < (planned.times ?? 1)) {
+				return json({}, planned.status);
+			}
+			return json({ data: { expires_at: 1900000000 } });
+		}
+		if (url === `${MEDIA_UPLOAD_URL}/${FAKE_MEDIA_ID}/finalize`) {
+			if (media.finalizeStatus) return json({}, media.finalizeStatus);
+			const info =
+				media.finalizeInfo === undefined
+					? { state: "pending", check_after_secs: 1 }
+					: media.finalizeInfo;
+			return json({
+				data: { id: FAKE_MEDIA_ID, ...(info ? { processing_info: info } : {}) },
+			});
+		}
+		if (url === MEDIA_UPLOAD_URL && request.method === "GET") {
+			if (media.statusStatus) return json({}, media.statusStatus);
+			const list = media.statuses ?? [{ state: "succeeded" }];
+			const info = list[Math.min(statusCalls, list.length - 1)];
+			statusCalls += 1;
+			return json({ data: { id: FAKE_MEDIA_ID, processing_info: info } });
+		}
+		return new Response("not found", { status: 404 });
+	}
+
 	const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const request = new Request(input, init);
 		const url = request.url.split("?")[0] ?? request.url;
 		const authorization = request.headers.get("authorization");
-		const body =
-			request.method === "POST"
-				? new URLSearchParams(await request.text())
-				: null;
-		calls.push({ url, method: request.method, authorization, body });
+		const media = options.media ?? {};
+		const isMedia = url.startsWith(MEDIA_UPLOAD_URL);
+		const isPost = url === POST_URL;
+		let body: URLSearchParams | null = null;
+		let jsonBody: unknown = null;
+		let segment: FakeXCall["segment"] = null;
+		const type = request.headers.get("content-type") ?? "";
+		if (request.method === "POST" && type.startsWith("multipart/form-data")) {
+			const form = await request.formData();
+			const file = form.get("media");
+			segment = {
+				index: Number(form.get("segment_index")),
+				bytes:
+					file instanceof Blob
+						? new Uint8Array(await file.arrayBuffer())
+						: new Uint8Array(),
+			};
+		} else if (
+			request.method === "POST" &&
+			type.startsWith("application/json")
+		) {
+			jsonBody = await request.json();
+		} else if (request.method === "POST") {
+			body = new URLSearchParams(await request.text());
+		}
+		calls.push({
+			url,
+			method: request.method,
+			authorization,
+			body,
+			json: jsonBody,
+			search: new URL(request.url).search,
+			segment,
+		});
+		if (isMedia || isPost) {
+			if (!authorization?.startsWith("Bearer ")) {
+				return json({ title: "Unauthorized" }, 401);
+			}
+		}
+		if (isMedia) return mediaAnswer(request, url, media, segment);
+		if (isPost) {
+			if (media.postNetworkError) throw new TypeError("network down");
+			if (media.postBody !== undefined) {
+				return new Response(media.postBody, { status: 201 });
+			}
+			if (media.postStatus) return json({ title: "Failed" }, media.postStatus);
+			return json({ data: { id: FAKE_POST_ID, text: "" } }, 201);
+		}
 		if (url === TOKEN_URL && body) return token(body, authorization);
 		if (url === USERS_ME_URL) {
 			if (options.usersMeRedirect) {

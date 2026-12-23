@@ -20,16 +20,14 @@ const options = {
 	cred: xCred(),
 	channel: xChannel,
 	publishInput: xPublishInput(),
-	// listAccounts reads the saved secret and calls nothing, so it has no failure to map. Ticket 04 builds publish.
+	// listAccounts reads the saved secret and calls nothing, so it has no failure to map. publish maps errors per step (publish.test.ts).
 	skipErrorMapping: ["publish", "listAccounts"],
 } satisfies Parameters<typeof adapterKitCases<typeof XSecret>>[1];
 
-// Ticket 04 removes this name filter and the "publish" skip above, with the interim publish.
 describe("adapter kit: x", () => {
-	const cases = adapterKitCases(xAdapter, options).filter(
-		(kitCase) => kitCase.name !== "publish returns an externalPostId",
-	);
-	for (const kitCase of cases) it(kitCase.name, kitCase.run);
+	for (const kitCase of adapterKitCases(xAdapter, options)) {
+		it(kitCase.name, kitCase.run);
+	}
 });
 
 describe("shell", () => {
@@ -103,12 +101,6 @@ describe("shell", () => {
 				displayName: "First Account",
 			},
 		]);
-	});
-
-	it("says posting is not available yet", async () => {
-		await expect(
-			xAdapter.publish(xCtx(), xPublishInput(), xCred()),
-		).rejects.toMatchObject({ userMessage: "X posting is not available yet." });
 	});
 
 	it("needs all four secret fields", () => {

@@ -159,26 +159,27 @@ export function typedErrorOfResponse(
 async function parseX<T extends z.ZodType>(
 	response: Response,
 	schema: T,
+	creates = false,
 ): Promise<z.infer<T>> {
+	const unreadable = (): TypedError =>
+		creates
+			? new UnknownOutcomeError({
+					message: "X accepted the request but its answer could not be read.",
+				})
+			: new PermanentError({
+					message: "X sent an answer we could not read.",
+					userMessage: "X sent an answer we could not read. Try again later.",
+				});
 	let body: unknown;
 	try {
 		body = await response.json();
 	} catch {
-		throw new PermanentError({
-			message: "X sent an answer that is not JSON.",
-			userMessage: "X sent an answer we could not read. Try again later.",
-		});
+		throw unreadable();
 	}
 	const parsed = schema.safeParse(body);
-	if (!parsed.success) {
-		throw new PermanentError({
-			message: "X sent an answer in an unexpected shape.",
-			userMessage: "X sent an answer we could not read. Try again later.",
-		});
-	}
+	if (!parsed.success) throw unreadable();
 	return parsed.data;
 }
-
 type ErrorHook = (
 	response: Response,
 ) => Promise<TypedError | undefined> | TypedError | undefined;
@@ -246,7 +247,7 @@ export async function callX<T extends z.ZodType>(
 		throw custom ?? failure;
 	}
 	await recordCost(ctx, request);
-	return parseX(response, schema);
+	return parseX(response, schema, request.creates);
 }
 
 /** Like `callX` for a call whose answer body is not needed. `isDone` says a failed answer still means the work is done. */
