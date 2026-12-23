@@ -136,9 +136,9 @@ describe("post options", () => {
 		expect(madeForKidsOf("no")).toBe(false);
 	});
 
-	it("describes the four fields without a vendor call, matching the schema", async () => {
+	it("describes the four fields for an unlimited channel, matching the schema", async () => {
 		const fields = await youtubeAdapter.describePostOptions(
-			youtubeCtx(),
+			youtubeCtx({ fetch: okFetch() }),
 			youtubeChannel,
 			youtubeCred(),
 		);

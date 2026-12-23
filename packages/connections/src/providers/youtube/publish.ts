@@ -6,6 +6,11 @@ import type {
 } from "../../contract/types";
 import { classifyError, PermanentError } from "../../errors";
 import { freshCredentialOf } from "../../publish-ctx";
+import {
+	fetchIsLimitedChannel,
+	LONG_UPLOAD_LIMIT_TEXT,
+	UNVERIFIED_MAX_SECONDS,
+} from "./channel-status";
 import { YoutubePostOptions } from "./options";
 import { PART_BYTES, startSession, uploadPart } from "./resumable";
 import type { YoutubeSecret } from "./secret";
@@ -37,7 +42,7 @@ export const RENEW_SIGN_IN_WITHIN_MS = 10 * 60 * 1000;
 const freshOptions = { minValidityMs: RENEW_SIGN_IN_WITHIN_MS };
 
 /**
- * Publishes one video in steps: `start upload`, then `upload part <n>` until YouTube returns the video.
+ * Publishes one video in steps: `check`, `start upload`, then `upload part <n>` until YouTube returns the video.
  * Every step reads the credential again inside the step (`freshCredentialOf`), so a part sent after
  * a long upload, or a step retry, carries a refreshed token. Step results are plain data. The session URI is a capability: it lives only in the step result and is
  * never logged.
@@ -61,6 +66,32 @@ export async function publish(
 			userMessage: "The video is empty.",
 		});
 	}
+	await ctx.step("check", () =>
+		vendorCall(async () => {
+			if (/[<>]/.test(input.caption)) {
+				throw new PermanentError({
+					message: "The caption has < or >.",
+					userMessage:
+						"YouTube does not accept < or > in the description. Remove them and schedule again.",
+				});
+			}
+			if (
+				video.durationSeconds > UNVERIFIED_MAX_SECONDS &&
+				(await fetchIsLimitedChannel(
+					ctx,
+					(
+						await freshCredentialOf(ctx, cred, freshOptions)
+					).secret.accessToken,
+				))
+			) {
+				throw new PermanentError({
+					message: "The video is longer than the channel allows.",
+					userMessage: LONG_UPLOAD_LIMIT_TEXT,
+				});
+			}
+			return { ok: true as const };
+		}),
+	);
 	const body = insertBodyOf(input.caption, options.data);
 
 	const begin = async (tag: string) =>

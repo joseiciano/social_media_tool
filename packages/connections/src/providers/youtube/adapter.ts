@@ -5,6 +5,11 @@ import {
 	completeAuthorization,
 	listAccounts,
 } from "./authorize";
+import {
+	fetchIsLimitedChannel,
+	LONG_UPLOAD_LIMIT_TEXT,
+	VERIFY_URL,
+} from "./channel-status";
 import { YOUTUBE_POST_OPTION_FIELDS, YoutubePostOptions } from "./options";
 import { publish } from "./publish";
 import { refresh } from "./refresh";
@@ -41,8 +46,20 @@ export const youtubeAdapter = {
 	countCaption: (_platform: PlatformId, text: string) =>
 		countYoutubeCaption(text),
 
-	async describePostOptions(_ctx, _channel, _cred) {
-		return YOUTUBE_POST_OPTION_FIELDS;
+	async describePostOptions(ctx, _channel, cred) {
+		const limited = await fetchIsLimitedChannel(ctx, cred.secret.accessToken);
+		if (!limited) return YOUTUBE_POST_OPTION_FIELDS;
+		return [
+			...YOUTUBE_POST_OPTION_FIELDS,
+			{
+				type: "notice",
+				id: "longUploadLimit",
+				label: "Video length limit",
+				text: LONG_UPLOAD_LIMIT_TEXT,
+				links: [{ text: "Verify your channel", href: VERIFY_URL }],
+				placement: "section",
+			},
+		];
 	},
 
 	postOptionsSchema: (_platform: PlatformId) => YoutubePostOptions,
