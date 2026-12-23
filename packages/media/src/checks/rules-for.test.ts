@@ -127,13 +127,19 @@ describe("checkVideoForPlatform", () => {
 
 describe("checks on every registered platform", () => {
 	it("has one check per registered platform; Fake joins only when it is on", () => {
-		expect(checkedPlatforms(on)).toEqual(["bluesky", "youtube", "fake"]);
+		expect(checkedPlatforms(on)).toEqual([
+			"linkedin",
+			"bluesky",
+			"youtube",
+			"fake",
+		]);
 		expect(checkVideoOnAllPlatforms(on, FITS)).toEqual([
+			{ platform: "linkedin", name: "LinkedIn", ok: true, problems: [] },
 			{ platform: "bluesky", name: "Bluesky", ok: true, problems: [] },
 			{ platform: "youtube", name: "YouTube", ok: true, problems: [] },
 			{ platform: "fake", name: "Fake", ok: true, problems: [] },
 		]);
-		expect(checkedPlatforms(off)).toEqual(["bluesky", "youtube"]);
+		expect(checkedPlatforms(off)).toEqual(["linkedin", "bluesky", "youtube"]);
 	});
 });
 
@@ -181,5 +187,36 @@ describe("YouTube limits", () => {
 				checkVideoForPlatform(on, { ...FITS, container }, "youtube")?.ok,
 			).toBe(true);
 		}
+	});
+});
+
+describe("LinkedIn limits", () => {
+	it("gives too long for a 31-minute video and ok for a 40 MB mp4", () => {
+		expect(
+			checkVideoForPlatform(
+				on,
+				{ ...FITS, durationSeconds: 31 * 60 },
+				"linkedin",
+			)?.problems,
+		).toEqual([
+			{ code: "too_long", message: expect.stringContaining("Too long") },
+		]);
+		expect(
+			checkVideoForPlatform(
+				on,
+				{ ...FITS, sizeBytes: 40_000_000, durationSeconds: 40 },
+				"linkedin",
+			),
+		).toEqual({ ok: true, problems: [] });
+	});
+
+	it("rejects a 2-second video and a mov", () => {
+		expect(
+			checkVideoForPlatform(on, { ...FITS, durationSeconds: 2 }, "linkedin")
+				?.ok,
+		).toBe(false);
+		expect(
+			checkVideoForPlatform(on, { ...FITS, container: "mov" }, "linkedin")?.ok,
+		).toBe(false);
 	});
 });

@@ -4,6 +4,7 @@ import { blueskyAdapter } from "./providers/bluesky/adapter";
 import { fakeAdapter } from "./providers/fake/adapter";
 import { isFakeEnabled } from "./providers/fake/enabled";
 import { fakeBufferAdapter } from "./providers/fake-buffer/adapter";
+import { linkedinAdapter } from "./providers/linkedin/adapter";
 import { youtubeAdapter } from "./providers/youtube/adapter";
 
 export class UnknownProviderError extends Error {
@@ -37,6 +38,7 @@ function adapters(env: Env): ProviderAdapter[] {
 		// One line per provider module goes here.
 		blueskyAdapter,
 		youtubeAdapter,
+		linkedinAdapter,
 		...(isFakeEnabled(env) ? [fakeAdapter, fakeBufferAdapter] : []),
 	];
 }
