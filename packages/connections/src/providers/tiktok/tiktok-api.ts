@@ -14,6 +14,10 @@ export const REVOKE_URL = "https://open.tiktokapis.com/v2/oauth/revoke/";
 export const USER_INFO_URL = "https://open.tiktokapis.com/v2/user/info/";
 export const CREATOR_INFO_URL =
 	"https://open.tiktokapis.com/v2/post/publish/creator_info/query/";
+export const INIT_URL =
+	"https://open.tiktokapis.com/v2/post/publish/video/init/";
+export const STATUS_URL =
+	"https://open.tiktokapis.com/v2/post/publish/status/fetch/";
 
 /** The only hosts a call may reach. Every URL in this folder is a fixed constant; this is a second guard. */
 const TIKTOK_HOSTS = new Set(["www.tiktok.com", "open.tiktokapis.com"]);

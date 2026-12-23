@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AdapterCtx, Cred } from "../../contract/types";
-import { PermanentError, type TypedError } from "../../errors";
+import { PermanentError, RetryableError, type TypedError } from "../../errors";
 import type { TikTokSecret } from "./secret";
 import {
 	bearerAuthorization,
@@ -71,10 +71,24 @@ export function creatorInfoErrorOf(
 	});
 }
 
-/** One `creator_info` call. Throws a typed error when the creator cannot post. */
+const SECONDS_PER_DAY = 86_400;
+
+/** Seconds from `now` to the next midnight UTC (at least 1). */
+export function secondsUntilMidnightUtc(now: Date): number {
+	const seconds =
+		now.getUTCHours() * 3600 + now.getUTCMinutes() * 60 + now.getUTCSeconds();
+	return Math.max(1, SECONDS_PER_DAY - seconds);
+}
+
+/**
+ * One `creator_info` call. Throws a typed error when the creator cannot post. With `activeUserCapWaits` (publish),
+ * the app's daily cap of posting users is a `RetryableError` that waits until midnight UTC, with an operator log;
+ * the composer keeps it a `PermanentError`.
+ */
 export async function queryCreatorInfo(
 	ctx: AdapterCtx,
 	cred: Cred<TikTokSecret>,
+	options: { activeUserCapWaits?: boolean } = {},
 ): Promise<CreatorInfo> {
 	const answer = await callTikTok(
 		ctx,
@@ -88,7 +102,17 @@ export async function queryCreatorInfo(
 			body: "{}",
 		},
 		CreatorInfoAnswer,
-		(response, reason) => creatorInfoErrorOf(ctx, response, reason),
+		(response, reason) => {
+			if (options.activeUserCapWaits && reason === "reached_active_user_cap") {
+				ctx.log("tiktok_active_user_cap", { status: response.status });
+				return new RetryableError({
+					message:
+						"TikTok's daily limit of posting users for this app is reached.",
+					retryAfterSeconds: secondsUntilMidnightUtc(ctx.now()),
+				});
+			}
+			return creatorInfoErrorOf(ctx, response, reason);
+		},
 	);
 	return answer.data;
 }

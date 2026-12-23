@@ -1,7 +1,9 @@
 import {
 	AUTH_URL,
 	CREATOR_INFO_URL,
+	INIT_URL,
 	REVOKE_URL,
+	STATUS_URL,
 	TOKEN_URL,
 	USER_INFO_URL,
 } from "./tiktok-api";
@@ -30,6 +32,25 @@ export const FAKE_REFRESH_EXPIRES_IN = 15_552_000;
 const GRANTED_SCOPES =
 	"user.info.basic,user.info.stats,video.publish,video.list";
 
+export const FAKE_PUBLISH_ID = "v_pub_file~v2-1.7000000000000000001";
+export const FAKE_UPLOAD_TOKEN = "fake-upload-token-secret";
+export const FAKE_UPLOAD_URL = `https://open-upload.tiktokapis.com/video/?upload_id=fake-upload-1&upload_token=${FAKE_UPLOAD_TOKEN}`;
+
+export type FakeTikTokPublishOptions = {
+	/** Answer the init call with this status and API error code. */
+	initFailure?: { status: number; code?: string };
+	/** Throw a network error on the init call. */
+	initNetworkError?: boolean;
+	/** The `upload_url` of the init answer. */
+	uploadUrl?: string;
+	/** Statuses of chunk uploads, by chunk number: each call takes the next one (a number is an answer status), then the chunk is stored. */
+	chunkStatuses?: Record<number, number[]>;
+	/** Answers of the status calls in order; the last one repeats. Default: one `PUBLISH_COMPLETE`. */
+	statuses?: Array<{ status: string; fail_reason?: string }>;
+	/** Answer every status call with this HTTP status. */
+	statusFailure?: { status: number; code?: string };
+};
+
 export type FakeTikTokOptions = {
 	/** The account of any access token the fake did not issue (a stored credential of a test). */
 	otherTokens?: FakeTikTokAccount;
@@ -49,6 +70,8 @@ export type FakeTikTokOptions = {
 	revokeFailure?: { status: number; error?: string };
 	/** Answer the user info call with a redirect. */
 	userInfoRedirect?: boolean;
+	/** The Direct Post calls: init, chunk upload and status. */
+	publish?: FakeTikTokPublishOptions;
 };
 
 export type FakeTikTokCall = {
@@ -57,6 +80,15 @@ export type FakeTikTokCall = {
 	method: string;
 	authorization: string | null;
 	body: URLSearchParams | null;
+	/** The parsed body of a JSON call. */
+	json: unknown;
+	/** A chunk upload: its headers and bytes. */
+	chunk: {
+		contentRange: string | null;
+		contentLength: string | null;
+		contentType: string | null;
+		bytes: Uint8Array;
+	} | null;
 };
 
 export type FakeTikTok = {
@@ -68,6 +100,10 @@ export type FakeTikTok = {
 	stateOf(location: string): string;
 	/** Refresh tokens that can still be used. */
 	liveRefreshTokens(): string[];
+	/** The bytes stored by chunk uploads, in order. */
+	uploaded(): Uint8Array;
+	/** How many init calls the fake saw. */
+	initCount(): number;
 };
 
 const json = (body: unknown, status = 200) =>
@@ -90,6 +126,16 @@ export function createFakeTikTok(options: FakeTikTokOptions = {}): FakeTikTok {
 		Object.entries(options.refreshTokens ?? {}),
 	);
 	let counter = 0;
+	const stored: Uint8Array[] = [];
+	let storedBytes = 0;
+	let statusCalls = 0;
+	const starts: number[] = [];
+	const chunkAnswers = new Map<number, number[]>(
+		Object.entries(options.publish?.chunkStatuses ?? {}).map(([n, list]) => [
+			Number(n),
+			[...list],
+		]),
+	);
 
 	function issue(account: FakeTikTokAccount) {
 		counter += 1;
@@ -152,12 +198,97 @@ export function createFakeTikTok(options: FakeTikTokOptions = {}): FakeTikTok {
 		const request = new Request(input, init);
 		const [url = request.url, search = ""] = request.url.split("?");
 		const authorization = request.headers.get("authorization");
+		const isUpload = request.method === "PUT";
 		const text = request.method === "POST" ? await request.text() : "";
+		const chunkBytes = isUpload
+			? new Uint8Array(await request.arrayBuffer())
+			: null;
 		const isForm = request.headers
 			.get("content-type")
 			?.startsWith("application/x-www-form-urlencoded");
 		const body = isForm ? new URLSearchParams(text) : null;
-		calls.push({ url, search, method: request.method, authorization, body });
+		let parsedJson: unknown = null;
+		if (!isForm && text) {
+			try {
+				parsedJson = JSON.parse(text);
+			} catch {
+				parsedJson = null;
+			}
+		}
+		calls.push({
+			url,
+			search,
+			method: request.method,
+			authorization,
+			body,
+			json: parsedJson,
+			chunk: chunkBytes
+				? {
+						contentRange: request.headers.get("content-range"),
+						contentLength: request.headers.get("content-length"),
+						contentType: request.headers.get("content-type"),
+						bytes: chunkBytes,
+					}
+				: null,
+		});
+		const post = options.publish ?? {};
+		if (url === INIT_URL) {
+			if (post.initNetworkError) throw new TypeError("network down");
+			if (post.initFailure) {
+				return json(
+					{
+						data: {},
+						error: { ...OK, code: post.initFailure.code ?? "internal_error" },
+					},
+					post.initFailure.status,
+				);
+			}
+			if (!accountOf(authorization)) return invalidToken();
+			return json({
+				data: {
+					publish_id: FAKE_PUBLISH_ID,
+					upload_url: post.uploadUrl ?? FAKE_UPLOAD_URL,
+				},
+				error: OK,
+			});
+		}
+		if (url === "https://open-upload.tiktokapis.com/video/" && chunkBytes) {
+			const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(
+				request.headers.get("content-range") ?? "",
+			);
+			if (!match) return new Response("bad range", { status: 400 });
+			const first = Number(match[1]);
+			const last = Number(match[2]);
+			const total = Number(match[3]);
+			if (!starts.includes(first)) starts.push(first);
+			const number = starts.indexOf(first) + 1;
+			const forced = chunkAnswers.get(number)?.shift();
+			if (forced !== undefined && forced !== 0) {
+				return new Response("", { status: forced });
+			}
+			if (first !== storedBytes || last - first + 1 !== chunkBytes.byteLength) {
+				return new Response("out of order", { status: 416 });
+			}
+			stored.push(chunkBytes);
+			storedBytes += chunkBytes.byteLength;
+			return new Response("", { status: last + 1 === total ? 201 : 206 });
+		}
+		if (url === STATUS_URL) {
+			if (post.statusFailure) {
+				return json(
+					{
+						data: {},
+						error: { ...OK, code: post.statusFailure.code ?? "internal_error" },
+					},
+					post.statusFailure.status,
+				);
+			}
+			if (!accountOf(authorization)) return invalidToken();
+			const list = post.statuses ?? [{ status: "PUBLISH_COMPLETE" }];
+			const next = list[Math.min(statusCalls, list.length - 1)];
+			statusCalls += 1;
+			return json({ data: next, error: OK });
+		}
 		if (url === TOKEN_URL && body) return token(body);
 		if (url === USER_INFO_URL) {
 			if (options.userInfoRedirect) {
@@ -243,5 +374,15 @@ export function createFakeTikTok(options: FakeTikTokOptions = {}): FakeTikTok {
 			return url.searchParams.get("state") ?? "";
 		},
 		liveRefreshTokens: () => [...refreshTokens.keys()],
+		uploaded() {
+			const all = new Uint8Array(storedBytes);
+			let at = 0;
+			for (const part of stored) {
+				all.set(part, at);
+				at += part.byteLength;
+			}
+			return all;
+		},
+		initCount: () => calls.filter((call) => call.url === INIT_URL).length,
 	};
 }

@@ -28,16 +28,12 @@ const options = {
 	cred: tiktokCred(),
 	channel: tiktokChannel,
 	publishInput: tiktokPublishInput(),
-	// listAccounts reads the saved secret and calls nothing, so it has no failure to map. publish is an interim stub: ticket 05 maps errors per step.
+	// listAccounts reads the saved secret and calls nothing, so it has no failure to map. publish maps errors per step (publish.test.ts): its early steps are reads, so the kit's "network error is UnknownOutcome" does not fit.
 	skipErrorMapping: ["publish", "listAccounts"],
 } satisfies Parameters<typeof adapterKitCases<typeof TikTokSecret>>[1];
 
 describe("adapter kit: tiktok", () => {
-	// Ticket 05 removes this filter with the interim publish.
-	const cases = adapterKitCases(tiktokAdapter, options).filter(
-		(kitCase) => kitCase.name !== "publish returns an externalPostId",
-	);
-	for (const kitCase of cases) {
+	for (const kitCase of adapterKitCases(tiktokAdapter, options)) {
 		it(kitCase.name, kitCase.run);
 	}
 });
@@ -88,15 +84,6 @@ describe("shell", () => {
 			captionMaxLength: 2200,
 		});
 		expect(TIKTOK_VIDEO_RULES.captionMaxLength).toBe(2200);
-	});
-
-	it("says posting is not available yet", async () => {
-		await expect(
-			tiktokAdapter.publish(tiktokCtx(), tiktokPublishInput(), tiktokCred()),
-		).rejects.toMatchObject({
-			name: "PermanentError",
-			userMessage: "TikTok posting is not available yet.",
-		});
 	});
 
 	it("lists the one account from the saved secret with no call", async () => {

@@ -104,8 +104,68 @@ export function tiktokPublishInput(
 		channel: tiktokChannel,
 		video: fakeVideoSource(),
 		caption: "hello",
-		options: {},
+		options: { privacy: "SELF_ONLY" },
 		idempotencyKey: key,
 		...overrides,
 	};
+}
+
+export type RecordedPublish = {
+	ctx: PublishCtx;
+	/** Names of the steps that ran (not the ones replayed from `saved`). */
+	ran: string[];
+	sleeps: Array<{ name: string; seconds: number }>;
+	logs: Array<{ event: string; fields: unknown }>;
+	/** Step results as JSON text, by step name. Pass it to `recordingCtx` again to replay. */
+	saved: Map<string, string>;
+};
+
+/**
+ * A `PublishCtx` whose `step` saves each result by name as JSON (so a replay finds it and a result that is not plain
+ * data is caught) and whose `sleep` records the wait instead of waiting.
+ */
+export function recordingCtx(
+	overrides: Partial<PublishCtx> = {},
+	saved: Map<string, string> = new Map(),
+): RecordedPublish {
+	const ran: string[] = [];
+	const sleeps: RecordedPublish["sleeps"] = [];
+	const logs: RecordedPublish["logs"] = [];
+	const ctx = tiktokCtx({
+		step: async <T>(name: string, fn: () => Promise<T>) => {
+			const kept = saved.get(name);
+			if (kept !== undefined) return JSON.parse(kept) as T;
+			ran.push(name);
+			const result = await fn();
+			saved.set(name, JSON.stringify(result));
+			return JSON.parse(JSON.stringify(result)) as T;
+		},
+		sleep: async (name, seconds) => {
+			sleeps.push({ name, seconds });
+		},
+		log: (event, fields) => {
+			logs.push({ event, fields });
+		},
+		...overrides,
+	});
+	return { ctx, ran, sleeps, logs, saved };
+}
+
+/** `size` bytes that differ from place to place, so a wrong slice shows. */
+export function patternBytes(size: number): Uint8Array {
+	const block = 4096;
+	const base = new Uint8Array(block);
+	for (let i = 0; i < block; i++) base[i] = (i * 31 + 7) & 255;
+	const bytes = new Uint8Array(size);
+	for (let at = 0; at < size; at += block) {
+		bytes.set(base.subarray(0, Math.min(block, size - at)), at);
+		bytes[at] = (at / block) & 255;
+		if (at + 1 < size) bytes[at + 1] = ((at / block) >> 8) & 255;
+	}
+	return bytes;
+}
+
+/** True when both arrays hold the same bytes (a fast check for large arrays). */
+export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+	return a.byteLength === b.byteLength && Buffer.compare(a, b) === 0;
 }
