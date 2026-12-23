@@ -56,6 +56,34 @@ export type InsightsChannel = {
 	lastSyncAt: string | null;
 };
 
+/** One published post of the range, newest first. A missing number is null, never 0. */
+export type InsightsPost = {
+	postId: string;
+	channelId: string;
+	caption: string;
+	/** ISO time. */
+	publishedAt: string;
+	/** The day it was published in the browser's time zone, `YYYY-MM-DD`. */
+	publishDay: string;
+	externalUrl: string | null;
+	publishedVia: "api" | "buffer";
+	/** True when a reading exists; a Buffer post never has one. */
+	hasReading: boolean;
+	views: number | null;
+	likes: number | null;
+	comments: number | null;
+};
+
+/**
+ * One day of the chart. `views` is the sum of the latest views of the direct posts published that
+ * day: 0 with no post, null when posts exist but none has a views number.
+ */
+export type InsightsDay = {
+	day: string;
+	posts: number;
+	views: number | null;
+};
+
 export type InsightsDeps = {
 	env: Env;
 	adapterOf?: typeof getAdapter;
@@ -63,8 +91,11 @@ export type InsightsDeps = {
 
 export type InsightsResult = {
 	rangeDays: RangeDays;
-	/** Filled by the By post ticket. */
-	posts: never[];
+	/** The offset the days were cut with, minutes east of UTC. */
+	tzOffsetMinutes: number;
+	posts: InsightsPost[];
+	/** One entry for each day from the day of the range start to today, oldest first. */
+	days: InsightsDay[];
 	tiles: InsightsTile[];
 	channels: InsightsChannel[];
 	/** The time the numbers were read, ISO. "Last sync" ages are measured against it. */
@@ -113,6 +144,61 @@ export async function listLatestPostReadings(
 	return map;
 }
 
+const MINUTE_MS = 60_000;
+
+/** A link from a vendor is kept only when it is an http or https address. */
+export function webUrlOrNull(value: string | null): string | null {
+	if (value === null) return null;
+	try {
+		const { protocol } = new URL(value);
+		return protocol === "http:" || protocol === "https:" ? value : null;
+	} catch {
+		return null;
+	}
+}
+
+/** The `YYYY-MM-DD` day of a time in the zone `offsetMinutes` east of UTC. */
+export function localDayOf(timeMs: number, offsetMinutes: number): string {
+	return new Date(timeMs + offsetMinutes * MINUTE_MS)
+		.toISOString()
+		.slice(0, 10);
+}
+
+function buildDays(args: {
+	posts: PublishedPost[];
+	isDirect: (post: PublishedPost) => boolean;
+	readings: Map<string, Counts>;
+	rangeStartMs: number;
+	nowMs: number;
+	offset: number;
+}): InsightsDay[] {
+	const byDay = new Map<string, InsightsDay>();
+	const first = Math.floor(
+		(args.rangeStartMs + args.offset * MINUTE_MS) / DAY_MS,
+	);
+	const last = Math.floor((args.nowMs + args.offset * MINUTE_MS) / DAY_MS);
+	for (let day = first; day <= last; day++) {
+		const key = new Date(day * DAY_MS).toISOString().slice(0, 10);
+		byDay.set(key, { day: key, posts: 0, views: 0 });
+	}
+	const hasViews = new Set<string>();
+	for (const post of args.posts) {
+		if (!args.isDirect(post)) continue;
+		const key = localDayOf(post.publishedAt.getTime(), args.offset);
+		const entry = byDay.get(key);
+		if (!entry) continue;
+		entry.posts += 1;
+		const views = args.readings.get(post.postId)?.views ?? null;
+		if (views === null) continue;
+		hasViews.add(key);
+		entry.views = (entry.views ?? 0) + views;
+	}
+	for (const entry of byDay.values()) {
+		if (entry.posts > 0 && !hasViews.has(entry.day)) entry.views = null;
+	}
+	return [...byDay.values()];
+}
+
 function sumOf(values: (number | null)[]): number | null {
 	let total: number | null = null;
 	for (const value of values) {
@@ -133,7 +219,8 @@ export async function getInsights(
 	now: Date,
 	deps: InsightsDeps,
 ): Promise<InsightsResult> {
-	const { workspaceId, profile, rangeDays } = GetInsightsInput.parse(input);
+	const { workspaceId, profile, rangeDays, tzOffsetMinutes } =
+		GetInsightsInput.parse(input);
 	if (profile !== "all") await assertProfileInWorkspace(workspaceId, profile);
 	const channels = await listChannels(
 		workspaceId,
@@ -181,7 +268,32 @@ export async function getInsights(
 	});
 	return {
 		rangeDays,
-		posts: [],
+		tzOffsetMinutes,
+		posts: current.map((post): InsightsPost => {
+			const direct = isDirect(post);
+			const reading = direct ? readings.get(post.postId) : undefined;
+			return {
+				postId: post.postId,
+				channelId: post.channelId,
+				caption: post.caption,
+				publishedAt: post.publishedAt.toISOString(),
+				publishDay: localDayOf(post.publishedAt.getTime(), tzOffsetMinutes),
+				externalUrl: webUrlOrNull(post.externalUrl),
+				publishedVia: direct ? "api" : "buffer",
+				hasReading: reading !== undefined,
+				views: reading?.views ?? null,
+				likes: reading?.likes ?? null,
+				comments: reading?.comments ?? null,
+			};
+		}),
+		days: buildDays({
+			posts: current,
+			isDirect,
+			readings,
+			rangeStartMs: rangeStart,
+			nowMs: now.getTime(),
+			offset: tzOffsetMinutes,
+		}),
 		channels: channelRows,
 		generatedAt: now.toISOString(),
 		tiles: [

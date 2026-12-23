@@ -6,7 +6,7 @@ import { fakeChannel } from "@app/scheduler/testing";
 import { createTestUsers } from "@app/testing";
 import { createProfile, ProfileNotFoundError } from "@app/workspace";
 import { afterAll, describe, expect, it } from "vitest";
-import { getInsights, POSTS_PER_RANGE_CAP } from "./get-insights";
+import { getInsights, POSTS_PER_RANGE_CAP, webUrlOrNull } from "./get-insights";
 import { finishPostSample, insertPostSamples } from "./sample-store";
 
 const users = createTestUsers({
@@ -109,6 +109,7 @@ const ask = (
 		profile?: string;
 		rangeDays?: 7 | 30 | 90;
 		adapterOf?: typeof getAdapter;
+		tzOffsetMinutes?: number;
 	} = {},
 ) =>
 	getInsights(
@@ -116,7 +117,7 @@ const ask = (
 			workspaceId,
 			profile: extra.profile ?? "all",
 			rangeDays: extra.rangeDays ?? 30,
-			tzOffsetMinutes: 0,
+			tzOffsetMinutes: extra.tzOffsetMinutes ?? 0,
 		},
 		NOW,
 		{ env, adapterOf: extra.adapterOf },
@@ -492,5 +493,149 @@ describe("getInsights channel rows", () => {
 				ids(await ask(alice.workspaceId, { profile: cooking.id })),
 			).not.toContain(first.channel.id);
 		});
+	});
+});
+
+describe("getInsights posts and chart days", () => {
+	it("lists the range's posts newest first and sums the latest views by publish day", async () => {
+		const alice = await users.create("alice");
+		await users.inRequest(async () => {
+			const { channel } = await fakeChannel(alice.workspaceId);
+			const direct = await publish(alice.workspaceId, channel.id, 2, {
+				readings: [
+					{ at: daysAgo(1.9), reading: { views: 10, likes: 1, comments: 1 } },
+					{ at: daysAgo(1), reading: { views: 100, likes: 5, comments: 2 } },
+				],
+			});
+			await publish(alice.workspaceId, channel.id, 2.1, {
+				readings: [reading(40, null, null)],
+			});
+			await publish(alice.workspaceId, channel.id, 3, {
+				readings: [{ at: NOW, reading: null }],
+			});
+			await publish(alice.workspaceId, channel.id, 5);
+			const result = await ask(alice.workspaceId, { rangeDays: 7 });
+			expect(result.posts.map((p) => p.hasReading)).toEqual([
+				true,
+				true,
+				true,
+				false,
+			]);
+			expect(result.posts[0]).toMatchObject({
+				postId: direct,
+				views: 100,
+				likes: 5,
+				comments: 2,
+				publishedVia: "api",
+				publishDay: "2026-12-18",
+			});
+			expect(result.posts[2]).toMatchObject({ views: null, hasReading: true });
+			const days = Object.fromEntries(
+				result.days.map((d) => [d.day, [d.posts, d.views]]),
+			);
+			expect(days["2026-12-18"]).toEqual([2, 140]);
+			expect(days["2026-12-17"]).toEqual([1, null]);
+			expect(days["2026-12-15"]).toEqual([1, null]);
+			expect(days["2026-12-16"]).toEqual([0, 0]);
+			expect(result.days[0]?.day).toBe("2026-12-13");
+			expect(result.days.at(-1)?.day).toBe("2026-12-20");
+		});
+	});
+
+	it("puts a post published at 23:30 UTC on different days for two offsets", async () => {
+		const alice = await users.create("alice");
+		await users.inRequest(async () => {
+			const { channel } = await fakeChannel(alice.workspaceId);
+			await publish(alice.workspaceId, channel.id, 1.5 + 1 / 48, {
+				readings: [reading(7, 0, 0)],
+			});
+			const utc = await ask(alice.workspaceId, { rangeDays: 7 });
+			const east = await ask(alice.workspaceId, {
+				rangeDays: 7,
+				tzOffsetMinutes: 120,
+			});
+			const west = await ask(alice.workspaceId, {
+				rangeDays: 7,
+				tzOffsetMinutes: -300,
+			});
+			expect(utc.posts[0]?.publishedAt).toBe("2026-12-18T23:30:00.000Z");
+			expect(utc.posts[0]?.publishDay).toBe("2026-12-18");
+			expect(east.posts[0]?.publishDay).toBe("2026-12-19");
+			expect(west.posts[0]?.publishDay).toBe("2026-12-18");
+			expect(east.days.find((d) => d.posts > 0)?.day).toBe("2026-12-19");
+			expect(utc.days.find((d) => d.posts > 0)?.day).toBe("2026-12-18");
+			expect(east.tzOffsetMinutes).toBe(120);
+		});
+	});
+
+	it("keeps Buffer posts in the list without numbers and out of the chart", async () => {
+		const alice = await users.create("alice");
+		await users.inRequest(async () => {
+			const buffer = await fakeChannel(alice.workspaceId, {
+				publishVia: "buffer",
+			});
+			await publish(alice.workspaceId, buffer.channel.id, 1, {
+				via: "buffer",
+				readings: [reading(900, 90, 9)],
+			});
+			const result = await ask(alice.workspaceId);
+			expect(result.posts).toHaveLength(1);
+			expect(result.posts[0]).toMatchObject({
+				publishedVia: "buffer",
+				hasReading: false,
+				views: null,
+			});
+			expect(result.days.every((d) => d.posts === 0 && d.views === 0)).toBe(
+				true,
+			);
+		});
+	});
+
+	it("returns at most 1000 posts for a capped range", async () => {
+		const alice = await users.create("alice");
+		await users.inRequest(async () => {
+			const { channel } = await fakeChannel(alice.workspaceId);
+			await getDb().query(
+				`INSERT INTO post (workspace_id, channel_id, video_name, caption, scheduled_at, submission_id,
+					status, external_post_id, published_at, published_via)
+				SELECT $1, $2, 'clip.mp4', 'c', $3, gen_random_uuid(), 'published', 'e' || n, $3::timestamptz - n * interval '1 second', 'api'
+				FROM generate_series(1, $4::int) n`,
+				[alice.workspaceId, channel.id, daysAgo(1), POSTS_PER_RANGE_CAP + 5],
+			);
+			const result = await ask(alice.workspaceId);
+			expect(result.posts).toHaveLength(POSTS_PER_RANGE_CAP);
+			expect(result.capped).toBe(true);
+		});
+	});
+});
+
+describe("getInsights post rows, isolation and links", () => {
+	it("keeps another workspace's posts out and keeps only web links", async () => {
+		const alice = await users.create("alice");
+		const bob = await users.create("bob");
+		await users.inRequest(async () => {
+			const a = await fakeChannel(alice.workspaceId);
+			const b = await fakeChannel(bob.workspaceId);
+			await publish(alice.workspaceId, a.channel.id, 1);
+			await publish(bob.workspaceId, b.channel.id, 1, {
+				readings: [reading(5, 1, 1)],
+			});
+			const result = await ask(alice.workspaceId, { tzOffsetMinutes: 330 });
+			expect(result.posts).toHaveLength(1);
+			expect(result.posts[0]).toMatchObject({
+				hasReading: false,
+				views: null,
+				likes: null,
+				comments: null,
+			});
+			expect(result.days.reduce((n, d) => n + d.posts, 0)).toBe(1);
+			expect(result.days.find((d) => d.posts > 0)?.views).toBeNull();
+		});
+		expect(webUrlOrNull("https://example.test/p")).toBe(
+			"https://example.test/p",
+		);
+		expect(webUrlOrNull("javascript:alert(1)")).toBeNull();
+		expect(webUrlOrNull("not a url")).toBeNull();
+		expect(webUrlOrNull(null)).toBeNull();
 	});
 });

@@ -1,19 +1,20 @@
 import {
 	CAPPED_TEXT,
 	DEFAULT_RANGE_DAYS,
-	emptyRangeText,
 	RANGE_DAYS,
 	type RangeDays,
 	rangeAnnouncement,
 	rangeLabel,
 	scopeLine,
 } from "@app/insights/format";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "../../components/empty-state";
 import { ChannelTable } from "../../components/insights/channel-table";
+import { PostTable } from "../../components/insights/post-table";
 import { Tiles } from "../../components/insights/tiles";
+import { ViewsChart } from "../../components/insights/views-chart";
 import { LiveMessage, type PageMessage } from "../../components/result-message";
 import { ALL_PROFILES, InsightsSearch } from "../../lib/search-schema";
 import { getInsights } from "../../server/insights";
@@ -24,8 +25,8 @@ function browserOffsetMinutes(): number {
 	return -new Date().getTimezoneOffset();
 }
 
-function insightsKey(profile: string, rangeDays: RangeDays) {
-	return ["insights", profile, rangeDays] as const;
+function insightsKey(profile: string, rangeDays: RangeDays, offset: number) {
+	return ["insights", profile, rangeDays, offset] as const;
 }
 
 export const Route = createFileRoute("/_app/insights")({
@@ -44,7 +45,7 @@ export const Route = createFileRoute("/_app/insights")({
 			},
 		});
 		context.queryClient.setQueryData(
-			insightsKey(deps.profile, deps.range),
+			insightsKey(deps.profile, deps.range, data.tzOffsetMinutes),
 			data,
 		);
 		return data;
@@ -60,17 +61,17 @@ function InsightsPage() {
 	const profile = search.profile ?? ALL_PROFILES;
 	const range = search.range ?? DEFAULT_RANGE_DAYS;
 	const [message, setMessage] = useState<PageMessage | null>(null);
+	const [offset, setOffset] = useState(initial?.tzOffsetMinutes ?? 0);
+	useEffect(() => setOffset(browserOffsetMinutes()), []);
 	const { data } = useQuery({
-		queryKey: insightsKey(profile, range),
+		queryKey: insightsKey(profile, range, offset),
 		queryFn: () =>
 			getInsights({
-				data: {
-					profile,
-					rangeDays: range,
-					tzOffsetMinutes: browserOffsetMinutes(),
-				},
+				data: { profile, rangeDays: range, tzOffsetMinutes: offset },
 			}),
-		initialData: initial ?? undefined,
+		initialData:
+			initial && initial.tzOffsetMinutes === offset ? initial : undefined,
+		placeholderData: keepPreviousData,
 		enabled: initial !== null,
 		staleTime: 30_000,
 	});
@@ -143,23 +144,27 @@ function InsightsPage() {
 				</label>
 			</header>
 			<LiveMessage message={message} />
-			{noPosts ? (
-				<p className="mb-4 text-sm text-slate-600 dark:text-slate-400">
-					{emptyRangeText(profileLabel)}
-				</p>
-			) : null}
 			<Tiles tiles={data.tiles} rangeDays={data.rangeDays} />
 			{data.capped ? (
 				<p className="mt-3 text-xs text-slate-600 dark:text-slate-400">
 					{CAPPED_TEXT}
 				</p>
 			) : null}
+			{noPosts ? null : <ViewsChart days={data.days} />}
 			<ChannelTable
 				rows={data.channels}
 				profiles={profiles}
 				showProfile={profile === ALL_PROFILES}
 				rangeDays={data.rangeDays}
 				generatedAt={data.generatedAt}
+			/>
+			<PostTable
+				key={`${profile}-${range}`}
+				posts={data.posts}
+				channels={data.channels}
+				profiles={profiles}
+				showProfile={profile === ALL_PROFILES}
+				profileLabel={profileLabel}
 			/>
 		</>
 	);

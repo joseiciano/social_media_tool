@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+	barTitle,
 	changeText,
+	chartLabel,
+	dayLabel,
+	dayLabelWithYear,
 	emptyRangeText,
 	followersChangeText,
 	formatCount,
@@ -56,5 +60,36 @@ describe("format", () => {
 		expect(syncAgeText(0, 90_000)).toBe("1 min ago");
 		expect(syncAgeText(0, 3 * 3_600_000)).toBe("3 hours ago");
 		expect(syncAgeText(0, 2 * 86_400_000)).toBe("2 days ago");
+	});
+});
+
+describe("chart texts", () => {
+	it("names the peak day and value and points to the table", () => {
+		const label = chartLabel([
+			{ day: "2026-12-18", views: 40 },
+			{ day: "2026-12-19", views: 1200 },
+			{ day: "2026-12-20", views: null },
+		]);
+		expect(label).toContain("Dec 19, 2026");
+		expect(label).toContain("1,200 views");
+		expect(label).toContain("By post table");
+	});
+
+	it("says there are no views when no day has any", () => {
+		expect(chartLabel([{ day: "2026-12-18", views: null }])).toContain(
+			"No views yet",
+		);
+		expect(chartLabel([])).toContain("No views yet");
+	});
+
+	it("words days and bar titles", () => {
+		expect(dayLabel("2026-01-05")).toBe("Jan 5");
+		expect(dayLabelWithYear("2026-12-20")).toBe("Dec 20, 2026");
+		expect(barTitle({ day: "2026-12-20", posts: 1, views: 1 })).toBe(
+			"Dec 20: 1 view from 1 post",
+		);
+		expect(barTitle({ day: "2026-12-20", posts: 2, views: null })).toBe(
+			"Dec 20: 2 posts, no view data yet",
+		);
 	});
 });

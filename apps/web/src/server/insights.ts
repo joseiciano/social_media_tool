@@ -7,6 +7,8 @@ import { sessionMiddleware } from "../session-fn";
 
 export type {
 	InsightsChannel,
+	InsightsDay,
+	InsightsPost,
 	InsightsResult,
 	InsightsTile,
 } from "@app/insights";
