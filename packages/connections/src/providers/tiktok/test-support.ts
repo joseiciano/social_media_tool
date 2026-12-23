@@ -167,5 +167,7 @@ export function patternBytes(size: number): Uint8Array {
 
 /** True when both arrays hold the same bytes (a fast check for large arrays). */
 export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-	return a.byteLength === b.byteLength && Buffer.compare(a, b) === 0;
+	if (a.byteLength !== b.byteLength) return false;
+	for (let i = 0; i < a.byteLength; i++) if (a[i] !== b[i]) return false;
+	return true;
 }
