@@ -31,6 +31,8 @@ function trapTab(event: KeyboardEvent<HTMLDialogElement>) {
 
 const BASE_CLASS =
 	"fixed inset-0 m-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
+const FULL_ON_PHONE_CLASS =
+	"max-sm:m-0 max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0";
 const SIDE_CLASS =
 	"md:inset-y-0 md:right-0 md:left-auto md:mr-0 md:h-dvh md:max-h-none md:w-[28rem] md:max-w-none md:rounded-none md:border-y-0 md:border-r-0";
 
@@ -49,6 +51,8 @@ export function SidePanel(props: {
 	placement?: "side" | "center";
 	/** A wider dialog (the composer's two columns). Only with `placement="center"`. */
 	wide?: boolean;
+	/** Fills the screen under 640px (the Insights history dialogs). Only with `placement="center"`. */
+	fullOnPhone?: boolean;
 	fallbackFocus?: () => HTMLElement | null;
 }) {
 	const { open, onClose, fallbackFocus } = props;
@@ -87,7 +91,7 @@ export function SidePanel(props: {
 				onClose();
 			}}
 			onKeyDown={trapTab}
-			className={`${props.wide ? BASE_CLASS.replace("max-w-lg", "max-w-3xl") : BASE_CLASS} ${props.placement === "center" ? "" : SIDE_CLASS}`}
+			className={`${props.wide ? BASE_CLASS.replace("max-w-lg", "max-w-3xl") : BASE_CLASS} ${props.placement === "center" ? "" : SIDE_CLASS} ${props.fullOnPhone ? FULL_ON_PHONE_CLASS : ""}`}
 		>
 			<div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-700">
 				<h2 id={titleId} className="text-base font-semibold">

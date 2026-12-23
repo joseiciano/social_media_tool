@@ -1,4 +1,6 @@
+import type { PlatformId } from "@app/connections";
 import { z } from "zod";
+import type { SampleKey } from "./sync-plan";
 
 /** The ranges the Insights page offers, in days. */
 export const RANGE_DAYS = [7, 30, 90] as const;
@@ -178,4 +180,147 @@ export function barTitle(entry: {
 /** The name of the link to a post. */
 export function openOnText(platformName: string): string {
 	return `Open on ${platformName}`;
+}
+
+export const POST_HISTORY_TITLE = "Post history";
+export const ACCOUNT_HISTORY_TITLE = "Followers by day";
+export const NO_READINGS_TEXT = "No readings are planned for this post.";
+export const NO_FOLLOWER_DAYS_TEXT = "No follower counts have been read yet.";
+
+/** The age of a reading, as the Post history table names its rows. */
+export const SAMPLE_LABELS: Record<SampleKey, string> = {
+	"1h": "1 hour",
+	"24h": "1 day",
+	"7d": "7 days",
+	"30d": "30 days",
+};
+
+/** The row name: "1 hour after publishing". */
+export function sampleRowLabel(key: SampleKey): string {
+	return `${SAMPLE_LABELS[key]} after publishing`;
+}
+
+/** The text of a reading that has not been taken yet. `dueLabel` is the due time in the browser's zone. */
+export function dueText(dueLabel: string): string {
+	return `Due ${dueLabel}`;
+}
+
+/** Every `reason` a reading row can carry; a new one fails the build in `reasonText`. */
+export type ReadingReason =
+	| "reconnect_needed"
+	| "buffer"
+	| "long_wait"
+	| "rejected"
+	| "unavailable"
+	| "too_late"
+	| "no_data";
+
+const READING_REASONS: readonly string[] = [
+	"reconnect_needed",
+	"buffer",
+	"long_wait",
+	"rejected",
+	"unavailable",
+	"too_late",
+	"no_data",
+] satisfies ReadingReason[];
+
+function isReadingReason(reason: string): reason is ReadingReason {
+	return READING_REASONS.includes(reason);
+}
+
+/** The sentence for a reading with no numbers. X has its own wording for a long wait: its monthly budget. */
+export function reasonText(
+	reason: string | null,
+	platform: PlatformId,
+	platformName: string,
+): string {
+	if (reason === null || !isReadingReason(reason)) return "Not read.";
+	switch (reason) {
+		case "reconnect_needed":
+			return `Waiting for you to reconnect ${platformName}.`;
+		case "buffer":
+			return "Not read: this account posts through Buffer.";
+		case "long_wait":
+			return platform === "x"
+				? "Not read: this tool's X budget for the month was used up."
+				: `Not read: ${platformName} asked the tool to wait too long.`;
+		case "rejected":
+			return `Not read: ${platformName} refused the request.`;
+		case "unavailable":
+			return `Not read: ${platformName} did not answer.`;
+		case "too_late":
+			return "Not read: the account was not syncing at that time.";
+		case "no_data":
+			return `${platformName} gave no numbers for this post yet.`;
+		default: {
+			const unreachable: never = reason;
+			return unreachable;
+		}
+	}
+}
+
+type ReadingLike = {
+	state: "pending" | "blocked" | "done" | "skipped";
+	reason: string | null;
+};
+
+/**
+ * The one sentence of a reading row that has no numbers, or null when the row shows numbers.
+ * A `pending` row says when it is due.
+ */
+export function readingNote(
+	reading: ReadingLike,
+	platform: PlatformId,
+	platformName: string,
+	dueLabel: string,
+): string | null {
+	if (reading.state === "pending") return dueText(dueLabel);
+	if (reading.state === "done" && reading.reason === null) return null;
+	return reasonText(reading.reason, platform, platformName);
+}
+
+/** True when any reading has a watch figure: the post dialog then adds the three watch columns. */
+export function hasWatchFigures(
+	readings: readonly {
+		watchMinutes: number | null;
+		averageViewSeconds: number | null;
+		averageViewPercent: number | null;
+	}[],
+): boolean {
+	return readings.some(
+		(r) =>
+			r.watchMinutes !== null ||
+			r.averageViewSeconds !== null ||
+			r.averageViewPercent !== null,
+	);
+}
+
+/** A watch figure with at most one decimal; a missing one is a dash. */
+export function formatDecimal(value: number | null): string {
+	if (value === null) return NO_NUMBER;
+	return value.toLocaleString("en-US", { maximumFractionDigits: 1 });
+}
+
+/** The text alternative of the followers line: the first and last value. `days` is oldest first. */
+export function followersLineLabel(
+	days: readonly { day: string; followers: number | null }[],
+): string {
+	const known = days.filter((d) => d.followers !== null);
+	const first = known[0];
+	const last = known[known.length - 1];
+	if (!first || !last)
+		return "Line chart of followers by day. No follower counts yet.";
+	if (first === last) {
+		return `Line chart of followers by day. ${formatCount(last.followers)} ${last.followers === 1 ? "follower" : "followers"} on ${dayLabelWithYear(last.day)}.`;
+	}
+	return `Line chart of followers by day. From ${formatCount(first.followers)} on ${dayLabelWithYear(first.day)} to ${formatCount(last.followers)} on ${dayLabelWithYear(last.day)}. The table has every day.`;
+}
+
+/** The title of one point of the followers line. */
+export function followersPointTitle(entry: {
+	day: string;
+	followers: number | null;
+}): string {
+	return `${dayLabelWithYear(entry.day)}: ${formatCount(entry.followers)} ${entry.followers === 1 ? "follower" : "followers"}`;
 }

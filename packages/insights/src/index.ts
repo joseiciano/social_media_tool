@@ -20,6 +20,18 @@ export {
 	POSTS_PER_RANGE_CAP,
 } from "./get-insights";
 export {
+	CHANNEL_HISTORY_DAYS,
+	type ChannelHistory,
+	type ChannelHistoryDay,
+	GetChannelHistoryInput,
+	GetPostHistoryInput,
+	getChannelHistory,
+	getPostHistory,
+	HistoryNotFoundError,
+	type PostHistory,
+	type PostHistoryReading,
+} from "./history";
+export {
 	createPostMetricsJob,
 	POST_METRICS_JOB_TYPE,
 	PostMetricsPayload,

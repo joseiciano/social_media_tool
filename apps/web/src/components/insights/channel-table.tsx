@@ -11,8 +11,10 @@ import {
 	unavailableText,
 } from "@app/insights/format";
 import type { Profile } from "@app/workspace";
+import { useState } from "react";
 import type { InsightsChannel } from "../../server/insights";
 import { PlatformBadge } from "../channels/platform-badge";
+import { AccountHistoryDialog } from "./account-history-dialog";
 import { ProfileTag } from "./profile-tag";
 
 const HEAD = "px-4 py-2 font-medium";
@@ -29,6 +31,18 @@ function Count(props: { value: number | null }) {
 		);
 	}
 	return <>{formatCount(props.value)}</>;
+}
+
+function ChannelName(props: { row: InsightsChannel }) {
+	return (
+		<span className="flex items-center gap-2 whitespace-nowrap">
+			<PlatformBadge platform={props.row.platform} size="sm" />
+			{providerDisplayName(props.row.platform)}
+			<span className="text-slate-600 dark:text-slate-400">
+				{props.row.handle}
+			</span>
+		</span>
+	);
 }
 
 function sentenceOf(row: InsightsChannel): string {
@@ -51,6 +65,7 @@ export function ChannelTable(props: {
 	generatedAt: string;
 }) {
 	const nowMs = Date.parse(props.generatedAt);
+	const [historyChannelId, setHistoryChannelId] = useState<string | null>(null);
 	return (
 		<div className="mt-4 rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
 			<h2 id="insights-by-channel" className="px-4 pt-4 text-sm font-semibold">
@@ -114,13 +129,19 @@ export function ChannelTable(props: {
 										scope="row"
 										className={`${CELL} sticky left-0 bg-white text-left font-normal dark:bg-slate-900`}
 									>
-										<span className="flex items-center gap-2 whitespace-nowrap">
-											<PlatformBadge platform={row.platform} size="sm" />
-											{providerDisplayName(row.platform)}
-											<span className="text-slate-600 dark:text-slate-400">
-												{row.handle}
-											</span>
-										</span>
+										{row.kind === "numbers" ? (
+											<button
+												type="button"
+												aria-haspopup="dialog"
+												onClick={() => setHistoryChannelId(row.channelId)}
+												className="rounded hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+											>
+												<ChannelName row={row} />
+												<span className="sr-only">, show followers by day</span>
+											</button>
+										) : (
+											<ChannelName row={row} />
+										)}
 									</th>
 									{props.showProfile ? (
 										<td className={CELL}>
@@ -173,6 +194,10 @@ export function ChannelTable(props: {
 					</tbody>
 				</table>
 			</section>
+			<AccountHistoryDialog
+				channelId={historyChannelId}
+				onClose={() => setHistoryChannelId(null)}
+			/>
 		</div>
 	);
 }

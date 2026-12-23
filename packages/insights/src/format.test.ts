@@ -7,10 +7,16 @@ import {
 	dayLabelWithYear,
 	emptyRangeText,
 	followersChangeText,
+	followersLineLabel,
+	followersPointTitle,
 	formatCount,
+	hasWatchFigures,
 	NO_NUMBER,
 	rangeAnnouncement,
 	rangeLabel,
+	readingNote,
+	reasonText,
+	sampleRowLabel,
 	scopeLine,
 	syncAgeText,
 	unavailableText,
@@ -90,6 +96,97 @@ describe("chart texts", () => {
 		);
 		expect(barTitle({ day: "2026-12-20", posts: 2, views: null })).toBe(
 			"Dec 20: 2 posts, no view data yet",
+		);
+	});
+});
+
+describe("history texts", () => {
+	it("words every reason with the platform's name", () => {
+		expect(reasonText("reconnect_needed", "tiktok", "TikTok")).toBe(
+			"Waiting for you to reconnect TikTok.",
+		);
+		expect(reasonText("buffer", "tiktok", "TikTok")).toBe(
+			"Not read: this account posts through Buffer.",
+		);
+		expect(reasonText("long_wait", "youtube", "YouTube")).toBe(
+			"Not read: YouTube asked the tool to wait too long.",
+		);
+		expect(reasonText("rejected", "linkedin", "LinkedIn")).toBe(
+			"Not read: LinkedIn refused the request.",
+		);
+		expect(reasonText("unavailable", "bluesky", "Bluesky")).toBe(
+			"Not read: Bluesky did not answer.",
+		);
+		expect(reasonText("too_late", "tiktok", "TikTok")).toBe(
+			"Not read: the account was not syncing at that time.",
+		);
+		expect(reasonText("no_data", "tiktok", "TikTok")).toBe(
+			"TikTok gave no numbers for this post yet.",
+		);
+	});
+
+	it("uses the budget wording for a long wait on X", () => {
+		expect(reasonText("long_wait", "x", "X")).toBe(
+			"Not read: this tool's X budget for the month was used up.",
+		);
+	});
+
+	it("does not fail on a reason it does not know", () => {
+		expect(reasonText("new_reason", "tiktok", "TikTok")).toBe("Not read.");
+		expect(reasonText(null, "tiktok", "TikTok")).toBe("Not read.");
+	});
+
+	it("gives a sentence for a row with no numbers and none for a row with numbers", () => {
+		const args = ["tiktok", "TikTok", "Dec 24, 9:00 AM"] as const;
+		expect(readingNote({ state: "pending", reason: null }, ...args)).toBe(
+			"Due Dec 24, 9:00 AM",
+		);
+		expect(
+			readingNote({ state: "blocked", reason: "reconnect_needed" }, ...args),
+		).toBe("Waiting for you to reconnect TikTok.");
+		expect(readingNote({ state: "skipped", reason: "rejected" }, ...args)).toBe(
+			"Not read: TikTok refused the request.",
+		);
+		expect(readingNote({ state: "done", reason: "no_data" }, ...args)).toBe(
+			"TikTok gave no numbers for this post yet.",
+		);
+		expect(readingNote({ state: "done", reason: null }, ...args)).toBeNull();
+	});
+
+	it("names the row by the age after publishing", () => {
+		expect(sampleRowLabel("1h")).toBe("1 hour after publishing");
+		expect(sampleRowLabel("24h")).toBe("1 day after publishing");
+		expect(sampleRowLabel("7d")).toBe("7 days after publishing");
+		expect(sampleRowLabel("30d")).toBe("30 days after publishing");
+	});
+
+	it("adds watch columns only when a reading has a watch figure", () => {
+		const none = {
+			watchMinutes: null,
+			averageViewSeconds: null,
+			averageViewPercent: null,
+		};
+		expect(hasWatchFigures([none, none])).toBe(false);
+		expect(hasWatchFigures([none, { ...none, averageViewPercent: 0 }])).toBe(
+			true,
+		);
+	});
+
+	it("labels the followers line with its first and last value", () => {
+		const label = followersLineLabel([
+			{ day: "2026-12-01", followers: null },
+			{ day: "2026-12-02", followers: 1200 },
+			{ day: "2026-12-20", followers: 1350 },
+		]);
+		expect(label).toContain(
+			"From 1,200 on Dec 2, 2026 to 1,350 on Dec 20, 2026",
+		);
+		expect(followersLineLabel([])).toContain("No follower counts yet");
+		expect(followersLineLabel([{ day: "2026-12-02", followers: 1 }])).toContain(
+			"1 follower on Dec 2, 2026",
+		);
+		expect(followersPointTitle({ day: "2026-12-20", followers: 1350 })).toBe(
+			"Dec 20, 2026: 1,350 followers",
 		);
 	});
 });
