@@ -6,6 +6,11 @@ import {
 	RetryableError,
 	type TypedError,
 } from "../../errors";
+import {
+	DAILY_QUOTA_REASONS,
+	QUOTA_WAIT_MESSAGE,
+	secondsUntilPacificMidnight,
+} from "./quota";
 
 export const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 export const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -24,13 +29,10 @@ const GOOGLE_HOSTS = new Set([
 ]);
 
 const DEFAULT_RETRY_SECONDS = 60;
-const QUOTA_RETRY_SECONDS = 3600;
-const QUOTA_REASONS = new Set([
-	"quotaExceeded",
-	"dailyLimitExceeded",
+const RATE_LIMIT_RETRY_SECONDS = 3600;
+const RATE_LIMIT_REASONS = new Set([
 	"rateLimitExceeded",
 	"userRateLimitExceeded",
-	"uploadLimitExceeded",
 ]);
 
 export const SIGN_IN_FAILED =
@@ -106,12 +108,12 @@ export async function reasonOf(
 }
 
 /**
- * The typed error of a failed Google answer (CON-012). While `connecting`, a 401 or 403 is a
+ * The typed error of a failed Google answer (CON-012). A daily quota 403 waits until the next midnight Pacific time (CON-008). While `connecting`, a 401 or 403 is a
  * `PermanentError` (there is no saved sign-in to renew yet); on a saved sign-in it is `ReconnectNeededError`.
  */
 export async function typedErrorOfResponse(
 	response: Response,
-	options: { connecting: boolean },
+	options: { connecting: boolean; now?: Date },
 ): Promise<TypedError> {
 	const { status } = response;
 	if (status === 429) {
@@ -125,10 +127,17 @@ export async function typedErrorOfResponse(
 		return new RetryableError({ message: "Google had a server error." });
 	}
 	const reason = await reasonOf(response);
-	if (status === 403 && reason && QUOTA_REASONS.has(reason)) {
+	if (status === 403 && reason && DAILY_QUOTA_REASONS.has(reason)) {
 		return new RetryableError({
-			message: "Google says the daily quota is used up.",
-			retryAfterSeconds: retryAfterOf(response.headers) ?? QUOTA_RETRY_SECONDS,
+			message: QUOTA_WAIT_MESSAGE,
+			retryAfterSeconds: secondsUntilPacificMidnight(options.now ?? new Date()),
+		});
+	}
+	if (status === 403 && reason && RATE_LIMIT_REASONS.has(reason)) {
+		return new RetryableError({
+			message: "Google says the rate limit is reached.",
+			retryAfterSeconds:
+				retryAfterOf(response.headers) ?? RATE_LIMIT_RETRY_SECONDS,
 		});
 	}
 	if (status === 401 || status === 403) {
