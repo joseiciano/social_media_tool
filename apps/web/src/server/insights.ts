@@ -9,6 +9,7 @@ export type {
 	InsightsChannel,
 	InsightsDay,
 	InsightsPost,
+	InsightsProfile,
 	InsightsResult,
 	InsightsTile,
 } from "@app/insights";

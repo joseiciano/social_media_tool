@@ -162,7 +162,7 @@ test("the table scrolls inside its card and the page does not scroll sideways", 
 	);
 	expect(overflow).toBeLessThanOrEqual(0);
 	await expect(
-		page.getByRole("columnheader", { name: "Channel" }),
+		page.getByRole("columnheader", { name: "Channel", exact: true }),
 	).toBeVisible();
 });
 
