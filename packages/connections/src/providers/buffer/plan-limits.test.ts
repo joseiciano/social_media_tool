@@ -56,4 +56,25 @@ describe("planLimits", () => {
 		const { result } = run({ organizations: [ORGANIZATION_1] }, "org-9");
 		await expect(result).rejects.toMatchObject({ name: "PermanentError" });
 	});
+
+	it("refuses when Buffer gives the organization no limits", async () => {
+		const fake = createFakeBuffer({
+			knownAccessTokens: ["fake-access-0"],
+		});
+		const nullLimits: typeof fetch = async (input, init) => {
+			const response = await fake.fetch(input, init);
+			const body: { data?: { account?: { organizations?: object[] } } } =
+				await response.json();
+			for (const entry of body.data?.account?.organizations ?? []) {
+				Object.assign(entry, { limits: null });
+			}
+			return Response.json(body);
+		};
+		await expect(
+			testBufferAdapter.planLimits(
+				bufferCtx({ fetch: nullLimits }),
+				bufferCred({ secret: bufferSecret({ organizationId: "org-1" }) }),
+			),
+		).rejects.toMatchObject({ name: "PermanentError" });
+	});
 });

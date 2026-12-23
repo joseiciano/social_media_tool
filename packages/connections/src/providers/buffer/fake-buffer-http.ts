@@ -28,7 +28,7 @@ export const ORGANIZATION_2: FakeBufferOrganization = {
 	limits: { channels: 10 },
 };
 
-/** The channels the fake lists for an organization with no script: one of each of the four platforms. */
+/** The channels the fake lists for an organization with no script: one X and one YouTube channel. */
 export const DEFAULT_CHANNELS: BufferChannelRecord[] = [
 	{
 		id: "buffer-channel-x",
