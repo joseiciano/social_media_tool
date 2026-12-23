@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Cred, PublishCtx, PublishResult } from "../../contract/types";
 import { classifyError, PermanentError } from "../../errors";
 import { freshCredentialOf } from "../../publish-ctx";
-import { callBuffer } from "./buffer-api";
+import { callBuffer, hideSecrets, secretsOf } from "./buffer-api";
 import { setBufferPostStatus } from "./buffer-post-store";
 import { TOKEN_VALID_FOR_MS } from "./create-post";
 import type { BufferSecret } from "./secret";
@@ -74,7 +74,12 @@ export async function statusStep(
 	}
 	if (post.status === "error") {
 		await markRow(workspaceId, bufferPostId, "error");
-		const reason = post.error?.message?.trim();
+		const reason = hideSecrets(
+			post.error?.message ?? "",
+			secretsOf(ctx, fresh.secret.accessToken),
+		)
+			.trim()
+			.slice(0, 300);
 		throw new PermanentError({
 			message: "Buffer could not publish the post.",
 			userMessage: reason || "Buffer could not publish this post.",
