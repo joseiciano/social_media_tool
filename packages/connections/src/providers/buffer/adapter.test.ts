@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { createTestUsers } from "@app/testing";
+import { afterAll, describe, expect, it } from "vitest";
 import { adapterKitCases, failingFetch } from "../../../testing";
-import { BUFFER_PLATFORMS, NOT_AVAILABLE_YET } from "./create-buffer-adapter";
+import { BUFFER_PLATFORMS } from "./create-buffer-adapter";
 import { createFakeBuffer } from "./fake-buffer-http";
 import { BufferSecret } from "./secret";
 import {
@@ -10,12 +12,21 @@ import {
 	bufferEnv,
 	bufferPublishInput,
 	bufferSecret,
+	seedPublishTarget,
 	testBufferAdapter,
 	testDirectAdapters,
 } from "./test-support";
 import { joinVideoRules } from "./video-rules";
 
 const secret = bufferSecret();
+
+const users = createTestUsers({
+	DATABASE_URL: env.DATABASE_URL,
+	DB_WS_PROXY: env.DB_WS_PROXY,
+});
+afterAll(() => users.cleanup());
+
+const PUBLISH_CASE = "publish returns an externalPostId";
 
 const options = {
 	vendor: (scenario: { kind: string }) =>
@@ -32,16 +43,33 @@ const options = {
 	cred: bufferCred({ secret }),
 	channel: bufferChannel,
 	publishInput: bufferPublishInput(),
-	// publish is interim until ticket 04; its steps get a per-step error table then (a network error is a create only in "create").
+	// The kit calls every network error on publish a lost create. Only the step "create" is one: publish.test.ts has the per-step error table.
 	skipErrorMapping: ["publish"],
 } satisfies Parameters<typeof adapterKitCases<typeof BufferSecret>>[1];
 
 describe("adapter kit: buffer", () => {
 	for (const kitCase of adapterKitCases(testBufferAdapter, options)) {
-		// Ticket 04 removes this filter with the interim publish.
-		if (kitCase.name === "publish returns an externalPostId") continue;
+		if (kitCase.name === PUBLISH_CASE) continue;
 		it(kitCase.name, kitCase.run);
 	}
+
+	it(PUBLISH_CASE, async () => {
+		await users.inRequest(async () => {
+			const target = await seedPublishTarget(users);
+			const channel = {
+				...target.channel,
+				vendorChannelId: "buffer-channel-x",
+			};
+			const kitCase = adapterKitCases(testBufferAdapter, {
+				...options,
+				cred: { ...target.cred, secret },
+				channel,
+				publishInput: bufferPublishInput(undefined, { channel }),
+			}).find((candidate) => candidate.name === PUBLISH_CASE);
+			expect(kitCase).toBeDefined();
+			await kitCase?.run();
+		});
+	});
 });
 
 describe("adapter kit: buffer, post options for each platform", () => {
@@ -74,7 +102,7 @@ describe("adapter kit: buffer with a chosen organization", () => {
 		cred: bufferCred({ secret: { ...secret, organizationId: "org-1" } }),
 	} satisfies Parameters<typeof adapterKitCases<typeof BufferSecret>>[1];
 	for (const kitCase of adapterKitCases(testBufferAdapter, chosen)) {
-		if (kitCase.name === "publish returns an externalPostId") continue;
+		if (kitCase.name === PUBLISH_CASE) continue;
 		it(kitCase.name, kitCase.run);
 	}
 });
@@ -132,19 +160,6 @@ describe("shell", () => {
 			}
 		}
 		expect(() => testBufferAdapter.videoRules("linkedin")).toThrow();
-	});
-
-	it("does not publish yet", async () => {
-		await expect(
-			testBufferAdapter.publish(
-				bufferCtx(),
-				bufferPublishInput(),
-				bufferCred(),
-			),
-		).rejects.toMatchObject({
-			name: "PermanentError",
-			userMessage: NOT_AVAILABLE_YET,
-		});
 	});
 
 	it("needs an access token and a refresh token in the secret", () => {

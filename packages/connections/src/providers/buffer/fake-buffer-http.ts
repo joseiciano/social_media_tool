@@ -52,7 +52,25 @@ export const DEFAULT_CHANNELS: BufferChannelRecord[] = [
 	},
 ];
 
+export const FAKE_BUFFER_POST_ID = "buffer-post-1";
+export const FAKE_BUFFER_POST_LINK = "https://x.com/firstaccount/status/1";
+
+/** What `Post` answers for one poll. */
+export type FakePostAnswer = {
+	status: string;
+	externalLink?: string | null;
+	error?: { message: string } | null;
+	/** Answer `post: null`. */
+	missing?: boolean;
+};
+
 export type FakeBufferOptions = {
+	/** `createPost` answers this mutation error member instead of success. */
+	createError?: { typename: string; message: string };
+	/** The id `createPost` returns (default `FAKE_BUFFER_POST_ID`). */
+	createdPostId?: string;
+	/** The answers of the `Post` polls in order; the last one repeats. Default: one `sent` answer. */
+	postAnswers?: FakePostAnswer[];
 	/** The channels `Channels` returns, by organization id. An organization not listed gets `DEFAULT_CHANNELS`. */
 	channels?: Record<string, BufferChannelRecord[]>;
 	/** The organizations of the account (default: one). */
@@ -115,6 +133,7 @@ export function createFakeBuffer(options: FakeBufferOptions = {}): FakeBuffer {
 	const liveRefresh = new Set<string>(options.knownRefreshTokens ?? []);
 	const spentRefresh = new Set<string>();
 	let counter = 0;
+	let polls = 0;
 	let refreshes = 0;
 	let revoked = false;
 
@@ -248,6 +267,53 @@ export function createFakeBuffer(options: FakeBufferOptions = {}): FakeBuffer {
 			return json({
 				data: {
 					channels: options.channels?.[organizationId] ?? DEFAULT_CHANNELS,
+				},
+			});
+		}
+		if (operation === "CreatePost") {
+			if (options.createError) {
+				return json({
+					data: {
+						createPost: {
+							__typename: options.createError.typename,
+							message: options.createError.message,
+						},
+					},
+				});
+			}
+			return json({
+				data: {
+					createPost: {
+						__typename: "PostActionSuccess",
+						post: {
+							id: options.createdPostId ?? FAKE_BUFFER_POST_ID,
+							status: "sending",
+						},
+					},
+				},
+			});
+		}
+		if (operation === "Post") {
+			const answers: FakePostAnswer[] = options.postAnswers ?? [
+				{ status: "sent", externalLink: FAKE_BUFFER_POST_LINK },
+			];
+			const answer = answers[Math.min(polls, answers.length - 1)];
+			polls += 1;
+			if (!answer || answer.missing) return json({ data: { post: null } });
+			return json({
+				data: {
+					post: {
+						id:
+							variables?.input &&
+							typeof variables.input === "object" &&
+							"id" in variables.input
+								? variables.input.id
+								: null,
+						status: answer.status,
+						sentAt: answer.status === "sent" ? "2026-12-14T10:00:00Z" : null,
+						externalLink: answer.externalLink ?? null,
+						error: answer.error ?? null,
+					},
 				},
 			});
 		}
