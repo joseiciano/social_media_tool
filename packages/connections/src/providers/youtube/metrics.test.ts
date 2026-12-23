@@ -114,12 +114,20 @@ describe("fetchPostMetrics", () => {
 		},
 	);
 
-	it("refuses an answer it cannot read", async () => {
+	it("gives null for one unreadable count and keeps the rest", async () => {
 		const ctx = youtubeCtx({
 			fetch: (async () =>
 				Response.json({
-					items: [{ id: "a", statistics: { viewCount: "x" } }],
+					items: [{ id: "a", statistics: { viewCount: "x", likeCount: "4" } }],
 				})) as typeof fetch,
+		});
+		const [post] = await fetchPostMetrics(ctx, youtubeCred(), ["a"]);
+		expect([post?.views, post?.likes]).toEqual([null, 4]);
+	});
+
+	it("refuses an answer that is not JSON", async () => {
+		const ctx = youtubeCtx({
+			fetch: (async () => new Response("no")) as typeof fetch,
 		});
 		await expect(
 			fetchPostMetrics(ctx, youtubeCred(), ["a"]),

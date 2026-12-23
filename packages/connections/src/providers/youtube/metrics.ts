@@ -21,7 +21,8 @@ export const VIDEOS_LIST_MAX = 50;
 const Count = z
 	.union([z.string().regex(/^\d+$/), z.number().int().nonnegative()])
 	.transform(Number)
-	.optional();
+	.optional()
+	.catch(undefined);
 
 const VideosReply = z.object({
 	items: z
@@ -104,7 +105,6 @@ export async function fetchPostMetrics(
 			"id",
 			unique.slice(start, start + VIDEOS_LIST_MAX).join(","),
 		);
-		url.searchParams.set("maxResults", String(VIDEOS_LIST_MAX));
 		const response = await readList(ctx, url, cred.secret.accessToken);
 		const reply = await parseGoogle(response, VideosReply);
 		for (const item of reply.items ?? []) {
