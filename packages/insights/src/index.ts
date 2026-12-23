@@ -9,6 +9,8 @@ export {
 export {
 	GetInsightsInput,
 	getInsights,
+	type InsightsChannel,
+	type InsightsDeps,
 	type InsightsResult,
 	type InsightsTile,
 	listLatestPostReadings,

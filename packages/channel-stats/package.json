@@ -9,6 +9,7 @@
 		"typecheck": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
+		"@app/insights": "workspace:*",
 		"@app/scheduler": "workspace:*"
 	},
 	"devDependencies": {

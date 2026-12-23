@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "../../components/empty-state";
+import { ChannelTable } from "../../components/insights/channel-table";
 import { Tiles } from "../../components/insights/tiles";
 import { LiveMessage, type PageMessage } from "../../components/result-message";
 import { ALL_PROFILES, InsightsSearch } from "../../lib/search-schema";
@@ -153,6 +154,13 @@ function InsightsPage() {
 					{CAPPED_TEXT}
 				</p>
 			) : null}
+			<ChannelTable
+				rows={data.channels}
+				profiles={profiles}
+				showProfile={profile === ALL_PROFILES}
+				rangeDays={data.rangeDays}
+				generatedAt={data.generatedAt}
+			/>
 		</>
 	);
 }

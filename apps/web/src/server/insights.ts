@@ -1,10 +1,15 @@
+import { env } from "cloudflare:workers";
 import { GetInsightsInput, getInsights as getInsightsFor } from "@app/insights";
 import { createServerFn } from "@tanstack/react-start";
 import type { z } from "zod";
 import { withProfileErrors } from "../profile-errors";
 import { sessionMiddleware } from "../session-fn";
 
-export type { InsightsResult, InsightsTile } from "@app/insights";
+export type {
+	InsightsChannel,
+	InsightsResult,
+	InsightsTile,
+} from "@app/insights";
 
 const InsightsRequest = GetInsightsInput.omit({ workspaceId: true });
 
@@ -31,6 +36,10 @@ export const getInsights = createServerFn({ method: "GET" })
 	.validator(parse)
 	.handler(({ context, data }) =>
 		withProfileErrors(() =>
-			getInsightsFor({ ...data, workspaceId: context.session.workspaceId }),
+			getInsightsFor(
+				{ ...data, workspaceId: context.session.workspaceId },
+				new Date(),
+				{ env },
+			),
 		),
 	);
