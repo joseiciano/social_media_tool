@@ -11,6 +11,10 @@ export type SecretGroup = {
 export const providerSecretGroups: readonly SecretGroup[] = [
 	{ provider: "bluesky", keys: ["BLUESKY_CLIENT_PRIVATE_JWK"] },
 	{ provider: "youtube", keys: ["YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"] },
+	{
+		provider: "linkedin",
+		keys: ["LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"],
+	},
 ];
 
 function isSet(value: unknown): boolean {

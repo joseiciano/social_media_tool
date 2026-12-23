@@ -37,6 +37,10 @@ export const webEnvSchema = z.object({
 	YOUTUBE_CLIENT_SECRET: optionalVar(),
 	/** `1` when the Google project is in "Testing" status, where refresh tokens last 7 days. */
 	YOUTUBE_OAUTH_TESTING: optionalVar(),
+	/** The LinkedIn app client id. Set with `LINKEDIN_CLIENT_SECRET` or not at all. Same value on both Workers. */
+	LINKEDIN_CLIENT_ID: optionalVar(),
+	/** The LinkedIn app client secret. Same value on both Workers. */
+	LINKEDIN_CLIENT_SECRET: optionalVar(),
 	DEV_ROUTES: optionalVar(),
 	DB_WS_PROXY: optionalVar(),
 	MEDIA: r2Binding(),

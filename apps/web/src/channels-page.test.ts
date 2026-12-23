@@ -96,6 +96,7 @@ describe("buildChannelsPage", () => {
 				},
 			}),
 			expect.objectContaining({ id: "youtube", configured: true }),
+			expect.objectContaining({ id: "linkedin", configured: true }),
 			expect.objectContaining({ id: "fake", configured: true }),
 			expect.objectContaining({ id: "buffer", configured: true }),
 		]);
@@ -214,6 +215,7 @@ describe("buildChannelsPage", () => {
 		expect(page.providers.map((provider) => provider.id)).toEqual([
 			"bluesky",
 			"youtube",
+			"linkedin",
 		]);
 	});
 });

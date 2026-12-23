@@ -10,7 +10,11 @@ describe("provider registry", () => {
 		expect(getAdapter("fake", on).id).toBe("fake");
 		expect(listProviders(on).map((p) => p.id)).toContain("fake");
 		expect(() => getAdapter("fake", off)).toThrow(UnknownProviderError);
-		expect(listProviders(off).map((p) => p.id)).toEqual(["bluesky", "youtube"]);
+		expect(listProviders(off).map((p) => p.id)).toEqual([
+			"bluesky",
+			"youtube",
+			"linkedin",
+		]);
 		expect(() => getAdapter("fake", { ...env, DEV_ROUTES: "0" })).toThrow(
 			UnknownProviderError,
 		);
@@ -52,6 +56,14 @@ describe("provider registry", () => {
 				refreshes: true,
 			},
 			{
+				id: "linkedin",
+				displayName: "LinkedIn",
+				platforms: ["linkedin"],
+				configured: true,
+				revokes: false,
+				refreshes: false,
+			},
+			{
 				id: "fake",
 				displayName: "Fake",
 				platforms: ["fake"],
@@ -91,6 +103,18 @@ describe("provider registry", () => {
 		);
 		expect(youtube({ YOUTUBE_CLIENT_SECRET: "" })).toBe(false);
 		expect(youtube({})).toBe(true);
+	});
+
+	it("lists LinkedIn as not configured unless both secrets are set", () => {
+		const linkedin = (overrides: Partial<Env>) =>
+			listProviders({ ...off, ...overrides } as Env).find(
+				(entry) => entry.id === "linkedin",
+			)?.configured;
+		expect(
+			linkedin({ LINKEDIN_CLIENT_ID: "", LINKEDIN_CLIENT_SECRET: "" }),
+		).toBe(false);
+		expect(linkedin({ LINKEDIN_CLIENT_SECRET: "" })).toBe(false);
+		expect(linkedin({})).toBe(true);
 	});
 
 	it("throws for an unknown id", () => {

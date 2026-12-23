@@ -19,6 +19,8 @@ interface __BaseEnv_Env {
 	BLUESKY_CLIENT_PRIVATE_JWK: string;
 	YOUTUBE_CLIENT_ID: string;
 	YOUTUBE_CLIENT_SECRET: string;
+	LINKEDIN_CLIENT_ID: string;
+	LINKEDIN_CLIENT_SECRET: string;
 	JOBS: Service /* entrypoint DevTimers from app-jobs */;
 	NOOP_WORKFLOW: Workflow /* NoopWorkflow from app-jobs */;
 	ACCOUNT_DELETION_WORKFLOW: Workflow /* AccountDeletionWorkflow from app-jobs */;
@@ -37,7 +39,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "DEV_ROUTES" | "DATABASE_URL" | "DB_WS_PROXY" | "DIRECT_DATABASE_URL" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "TOKEN_ENCRYPTION_KEY" | "MEDIA_LINK_KEY" | "LEGAL_OPERATOR_NAME" | "LEGAL_CONTACT_EMAIL" | "BLUESKY_CLIENT_PRIVATE_JWK" | "YOUTUBE_CLIENT_ID" | "YOUTUBE_CLIENT_SECRET">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "DEV_ROUTES" | "DATABASE_URL" | "DB_WS_PROXY" | "DIRECT_DATABASE_URL" | "BETTER_AUTH_SECRET" | "BETTER_AUTH_URL" | "TOKEN_ENCRYPTION_KEY" | "MEDIA_LINK_KEY" | "LEGAL_OPERATOR_NAME" | "LEGAL_CONTACT_EMAIL" | "BLUESKY_CLIENT_PRIVATE_JWK" | "YOUTUBE_CLIENT_ID" | "YOUTUBE_CLIENT_SECRET" | "LINKEDIN_CLIENT_ID" | "LINKEDIN_CLIENT_SECRET">> {}
 }
 declare module "*.txt" {
 	const value: string;
