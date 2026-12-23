@@ -123,12 +123,18 @@ function retryAfterOf(headers: Headers): number {
 	return DEFAULT_RETRY_SECONDS;
 }
 
+/** A header value cut to a short, plain form before it is logged. */
+function plainHeader(value: string | null): string | null {
+	if (value === null) return null;
+	return /^[\w\s=;,."-]{0,200}$/.test(value) ? value : "other";
+}
+
 function rateLimited(ctx: AdapterCtx, response: Response): RetryableError {
 	ctx.log("buffer_rate_limited", {
 		status: response.status,
-		rateLimit: response.headers.get("ratelimit"),
-		rateLimitPolicy: response.headers.get("ratelimit-policy"),
-		retryAfter: response.headers.get("retry-after"),
+		rateLimit: plainHeader(response.headers.get("ratelimit")),
+		rateLimitPolicy: plainHeader(response.headers.get("ratelimit-policy")),
+		retryAfter: plainHeader(response.headers.get("retry-after")),
 	});
 	return new RetryableError({
 		message: "Buffer asked us to slow down.",
@@ -372,4 +378,4 @@ export async function callBuffer<T extends z.ZodType>(
 }
 
 /** A Buffer object id: one token with no spaces. An id is logged and stored, so free text is refused. */
-export const BufferId = z.string().regex(/^[\w.:-]{1,128}$/);
+export const BufferId = z.string().regex(/^[\w.:=+/-]{1,128}$/);
