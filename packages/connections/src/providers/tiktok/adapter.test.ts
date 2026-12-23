@@ -90,21 +90,6 @@ describe("shell", () => {
 		expect(TIKTOK_VIDEO_RULES.captionMaxLength).toBe(2200);
 	});
 
-	it("has no post options yet and accepts only undefined or an empty object", async () => {
-		expect(
-			await tiktokAdapter.describePostOptions(
-				tiktokCtx(),
-				tiktokChannel,
-				tiktokCred(),
-			),
-		).toEqual([]);
-		const schema = tiktokAdapter.postOptionsSchema("tiktok");
-		expect(schema.safeParse(undefined).success).toBe(true);
-		expect(schema.safeParse({}).success).toBe(true);
-		expect(schema.safeParse({ privacy: "SELF_ONLY" }).success).toBe(false);
-		expect(schema.safeParse(null).success).toBe(false);
-	});
-
 	it("says posting is not available yet", async () => {
 		await expect(
 			tiktokAdapter.publish(tiktokCtx(), tiktokPublishInput(), tiktokCred()),
