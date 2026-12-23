@@ -745,6 +745,17 @@ describe("public post id and url", () => {
 		});
 	});
 
+	it("gives the id but no url when the saved name is not a handle", async () => {
+		const t = setup({ publish: { publicIdsRaw: "[7123456789012345678]" } });
+		const cred = tiktokCred();
+		cred.secret.username = "My Name \u{1F600}";
+		const result = await publish(t.ctx, t.input, cred);
+		expect(result).toEqual({
+			externalPostId: "7123456789012345678",
+			url: null,
+		});
+	});
+
 	it("ignores an id that is not digits", async () => {
 		const t = setup({ publish: { publicIdsRaw: '["../evil"]' } });
 		expect((await t.publish()).url).toBeNull();
@@ -804,6 +815,28 @@ describe("init and status errors", () => {
 				expect(JSON.stringify(t.logs)).not.toContain("upload");
 			},
 		);
+
+		it("a 429 keeps the Retry-After seconds", async () => {
+			const t = setup(
+				{
+					publish: failure(429, "rate_limit_exceeded"),
+				},
+				10 * MIB,
+				{
+					fetch: (fake) => async (input, init) => {
+						const response = await fake.fetch(input, init);
+						return response.status === 429
+							? new Response(response.body, {
+									status: 429,
+									headers: { "retry-after": "120" },
+								})
+							: response;
+					},
+				},
+			);
+			const error = await failureOf(t.publish());
+			expect((error as RetryableError).retryAfterSeconds).toBe(120);
+		});
 
 		it("a 429 is retryable with 60 seconds", async () => {
 			const t = setup({ publish: failure(429, "rate_limit_exceeded") });

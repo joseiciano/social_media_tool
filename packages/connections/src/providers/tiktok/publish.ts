@@ -46,6 +46,13 @@ async function vendorCall<T>(
 	}
 }
 
+/** A TikTok handle holds letters, digits, dots and underscores; a display name used as a fallback does not make a link. */
+function postUrlOf(username: string, postId: string): string | null {
+	return /^[A-Za-z0-9._]{1,40}$/.test(username)
+		? `https://www.tiktok.com/@${username}/video/${postId}`
+		: null;
+}
+
 function invalidOptions(): PermanentError {
 	return new PermanentError({
 		message: "The TikTok post options are not valid.",
@@ -204,7 +211,7 @@ export async function publish(
 			return result.postId
 				? {
 						externalPostId: result.postId,
-						url: `https://www.tiktok.com/@${encodeURIComponent(cred.secret.username)}/video/${result.postId}`,
+						url: postUrlOf(cred.secret.username, result.postId),
 					}
 				: { externalPostId: `publish:${started.publishId}`, url: null };
 		}

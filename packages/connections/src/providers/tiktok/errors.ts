@@ -30,7 +30,7 @@ export function publishErrorOf(
 		});
 	}
 	if (reason === "reached_active_user_cap") {
-		ctx.log("tiktok_active_user_cap", { status: response.status });
+		ctx.log("tiktok_active_user_cap", { status: response.status, reason });
 		return new RetryableError({
 			message: "TikTok's daily limit of posting users for this app is reached.",
 			retryAfterSeconds: secondsUntilMidnightUtc(ctx.now()),
