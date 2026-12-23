@@ -17,7 +17,7 @@ Open items this check closes are marked **[open]**. Each one is a small fix in o
 
 1. Channels, choose YouTube, "Connect directly".
 2. Google asks which account and which channel. Choose the first channel and allow both permissions.
-3. Expect: one card with the channel's handle (`@...`, else the title) and name.
+3. Expect: one card with the channel's handle (`@...`; a channel with no custom URL shows its title, else its channel id) and name.
 4. Connect YouTube again and choose the other channel. Expect a second, separate card.
 5. Connect again and clear one permission on Google's screen. Expect "Allow both YouTube permissions (upload and view) to connect this channel." and no new card.
 
@@ -42,7 +42,7 @@ Open items this check closes are marked **[open]**. Each one is a small fix in o
 ## 5. Upload mechanics
 
 1. **[open] Content-Length from workerd.** Part bodies are sent as `PUT` with a `FixedLengthStream` body. No test can show that workerd sends the right `Content-Length` for it (Bluesky upload uses the same pattern). Publish a video larger than 8 MiB (more than one part). Expect every part to be accepted. If Google answers `400` or `411` on a part, or the part is sent chunked, report it: the fix is in `resumable.ts` `uploadPart`.
-2. **[open] Upload session host.** `assertSessionUri` accepts `www.googleapis.com` and `upload.googleapis.com`, https, a path under `/upload/`. Read the `Location` host Google returns (a Worker debug log of the host only; never log the whole URI, it is a capability). If Google returns another host, the publish fails at `start upload` with a not-allowed error: add that host to the list in `google.ts` and `resumable.ts`. Do not widen it to a pattern.
+2. **[open] Upload session host.** `assertSessionUri` accepts `www.googleapis.com` and `upload.googleapis.com`, https, a path under `/upload/`. Read the `Location` host Google returns (a Worker debug log of the host only; never log the whole URI, it is a capability). If Google returns another host, the publish fails at `start upload` with "The upload address from Google is not a Google upload address." (the check also fails on a port, user info or a path outside `/upload/`): add that host to the list in `google.ts` and `resumable.ts`. Do not widen it to a pattern.
 3. Resume: start a publish of the long file and stop the network for about 30 seconds in the middle (or restart the jobs Worker). Expect the upload to continue from the byte YouTube has and end with one video.
 
 ## 6. Read the statistics
