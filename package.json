@@ -1,0 +1,34 @@
+{
+	"name": "social-media-tool",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "scripts/dev.sh",
+		"build": "pnpm --filter @app/web build",
+		"preview": "pnpm --filter @app/web preview",
+		"typecheck": "tsc -p tsconfig.json && pnpm -r --if-present typecheck",
+		"lint": "biome check .",
+		"lint:fix": "biome check --write .",
+		"test": "vitest run",
+		"test:e2e": "pnpm --filter @app/web test:e2e",
+		"db:new": "scripts/db.sh new",
+		"db:migrate": "scripts/db.sh up",
+		"db:reset": "scripts/db.sh reset",
+		"timer": "scripts/timer.sh",
+		"account:delete-retry": "scripts/account-delete-retry.sh",
+		"deploy": "scripts/deploy.sh",
+		"tunnel": "cloudflared tunnel --url http://localhost:5173"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.10",
+		"@cloudflare/vite-plugin": "1.72.0",
+		"@cloudflare/vitest-plugin": "1.10.3",
+		"@vitest/coverage-istanbul": "5.1.2",
+		"auth": "1.7.29",
+		"dbmate": "2.38.2",
+		"typescript": "7.0.2",
+		"vite": "8.4.1",
+		"vitest": "5.1.2",
+		"wrangler": "4.171.0"
+	}
+}

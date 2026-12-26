@@ -1,0 +1,13 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"types": ["vite/client", "./worker-configuration.d.ts"]
+	},
+	"include": [
+		"src",
+		"e2e",
+		"playwright.config.ts",
+		"vite.config.ts",
+		"worker-configuration.d.ts"
+	]
+}

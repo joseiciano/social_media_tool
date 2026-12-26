@@ -1,0 +1,94 @@
+import {
+	describeSignInError,
+	RETRY_LATER_MESSAGE,
+	safeRedirect,
+} from "@app/auth";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { authClient } from "../auth-client";
+import { AuthCard } from "../components/auth-card";
+import { Notice } from "../components/notice";
+import { SignInForm } from "../components/sign-in-form";
+import { getResetEnabled } from "../reset-enabled";
+import {
+	SIGN_IN_NOTICES,
+	type SignInFieldErrors,
+	SignInSearch,
+	validateSignIn,
+} from "../sign-in-input";
+
+export const Route = createFileRoute("/sign-in")({
+	validateSearch: SignInSearch,
+	loader: () => getResetEnabled(),
+	component: SignInPage,
+});
+
+function SignInPage() {
+	const search = Route.useSearch();
+	const resetEnabled = Route.useLoaderData();
+	const [email, setEmail] = useState("");
+	const [password, setPassword] = useState("");
+	const [errors, setErrors] = useState<SignInFieldErrors>({});
+	const [formError, setFormError] = useState<string | null>(null);
+	const [pending, setPending] = useState(false);
+
+	async function submit() {
+		setFormError(null);
+		const checked = validateSignIn({ email: email.trim(), password });
+		if (!checked.ok) {
+			setErrors(checked.errors);
+			return;
+		}
+		setErrors({});
+		setPending(true);
+		try {
+			const { error } = await authClient.signIn.email({
+				email: checked.value.email,
+				password: checked.value.password,
+			});
+			if (error) {
+				setFormError(describeSignInError(error));
+				setPending(false);
+				return;
+			}
+			window.location.assign(
+				safeRedirect(search.redirect, window.location.origin),
+			);
+		} catch {
+			setFormError(RETRY_LATER_MESSAGE);
+			setPending(false);
+		}
+	}
+
+	return (
+		<AuthCard
+			title="Sign in"
+			footer={
+				<>
+					No account?{" "}
+					<Link
+						to="/sign-up"
+						className="font-medium text-indigo-700 underline dark:text-indigo-300"
+					>
+						Create one
+					</Link>
+				</>
+			}
+		>
+			{search.notice ? (
+				<Notice kind="ok">{SIGN_IN_NOTICES[search.notice]}</Notice>
+			) : null}
+			<SignInForm
+				email={email}
+				password={password}
+				errors={errors}
+				formError={formError}
+				pending={pending}
+				resetEnabled={resetEnabled}
+				onEmailChange={setEmail}
+				onPasswordChange={setPassword}
+				onSubmit={submit}
+			/>
+		</AuthCard>
+	);
+}

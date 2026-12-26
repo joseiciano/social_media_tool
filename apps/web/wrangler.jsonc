@@ -1,0 +1,98 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "app-web",
+	"main": "src/server.ts",
+	"compatibility_date": "2026-08-04",
+	"compatibility_flags": ["nodejs_compat"],
+	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "app-media" }],
+	"kv_namespaces": [
+		{ "binding": "HEARTBEAT_KV", "id": "00000000000000000000000000000000" }
+	],
+	"ratelimits": [
+		{
+			"name": "AUTH_IP_LIMIT",
+			"namespace_id": "1001",
+			"simple": { "limit": 10, "period": 60 }
+		},
+		{
+			"name": "SIGNIN_EMAIL_LIMIT",
+			"namespace_id": "1002",
+			"simple": { "limit": 5, "period": 60 }
+		}
+	],
+	"services": [
+		{ "binding": "JOBS", "service": "app-jobs", "entrypoint": "DevTimers" }
+	],
+	"workflows": [
+		{
+			"name": "noop-workflow",
+			"binding": "NOOP_WORKFLOW",
+			"class_name": "NoopWorkflow",
+			"script_name": "app-jobs",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		},
+		{
+			"name": "account-deletion",
+			"binding": "ACCOUNT_DELETION_WORKFLOW",
+			"class_name": "AccountDeletionWorkflow",
+			"script_name": "app-jobs",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		},
+		{
+			"name": "credential-release",
+			"binding": "CREDENTIAL_RELEASE_WORKFLOW",
+			"class_name": "CredentialReleaseWorkflow",
+			"script_name": "app-jobs",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		},
+		{
+			"name": "credential-expiry",
+			"binding": "CREDENTIAL_EXPIRY_WORKFLOW",
+			"class_name": "CredentialExpiryWorkflow",
+			"script_name": "app-jobs",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		},
+		{
+			"name": "publish-post",
+			"binding": "PUBLISH_POST_WORKFLOW",
+			"class_name": "PublishPostWorkflow",
+			"script_name": "app-jobs",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		},
+		{
+			"name": "channel-metrics",
+			"binding": "CHANNEL_METRICS_WORKFLOW",
+			"class_name": "ChannelMetricsWorkflow",
+			"script_name": "app-jobs",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		},
+		{
+			"name": "post-metrics",
+			"binding": "POST_METRICS_WORKFLOW",
+			"class_name": "PostMetricsWorkflow",
+			"script_name": "app-jobs",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		}
+	]
+}

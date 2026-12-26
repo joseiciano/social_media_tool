@@ -1,0 +1,24 @@
+{
+	"name": "@app/insights",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./format": "./src/format.ts",
+		"./registrations": "./src/registrations.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@app/connections": "workspace:*",
+		"@app/db": "workspace:*",
+		"@app/jobs": "workspace:*",
+		"@app/scheduler": "workspace:*",
+		"@app/workspace": "workspace:*",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@app/testing": "workspace:*"
+	}
+}

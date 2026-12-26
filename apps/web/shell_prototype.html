@@ -1,0 +1,1109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheduler prototype</title>
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<style>
+  body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  :focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+
+  /* Dark theme (prototype): remaps the light utility classes in use. The real build uses Tailwind dark: variants. */
+  html.dark { color-scheme: dark; }
+  html.dark :focus-visible { outline-color: #a5b4fc; }
+  html.dark body, html.dark .bg-slate-50 { background-color: #0b1220; }
+  html.dark .bg-white { background-color: #141d2f; }
+  html.dark .bg-slate-100 { background-color: #1e293b; }
+  html.dark .bg-slate-200 { background-color: #334155; }
+  html.dark .text-slate-900, html.dark body { color: #f1f5f9; }
+  html.dark .text-slate-800 { color: #e2e8f0; }
+  html.dark .text-slate-700 { color: #cbd5e1; }
+  html.dark .text-slate-600, html.dark .text-slate-500 { color: #9fb0c6; }
+  html.dark .border-slate-200, html.dark .border-slate-100 { border-color: #263247; }
+  html.dark .border-slate-300 { border-color: #3b4a61; }
+  html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+  html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #263247; }
+  html.dark .hover\:bg-slate-50:hover { background-color: #1a2438; }
+  html.dark .hover\:bg-slate-100:hover { background-color: #263247; }
+  html.dark .hover\:bg-slate-300:hover { background-color: #475569; }
+  html.dark .hover\:text-slate-900:hover { color: #fff; }
+  html.dark input, html.dark textarea, html.dark select { background-color: #0f1729; color: #f1f5f9; }
+  html.dark .bg-slate-900.text-white { background-color: #e2e8f0; color: #0f172a; }
+  html.dark .peer:checked ~ .peer-checked\:bg-slate-900 { background-color: #e2e8f0; color: #0f172a; border-color: #e2e8f0; }
+  html.dark .ring-offset-2 { --tw-ring-offset-color: #141d2f; }
+
+  html.dark .bg-indigo-50, html.dark .hover\:bg-indigo-50:hover { background-color: rgb(99 102 241 / 0.16); }
+  html.dark .bg-indigo-100 { background-color: rgb(99 102 241 / 0.25); }
+  html.dark .text-indigo-700, html.dark .text-indigo-800, html.dark .text-indigo-900, html.dark .hover\:text-indigo-700:hover { color: #c7d2fe; }
+  html.dark .border-indigo-200 { border-color: rgb(99 102 241 / 0.4); }
+
+  html.dark .bg-emerald-50, html.dark .bg-emerald-100 { background-color: rgb(16 185 129 / 0.16); }
+  html.dark .text-emerald-800, html.dark .text-emerald-900 { color: #6ee7b7; }
+  html.dark .border-emerald-200 { border-color: rgb(16 185 129 / 0.4); }
+  html.dark .bg-amber-50, html.dark .bg-amber-100 { background-color: rgb(245 158 11 / 0.16); }
+  html.dark .text-amber-800, html.dark .text-amber-900 { color: #fcd34d; }
+  html.dark .border-amber-200 { border-color: rgb(245 158 11 / 0.4); }
+  html.dark .bg-red-50, html.dark .bg-red-100 { background-color: rgb(239 68 68 / 0.16); }
+  html.dark .text-red-700, html.dark .text-red-800 { color: #fca5a5; }
+  html.dark .bg-violet-50 { background-color: rgb(139 92 246 / 0.2); }
+  html.dark .text-violet-800 { color: #c4b5fd; }
+  html.dark .bg-sky-50 { background-color: rgb(14 165 233 / 0.2); }
+  html.dark .text-sky-800 { color: #7dd3fc; }
+  html.dark .bg-rose-50 { background-color: rgb(244 63 94 / 0.2); }
+  html.dark .text-rose-800 { color: #fda4af; }
+  html.dark .border-red-200, html.dark .border-red-300 { border-color: rgb(239 68 68 / 0.45); }
+  html.dark .bg-neutral-900 { box-shadow: 0 0 0 1px #475569; }
+</style>
+<script>
+  try {
+    const saved = localStorage.getItem("proto-theme");
+    if (saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.classList.add("dark");
+  } catch (e) {}
+</script>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased">
+<!--
+  PROTOTYPE - throwaway. Do not ship.
+  Three shell + queue layouts for the social media scheduler, switchable with ?variant=A|B|C,
+  ?data=empty|populated (empty = app-shell module only, populated = all modules in MAP.md),
+  and ?profile=all|<profile id> (accounts grouped into profiles).
+  Source: ~/.knowledge/github.com/joseiciano/social_media_tool/work/social-media-tool/{MAP.md, app-shell/SPEC.md}
+-->
+<div id="app"></div>
+<div id="modal"></div>
+<div id="proto"></div>
+<script>
+const EMAIL = "you@example.com";
+const TODAY = "2026-12-03";
+const VARIANTS = { A: "Sidebar + day list", B: "Top nav + week calendar", C: "Icon rail + channel board" };
+const NAV = [["channels", "Channels"], ["queue", "Queue"], ["media", "Media"], ["insights", "Insights"]];
+const PROTECTED = [...NAV.map(n => n[0]), "settings"];
+const PAGE_LABEL = { ...Object.fromEntries(NAV), settings: "Settings" };
+const AUTH = ["signin", "signup", "reset"];
+
+const P = {
+  linkedin: { name: "LinkedIn", short: "in", color: "bg-sky-700" },
+  x:        { name: "X",        short: "X",  color: "bg-neutral-900" },
+  tiktok:   { name: "TikTok",   short: "TT", color: "bg-pink-700" },
+  bluesky:  { name: "Bluesky",  short: "bs", color: "bg-blue-600" },
+  youtube:  { name: "YouTube",  short: "YT", color: "bg-red-700" },
+};
+const ORDER = ["linkedin", "x", "tiktok", "bluesky", "youtube"];
+const LIM = {
+  linkedin: { sec: 1800, chars: 3000 }, x: { sec: 140, chars: 280 }, tiktok: { sec: 600, chars: 2200 },
+  bluesky: { sec: 180, chars: 300 }, youtube: { sec: 43200, chars: 5000 },
+};
+const PC = {
+  emerald: { dot: "bg-emerald-500", pill: "bg-emerald-50 text-emerald-800", solid: "bg-emerald-700" },
+  violet:  { dot: "bg-violet-500",  pill: "bg-violet-50 text-violet-800",   solid: "bg-violet-700" },
+  amber:   { dot: "bg-amber-500",   pill: "bg-amber-50 text-amber-900",     solid: "bg-amber-700" },
+  sky:     { dot: "bg-sky-500",     pill: "bg-sky-50 text-sky-800",         solid: "bg-sky-700" },
+  rose:    { dot: "bg-rose-500",    pill: "bg-rose-50 text-rose-800",       solid: "bg-rose-700" },
+};
+const STATUS = {
+  scheduled:  ["Scheduled",  "bg-slate-100 text-slate-700",     "border-slate-400",   "sleeping"],
+  publishing: ["Publishing", "bg-amber-100 text-amber-900",     "border-amber-500",   "running"],
+  published:  ["Published",  "bg-emerald-100 text-emerald-800", "border-emerald-600", "complete"],
+  failed:     ["Failed",     "bg-red-100 text-red-800",         "border-red-600",     "errored"],
+  cancelled:  ["Cancelled",  "bg-slate-100 text-slate-500 line-through", "border-slate-300", "terminated"],
+};
+const CH_STATS = {
+  c2: { views: 9800,  likes: 610, comments: 74, followers: "+55", sync: "3 min ago" },
+  c3: { views: 2100,  likes: 90,  comments: 12, followers: "+6",  sync: "12 min ago" },
+  c4: { views: 12400, likes: 640, comments: 88, followers: "+42", sync: "12 min ago" },
+  c5: { views: 8100,  likes: 410, comments: 57, followers: "+19", sync: "12 min ago" },
+  c6: { views: 5300,  likes: 220, comments: 31, followers: "+8",  sync: "3 min ago" },
+  c8: { views: 1900,  likes: 330, comments: 69, followers: "+11", sync: "Paused: reconnect needed" },
+};
+
+function seed() {
+  return {
+    profiles: [
+      { id: "cooking", name: "Cooking", color: "emerald" },
+      { id: "tech",    name: "Tech",    color: "violet" },
+      { id: "travel",  name: "Travel",  color: "amber" },
+    ],
+    channels: [
+      { id: "c1", platform: "tiktok",   profile: "cooking", account: "@cook.example",       via: "buffer", health: "ok" },
+      { id: "c2", platform: "youtube",  profile: "cooking", account: "Cook Example",        via: "api",    health: "ok" },
+      { id: "c3", platform: "x",        profile: "cooking", account: "@cook_example",       via: "api",    health: "ok" },
+      { id: "c4", platform: "linkedin", profile: "tech",    account: "Tech Example",        via: "api",    health: "ok" },
+      { id: "c5", platform: "x",        profile: "tech",    account: "@tech_example",       via: "api",    health: "ok" },
+      { id: "c6", platform: "youtube",  profile: "tech",    account: "Tech Example",        via: "api",    health: "ok" },
+      { id: "c7", platform: "tiktok",   profile: "travel",  account: "@travel.example",     via: "buffer", health: "ok" },
+      { id: "c8", platform: "bluesky",  profile: "travel",  account: "@travel.example.com", via: "api",    health: "reconnect" },
+    ],
+    media: [
+      { id: "m1", profile: "tech",    name: "phone-review-teaser.mp4", sec: 42,  res: "1080×1920", mb: 38,  grad: "from-indigo-500 to-pink-500" },
+      { id: "m2", profile: "travel",  name: "lisbon-walking-tour.mp4", sec: 252, res: "1920×1080", mb: 410, grad: "from-emerald-500 to-sky-700", link: "Dec 6, 9:00 AM (TikTok through Buffer)" },
+      { id: "m3", profile: "cooking", name: "one-pan-pasta.mov",       sec: 65,  res: "1080×1920", mb: 61,  grad: "from-amber-500 to-rose-600", link: "Dec 4, 12:00 PM (TikTok through Buffer)" },
+      { id: "m4", profile: "tech",    name: "q4-gadget-recap.mp4",     sec: 150, res: "1920×1080", mb: 128, grad: "from-slate-600 to-indigo-800" },
+      { id: "m5", profile: "travel",  name: "sunrise-timelapse.mp4",   sec: 38,  res: "1080×1920", mb: 29,  grad: "from-orange-400 to-fuchsia-600" },
+      { id: "m6", profile: "cooking", name: "knife-skills-101.mp4",    sec: 195, res: "1920×1080", mb: 230, grad: "from-lime-500 to-teal-700" },
+    ],
+    items: [
+      { id: "p1",  at: "2026-12-02T17:00", ch: "c4", media: "m1", caption: "Our full review drops Friday. Here's the 42 second version.", status: "published", m: { views: 3120, likes: 184, comments: 22 } },
+      { id: "p2",  at: "2026-12-02T17:00", ch: "c5", media: "m1", caption: "Our full review drops Friday. Here's the 42 second version.", status: "published", m: { views: 2410, likes: 96, comments: 11 } },
+      { id: "p3",  at: "2026-12-03T09:00", ch: "c8", media: "m5", caption: "Sunrise over the Tagus. No filter.", status: "published", m: { views: 640, likes: 88, comments: 14 } },
+      { id: "p4",  at: "2026-12-03T11:30", ch: "c3", media: "m3", caption: "One pan. 15 minutes. Dinner done.", status: "failed", attempts: 6, error: "X API 503 Service Unavailable. Stopped after 6 attempts." },
+      { id: "p5",  at: "2026-12-03T14:00", ch: "c2", media: "m3", caption: "One-pan pasta in 15 minutes.", status: "publishing", attempts: 1 },
+      { id: "p6",  at: "2026-12-04T12:00", ch: "c1", media: "m3", caption: "One pan, zero stress. #dinner", status: "scheduled" },
+      { id: "p7",  at: "2026-12-04T18:00", ch: "c8", media: "m5", caption: "In case you missed it: sunrise over Lisbon.", status: "scheduled" },
+      { id: "p8",  at: "2026-12-05T10:00", ch: "c6", media: "m4", caption: "Every gadget we tested this quarter.", status: "scheduled" },
+      { id: "p9",  at: "2026-12-06T09:00", ch: "c7", media: "m2", caption: "Walk Lisbon with us in 4 minutes.", status: "scheduled" },
+      { id: "p10", at: "2026-12-08T16:00", ch: "c2", media: "m6", caption: "Knife skills 101: the only 3 cuts you need.", status: "scheduled" },
+      { id: "p11", at: "2026-12-09T08:30", ch: "c4", media: "m4", caption: "Q4 recap: the gadgets worth your money.", status: "scheduled" },
+    ],
+  };
+}
+const FULL = seed();
+const EMPTY = { profiles: [], channels: [], media: [], items: [] };
+
+const qs = new URLSearchParams(location.search);
+const st = {
+  variant: VARIANTS[qs.get("variant")] ? qs.get("variant") : "A",
+  data: qs.get("data") === "empty" ? "empty" : "populated",
+  profile: qs.get("profile") || "all",
+  signedIn: true, next: null, menu: false, acct: false, pmenu: false, upick: false,
+  newProfile: false, drafts: {}, saved: null, drawer: null, moveOpen: null,
+  sview: qs.get("sview") === "dropdowns" ? "dropdowns" : "cards", del: false, delError: null,
+  modal: null, qf: "all", week: 0, form: {}, errors: {}, notice: null,
+  c: null, lastAction: "loaded",
+  dark: document.documentElement.classList.contains("dark"),
+};
+const db = () => (st.data === "empty" ? EMPTY : FULL);
+if (st.profile !== "all" && !db().profiles.some(p => p.id === st.profile)) st.profile = "all";
+
+/* ---------- data helpers ---------- */
+const prof = id => db().profiles.find(p => p.id === id);
+const chan = id => db().channels.find(c => c.id === id);
+const mediaById = id => db().media.find(m => m.id === id);
+const plat = chId => P[chan(chId).platform];
+const channelsIn = pid => db().channels.filter(c => c.profile === pid);
+const isAll = () => st.profile === "all";
+const visProfiles = () => db().profiles.filter(p => isAll() || p.id === st.profile);
+const visChannels = () => db().channels.filter(c => isAll() || c.profile === st.profile);
+const visItems = () => db().items.filter(i => isAll() || chan(i.ch)?.profile === st.profile);
+const visMedia = () => db().media.filter(m => isAll() || m.profile === st.profile);
+const bufferCount = () => db().channels.filter(c => c.via === "buffer").length;
+const queuedOn = chId => db().items.filter(i => i.ch === chId && i.status === "scheduled").length;
+
+/* ---------- view helpers ---------- */
+const I = {
+  channels: '<path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1 1"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1-1"/>',
+  queue: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/>',
+  media: '<rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3z"/>',
+  insights: '<path d="M3 3v18h18"/><path d="M8 16v-5M13 16V8M18 16V7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  play: '<path d="m8 5 11 7-11 7z" fill="currentColor"/>',
+  check: '<path d="m5 12 5 5 9-10"/>',
+  warn: '<path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17.5v.01"/>',
+  upload: '<path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  signout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
+  moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+};
+const icon = (n, c = "w-5 h-5") => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+const fmtDay = s => new Date(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+const fmtTime = s => new Date(s).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const dur = sec => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+const num = n => (n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n));
+
+const badge = (pl, sz = "w-6 h-6 text-[10px]") => `<span class="inline-grid shrink-0 place-items-center ${sz} rounded-full ${P[pl].color} text-white font-bold" aria-hidden="true">${P[pl].short}</span>`;
+const profDot = (pid, sz = "w-2.5 h-2.5") => `<span class="inline-block shrink-0 ${sz} rounded-full ${PC[prof(pid).color].dot}" aria-hidden="true"></span>`;
+const allDot = (sz = "w-2.5 h-2.5") => `<span class="inline-block shrink-0 ${sz} rounded-full border-2 border-slate-400" aria-hidden="true"></span>`;
+const profTag = pid => `<span class="inline-flex items-center gap-1 rounded px-1.5 py-px text-[10px] font-medium ${PC[prof(pid).color].pill}">${esc(prof(pid).name)}</span>`;
+const statusPill = s => `<span class="inline-block shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATUS[s][1]}">${STATUS[s][0]}</span>`;
+const thumb = (m, cls) => `<div class="${cls} shrink-0 rounded bg-gradient-to-br ${m ? m.grad : "from-slate-300 to-slate-400"} grid place-items-center text-white/90">${icon("play", "w-4 h-4")}</div>`;
+const btnPrimary = "inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50";
+const btnSecondary = "inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50";
+const logo = () => `<a href="#/queue" class="flex items-center gap-2 font-semibold"><span class="grid place-items-center w-8 h-8 rounded-lg bg-indigo-600 text-white text-sm">S</span><span>Scheduler</span></a>`;
+const profLabel = () => (isAll() ? "All profiles" : esc(prof(st.profile).name));
+
+function route() { return location.hash.replace(/^#\/?/, "") || "queue"; }
+function go(r) { location.hash = "#/" + r; }
+function setParam(k, v) { qs.set(k, v); history.replaceState(null, "", "?" + qs.toString() + location.hash); }
+function act(msg) { st.lastAction = msg; }
+function setProfile(v) { st.profile = v; setParam("profile", v); st.pmenu = false; act(`profile -> ${v}`); }
+
+/* ---------- empty states (app-shell) ---------- */
+const EMPTY_COPY = {
+  channels: ["No channels yet", "Connect your LinkedIn, X, TikTok, Bluesky and YouTube accounts and group them into profiles. Then you can post to all of them from one place."],
+  queue: ["Nothing scheduled", "Your scheduled and published posts show here. Connect a channel and upload a video to schedule your first post."],
+  media: ["No videos yet", "Upload videos here. Each video is checked against the limits of each platform before you schedule it."],
+  insights: ["No insights yet", "Views, likes and comments for your posts show here after they are published."],
+};
+function emptyState(area) {
+  const [t, d] = EMPTY_COPY[area];
+  return `<div class="mx-auto max-w-md text-center py-20">
+    <div class="mx-auto grid place-items-center w-14 h-14 rounded-full bg-indigo-50 text-indigo-700">${icon(area, "w-7 h-7")}</div>
+    <h2 class="mt-4 text-lg font-semibold">${t}</h2>
+    <p class="mt-2 text-sm text-slate-600">${d}</p>
+  </div>`;
+}
+const pageHead = (title, sub, right = "") => `<header class="flex flex-wrap items-end justify-between gap-3 mb-6">
+  <div><h1 class="text-2xl font-semibold">${title}</h1>${sub ? `<p class="mt-1 text-sm text-slate-600">${sub}</p>` : ""}</div>${right}</header>`;
+
+/* ---------- Channels ---------- */
+function draftOf(c) { return { via: c.via, profile: c.profile, ...(st.drafts[c.id] || {}) }; }
+function draftChanges(c) {
+  const d = draftOf(c), pl = P[c.platform], out = [];
+  const queued = queuedOn(c.id);
+  if (d.profile !== c.profile) {
+    out.push([`Profile: <strong>${esc(prof(c.profile).name)}</strong> → <strong>${esc(prof(d.profile).name)}</strong>`,
+      `${queued} scheduled post${queued === 1 ? "" : "s"} move${queued === 1 ? "s" : ""} with this account. Videos stay in ${esc(prof(c.profile).name)}.`]);
+  }
+  if (d.via !== c.via) {
+    const from = c.via === "buffer" ? "Buffer" : `${pl.name} API`, to = d.via === "buffer" ? "Buffer" : `${pl.name} API`;
+    out.push([`Publish with: <strong>${from}</strong> → <strong>${to}</strong>`,
+      d.via === "buffer"
+        ? (queued > 10 ? `${queued} posts are queued; Buffer allows 10.` : "")
+        : `Frees 1 Buffer channel. Insights start at the next sync.`]);
+  }
+  return out;
+}
+function chStatus(c) {
+  if (draftChanges(c).length) return `<span class="whitespace-nowrap rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-800">Unsaved</span>`;
+  return c.health === "ok"
+    ? `<span class="whitespace-nowrap rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">Connected</span>`
+    : `<span class="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Reconnect needed</span>`;
+}
+function settingsFields(c) {
+  const nb = bufferCount(), pl = P[c.platform], d = draftOf(c);
+  const changed = k => (d[k] !== c[k] ? "border-indigo-500 bg-indigo-50 font-medium" : "border-slate-300 bg-white");
+  return `<div class="mt-4 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-sm">
+      <label for="via-${c.id}" class="text-slate-600">Publish with</label>
+      <select id="via-${c.id}" data-change="via" data-ch="${c.id}" class="justify-self-start rounded-md border ${changed("via")} px-2 py-1">
+        <option value="api" ${d.via === "api" ? "selected" : ""}>${pl.name} API</option>
+        <option value="buffer" ${d.via === "buffer" ? "selected" : ""} ${c.via !== "buffer" && nb >= 3 ? "disabled" : ""}>Buffer</option>
+      </select>
+      <label for="prof-${c.id}" class="text-slate-600">Profile</label>
+      <select id="prof-${c.id}" data-change="move" data-ch="${c.id}" class="justify-self-start rounded-md border ${changed("profile")} px-2 py-1">
+        ${db().profiles.map(p => `<option value="${p.id}" ${d.profile === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+      </select>
+    </div>`;
+}
+function settingsCards(c) {
+  const nb = bufferCount(), pl = P[c.platform], d = draftOf(c);
+  const bufferFull = c.via !== "buffer" && nb >= 3;
+  const opt = (value, title, disabled = false) => {
+    const on = d.via === value;
+    return `<label class="block ${disabled ? "cursor-not-allowed" : "cursor-pointer"}">
+      <input type="radio" id="via-${c.id}-${value}" name="via-${c.id}" value="${value}" data-change="via" data-ch="${c.id}" ${on ? "checked" : ""} ${disabled ? "disabled" : ""} ${disabled ? `aria-describedby="via-note-${c.id}"` : ""} class="peer sr-only">
+      <span class="flex items-center gap-2.5 rounded-lg border-2 px-3 py-2 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 ${on ? "border-indigo-600 bg-indigo-50" : "border-slate-200"} ${disabled ? "opacity-60" : "hover:border-indigo-300"}">
+        <span class="grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 ${on ? "border-indigo-600" : "border-slate-400"}" aria-hidden="true">${on ? `<span class="h-2 w-2 rounded-full bg-indigo-600"></span>` : ""}</span>
+        <span class="text-sm font-medium">${title}</span>
+        ${c.via === value ? `<span class="ml-auto rounded bg-slate-100 px-1.5 text-[10px] font-medium text-slate-600">Current</span>` : ""}
+      </span></label>`;
+  };
+  const note = d.via === "buffer"
+    ? `<p id="via-note-${c.id}" class="mt-2 text-xs text-slate-600"><strong class="font-medium text-slate-800">No insights.</strong> Up to 10 queued posts. ${c.via === "buffer" ? `${nb} of 3 Buffer channels used.` : `Uses 1 of your 3 Buffer channels (${nb + 1} of 3 after you save).`}</p>`
+    : bufferFull ? `<p id="via-note-${c.id}" class="mt-2 text-xs text-amber-800">Buffer is not available: all 3 Buffer channels are in use.</p>` : "";
+  const moving = d.profile !== c.profile;
+  const open = st.moveOpen === c.id || moving;
+  return `<fieldset class="mt-3"><legend class="text-sm font-medium">Publish with</legend>
+      <div class="mt-2 grid grid-cols-2 gap-2">
+        ${opt("api", `${pl.name} API`)}
+        ${opt("buffer", "Buffer", bufferFull)}
+      </div>${note}</fieldset>
+    <div class="mt-5"><p class="text-sm font-medium" id="prof-label-${c.id}">Profile</p>
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3">
+        <span class="flex items-center gap-2 text-sm">${profDot(c.profile)}${esc(prof(c.profile).name)}${moving ? `<span aria-hidden="true">→</span>${profDot(d.profile)}<strong>${esc(prof(d.profile).name)}</strong>` : ""}</span>
+        ${moving ? "" : `<button data-act="move-open" data-ch="${c.id}" aria-expanded="${open}" class="text-sm font-medium text-indigo-700 underline">${open ? "Close" : "Move to another profile"}</button>`}
+      </div>
+      ${open ? `<fieldset class="mt-2" aria-labelledby="prof-label-${c.id}"><legend class="sr-only">Move to profile</legend>
+        <ul class="divide-y divide-slate-200 rounded-lg border border-slate-200">${db().profiles.map(p => {
+          const on = d.profile === p.id;
+          return `<li><label class="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm hover:bg-slate-50 ${on ? "bg-indigo-50" : ""}">
+            <input type="radio" id="prof-${c.id}-${p.id}" name="prof-${c.id}" value="${p.id}" data-change="move" data-ch="${c.id}" ${on ? "checked" : ""} class="h-4 w-4 accent-indigo-600">
+            ${profDot(p.id)}<span class="flex-1">${esc(p.name)}</span><span class="text-xs text-slate-600">${p.id === c.profile ? "Current" : `${channelsIn(p.id).length} accounts`}</span></label></li>`;
+        }).join("")}</ul></fieldset>` : ""}
+    </div>`;
+}
+function draftBox(c) {
+  const changes = draftChanges(c);
+  if (!changes.length) return "";
+  return `<div class="mt-3 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm">
+      <p class="font-medium text-indigo-900">Review changes before you save</p>
+      <ul class="mt-1 space-y-1.5 text-indigo-900">${changes.map(([what, effect]) => `<li>${what}${effect ? `<span class="block text-xs text-slate-700">${effect}</span>` : ""}</li>`).join("")}</ul>
+      <div class="mt-3 flex justify-end gap-2">
+        <button data-act="draft-cancel" data-ch="${c.id}" class="${btnSecondary} py-1.5">Cancel</button>
+        <button data-act="draft-save" data-ch="${c.id}" class="${btnPrimary} py-1.5">Save changes</button>
+      </div></div>`;
+}
+const viaLabel = c => (c.via === "buffer" ? "Buffer" : `${P[c.platform].name} API`);
+const syncLabel = c => (c.via === "buffer" ? "No metrics (Buffer)" : CH_STATS[c.id]?.sync || "Within 1 hour");
+const queueLabel = c => (c.via === "buffer" ? `${queuedOn(c.id)} of 10` : String(queuedOn(c.id)));
+const reconnectAlert = c => `<div class="mt-3 rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">${P[c.platform].name} sign-in expired. Posts to this channel fail until you reconnect.
+      <button data-act="reconnect" data-ch="${c.id}" class="font-medium underline">Reconnect</button></div>`;
+
+function attention() {
+  const bad = visChannels().filter(c => c.health === "reconnect");
+  if (!bad.length) return "";
+  return `<div role="status" class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    ${icon("warn", "w-4 h-4 shrink-0")}<strong>${bad.length === 1 ? "1 account needs" : `${bad.length} accounts need`} attention.</strong>
+    ${bad.map(c => `<span>${P[c.platform].name} ${esc(c.account)}: sign-in expired. <button data-act="reconnect" data-ch="${c.id}" class="font-medium underline">Reconnect</button></span>`).join("")}</div>`;
+}
+function radioChip(name, value, checked, label) {
+  return `<label class="cursor-pointer"><input type="radio" name="${name}" value="${value}" ${checked ? "checked" : ""} class="peer sr-only">
+    <span class="flex items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1 text-sm peer-checked:border-slate-900 peer-checked:bg-slate-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500">${label}</span></label>`;
+}
+function drawer() {
+  const dr = st.drawer;
+  if (!dr) return "";
+  let title, body;
+  if (dr.type === "channel") {
+    const c = chan(dr.id);
+    if (!c) return "";
+    title = `<span class="flex items-center gap-3">${badge(c.platform, "w-9 h-9 text-xs")}<span><span class="block">${P[c.platform].name}</span><span class="block text-sm font-normal text-slate-600">${esc(c.account)}</span></span></span>`;
+    body = `<div class="flex items-center justify-between"><span class="text-sm text-slate-600">Status</span>${chStatus(c)}</div>
+      ${c.health === "reconnect" ? reconnectAlert(c) : ""}
+      <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
+        <div class="rounded-md bg-slate-100 p-3"><dt class="text-xs text-slate-600">Queued posts</dt><dd class="mt-0.5 font-semibold">${queueLabel(c)}</dd></div>
+        <div class="rounded-md bg-slate-100 p-3"><dt class="text-xs text-slate-600">Last metrics sync</dt><dd class="mt-0.5 font-semibold">${syncLabel(c)}</dd></div>
+      </dl>
+      <h3 class="mt-6 text-sm font-semibold">Settings</h3>
+      ${st.sview === "cards" ? settingsCards(c) : settingsFields(c)}
+      ${draftBox(c)}
+      ${c.via === "buffer" ? `<p class="mt-3 text-xs text-slate-600">Uses your Buffer plan (10 queued posts at most). Metrics are not available through Buffer.</p>` : ""}
+      <div class="mt-8 border-t border-slate-200 pt-4"><button data-act="disconnect" data-ch="${c.id}" class="text-sm text-red-700 underline">Disconnect this account</button></div>`;
+  } else {
+    const nb = bufferCount(), pid = dr.profile, pl = dr.platform;
+    title = "Connect an account";
+    body = `<fieldset><legend class="text-sm font-medium">Profile</legend>
+        <div class="mt-2 flex flex-wrap gap-2">${db().profiles.map(p => radioChip("dprofile", p.id, p.id === pid, profDot(p.id) + esc(p.name))).join("")}</div></fieldset>
+      <fieldset class="mt-5"><legend class="text-sm font-medium">Platform</legend>
+        <div class="mt-2 flex flex-wrap gap-2">${ORDER.map(x => radioChip("dplatform", x, x === pl, badge(x, "w-5 h-5 text-[9px]") + P[x].name)).join("")}</div>
+        ${pl && channelsIn(pid).some(c => c.platform === pl) ? `<p class="mt-2 text-xs text-slate-600">${esc(prof(pid).name)} already has a ${P[pl].name} account. You can add another one.</p>` : ""}</fieldset>
+      <fieldset class="mt-5"><legend class="text-sm font-medium">How to post</legend>
+        <div class="mt-2 grid gap-2">
+          <button data-act="connect" data-via="api" ${pl ? "" : "disabled"} class="rounded-lg border border-slate-300 p-3 text-left hover:border-indigo-500 disabled:opacity-50">
+            <span class="block text-sm font-medium">Connect directly</span><span class="block mt-1 text-xs text-slate-600">${pl ? `Uses the ${P[pl].name} API.` : "Uses the platform's API."} Includes insights.</span></button>
+          <button data-act="connect" data-via="buffer" ${pl && nb < 3 ? "" : "disabled"} class="rounded-lg border border-slate-300 p-3 text-left hover:border-indigo-500 disabled:opacity-50">
+            <span class="block text-sm font-medium">Through Buffer</span><span class="block mt-1 text-xs text-slate-600">Uses your Buffer plan. No insights. ${nb} of 3 Buffer channels used.</span></button>
+        </div>
+        ${pl ? "" : `<p class="mt-2 text-xs text-slate-600">Choose a platform first.</p>`}</fieldset>`;
+  }
+  return `<div class="fixed inset-0 z-40 bg-slate-900/40" data-act="drawer-close"></div>
+    <aside role="dialog" aria-modal="true" aria-labelledby="drawer-title" class="fixed inset-y-0 right-0 z-40 flex w-full flex-col bg-white shadow-2xl sm:w-[28rem]">
+      <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4"><h2 id="drawer-title" class="text-base font-semibold">${title}</h2>
+        <button data-act="drawer-close" aria-label="Close" class="rounded-md p-1.5 hover:bg-slate-100">${icon("close")}</button></div>
+      <div class="flex-1 overflow-y-auto px-5 py-4 pb-32">${body}</div>
+    </aside>`;
+}
+function channelsCompact() {
+  const tile = c => `<li><button data-act="ch-edit" data-ch="${c.id}" class="flex h-full w-full flex-col rounded-lg border ${draftChanges(c).length ? "border-indigo-500 ring-1 ring-indigo-500" : c.health === "reconnect" ? "border-amber-300" : "border-slate-200"} bg-white p-3 text-left hover:border-indigo-400">
+      <span class="flex items-start gap-3">${badge(c.platform, "w-9 h-9 text-xs")}
+        <span class="min-w-0 flex-1"><span class="block text-sm font-medium">${P[c.platform].name}</span><span class="block truncate text-xs text-slate-600">${esc(c.account)}</span></span></span>
+      <span class="mt-3 flex items-center justify-between gap-2">${chStatus(c)}<span class="text-xs text-slate-600">${viaLabel(c) === "Buffer" ? "Buffer" : "API"}</span></span>
+      <span class="mt-2 flex items-center justify-between text-xs text-slate-600"><span>${queueLabel(c)} queued</span><span class="truncate pl-2">${c.via === "buffer" ? "No metrics" : CH_STATS[c.id] ? "Synced " + CH_STATS[c.id].sync.replace(/^Paused.*/, "paused") : "Sync soon"}</span></span>
+    </button></li>`;
+  return attention() + visProfiles().map(p => `<section class="mb-6" aria-labelledby="pc-${p.id}">
+      <div class="mb-2 flex items-center gap-2">${profDot(p.id)}<h2 id="pc-${p.id}" class="text-sm font-semibold">${esc(p.name)}</h2><span class="text-xs text-slate-600">${channelsIn(p.id).length} accounts</span></div>
+      <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">${channelsIn(p.id).map(tile).join("")}
+        <li><button data-act="connect-open" data-profile="${p.id}" class="flex h-full min-h-[7.5rem] w-full items-center justify-center rounded-lg border-2 border-dashed border-slate-300 text-sm text-slate-600 hover:border-indigo-400 hover:text-indigo-700">+ Connect to ${esc(p.name)}</button></li>
+      </ul></section>`).join("");
+}
+function channelsPage() {
+  if (!db().profiles.length) return pageHead("Channels") + emptyState("channels");
+  const right = `<div class="flex flex-wrap items-center gap-3"><p class="text-sm text-slate-600">Buffer: <strong class="text-slate-900">${bufferCount()} of 3</strong> channels used</p>
+    <button data-act="new-profile" class="${btnSecondary}" aria-expanded="${st.newProfile}">${icon("plus", "w-4 h-4")}New profile</button>
+    <button data-act="connect-open" class="${btnPrimary}">${icon("plus", "w-4 h-4")}Connect account</button></div>`;
+  const form = st.newProfile ? `<form data-form="profile" class="mb-6 flex flex-wrap items-end gap-2 bg-white border border-slate-200 rounded-lg p-4">
+      <div><label for="pname" class="block text-sm font-medium">Profile name</label><input id="pname" name="pname" class="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="For example: Gaming"></div>
+      <button class="${btnPrimary}">Create profile</button><button type="button" data-act="new-profile" class="${btnSecondary}">Cancel</button></form>` : "";
+  return pageHead("Channels", "Group accounts into profiles. Changes apply only when you select Save.", right) + form +
+    (st.saved ? `<div role="status" class="mb-6 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">${esc(st.saved)}</div>` : "") +
+    channelsCompact();
+}
+
+/* ---------- Queue ---------- */
+function filtered() {
+  const items = visItems().sort((a, b) => a.at.localeCompare(b.at));
+  return st.qf === "all" ? items : items.filter(i => i.status === st.qf);
+}
+function chanLine(i) {
+  const c = chan(i.ch);
+  return `${badge(c.platform, "w-4 h-4 text-[8px]")}<span>${P[c.platform].name}</span><span class="text-slate-500 truncate">${esc(c.account)}</span>
+    ${isAll() ? profTag(c.profile) : ""}${c.via === "buffer" ? `<span class="rounded bg-slate-100 px-1 text-[10px] text-slate-600">via Buffer</span>` : ""}`;
+}
+function itemWarning(i) {
+  if (i.status === "failed") return `<p class="mt-1 text-xs text-red-700">${esc(i.error)}</p>`;
+  const c = chan(i.ch);
+  if (i.status === "scheduled" && c.health === "reconnect") return `<p class="mt-1 text-xs text-amber-800">Reconnect ${P[c.platform].name} (${esc(c.account)}) or this post fails.</p>`;
+  return "";
+}
+function filterTabs() {
+  const tabs = [["all", "All"], ["scheduled", "Scheduled"], ["failed", "Failed"], ["published", "Published"]];
+  const items = visItems();
+  return `<div role="group" aria-label="Filter posts by status" class="flex gap-1 mb-4 overflow-x-auto">${tabs.map(([k, l]) => {
+    const n = k === "all" ? items.length : items.filter(i => i.status === k).length;
+    return `<button data-act="qf" data-v="${k}" aria-pressed="${st.qf === k}" class="rounded-full px-3 py-1 text-sm whitespace-nowrap ${st.qf === k ? "bg-slate-900 text-white" : "bg-white border border-slate-300 text-slate-700 hover:bg-slate-50"}">${l} <span class="opacity-70">${n}</span></button>`;
+  }).join("")}</div>`;
+}
+
+function queueA() {
+  const groups = {};
+  filtered().forEach(i => (groups[i.at.slice(0, 10)] ||= []).push(i));
+  const days = Object.keys(groups);
+  return filterTabs() + (days.length ? days.map(d => `<section class="mb-6">
+    <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-600">${d === TODAY ? "Today · " : ""}${fmtDay(d + "T12:00")}</h2>
+    <ul class="mt-2 bg-white rounded-lg border border-slate-200 divide-y divide-slate-200">${groups[d].map(i => `<li>
+      <button data-act="detail" data-id="${i.id}" class="w-full flex items-center gap-3 md:gap-4 px-3 md:px-4 py-3 text-left hover:bg-slate-50">
+        <time class="w-16 md:w-20 shrink-0 text-sm tabular-nums text-slate-700">${fmtTime(i.at)}</time>
+        ${thumb(mediaById(i.media), "w-9 h-12")}
+        <div class="flex-1 min-w-0">
+          <p class="text-sm truncate">${esc(i.caption)}</p>
+          <p class="mt-0.5 flex items-center gap-1.5 text-xs text-slate-600 min-w-0">${chanLine(i)}</p>
+          ${itemWarning(i)}
+        </div>
+        ${statusPill(i.status)}
+      </button></li>`).join("")}</ul></section>`).join("")
+    : `<p class="text-sm text-slate-600 py-10 text-center">No posts match this filter.</p>`);
+}
+
+function weekDays() {
+  const start = new Date("2026-11-30T12:00");
+  start.setDate(start.getDate() + st.week * 7);
+  return [...Array(7)].map((_, k) => { const d = new Date(start); d.setDate(start.getDate() + k); return d.toISOString().slice(0, 10); });
+}
+function queueB() {
+  const days = weekDays();
+  const items = filtered();
+  return `<div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <div class="flex items-center gap-1">
+        <button data-act="week" data-v="-1" class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm" aria-label="Previous week">‹</button>
+        <button data-act="week" data-v="1" class="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm" aria-label="Next week">›</button>
+        <h2 class="ml-2 text-sm font-semibold">${fmtDay(days[0] + "T12:00")} – ${fmtDay(days[6] + "T12:00")}</h2>
+      </div>
+      <ul class="hidden sm:flex flex-wrap gap-3 text-xs text-slate-600">
+        ${["scheduled", "publishing", "published", "failed"].map(s => `<li class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm border-l-4 ${STATUS[s][2]}"></span>${STATUS[s][0]}</li>`).join("")}
+        ${isAll() ? db().profiles.map(p => `<li class="flex items-center gap-1">${profDot(p.id)}${esc(p.name)}</li>`).join("") : ""}
+      </ul>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-7 gap-px bg-slate-200 border border-slate-200 rounded-lg overflow-hidden">${days.map(d => {
+      const dt = new Date(d + "T12:00");
+      const its = items.filter(i => i.at.startsWith(d));
+      const past = d < TODAY;
+      return `<div class="${past ? "bg-slate-50" : "bg-white"} md:min-h-[26rem] p-2 flex flex-col">
+        <h3 class="flex md:block items-baseline gap-2 mb-2 ${d === TODAY ? "text-indigo-700" : "text-slate-600"}">
+          <span class="text-xs font-semibold uppercase">${dt.toLocaleDateString("en-US", { weekday: "short" })}</span>
+          <span class="md:block text-lg font-semibold ${d === TODAY ? "" : "text-slate-900"}">${dt.getDate()}</span></h3>
+        ${its.map(i => { const c = chan(i.ch); return `<button data-act="detail" data-id="${i.id}" class="w-full text-left rounded-md border-l-4 ${STATUS[i.status][2]} bg-slate-50 hover:bg-slate-100 p-1.5 mb-1.5">
+          <span class="flex items-center gap-1 text-[11px] text-slate-700">${isAll() ? profDot(c.profile, "w-2 h-2") : ""}${badge(c.platform, "w-4 h-4 text-[8px]")} ${fmtTime(i.at)}</span>
+          <span class="block text-xs line-clamp-2">${esc(i.caption)}</span></button>`; }).join("")}
+        ${past || !visChannels().length ? "" : `<button data-act="compose" data-day="${d}" class="mt-auto w-full rounded-md py-1 text-xs text-slate-600 hover:bg-indigo-50 hover:text-indigo-700">+ Add</button>`}
+      </div>`;
+    }).join("")}</div>`;
+}
+
+function queueC() {
+  const items = filtered();
+  const col = c => {
+    const its = items.filter(i => i.ch === c.id);
+    return `<section class="w-72 shrink-0 snap-start bg-slate-100 rounded-xl p-3" aria-label="${P[c.platform].name} ${esc(c.account)} queue">
+      <header class="flex items-center gap-2 mb-3">${badge(c.platform, "w-8 h-8 text-xs")}
+        <div class="min-w-0 flex-1"><h3 class="text-sm font-semibold">${P[c.platform].name}</h3><p class="text-xs text-slate-600 truncate">${esc(c.account)}</p></div>
+        ${c.via === "buffer" ? `<span class="rounded bg-white px-1.5 py-0.5 text-[11px] text-slate-700">Buffer ${queuedOn(c.id)}/10</span>` : ""}
+      </header>
+      ${c.health === "reconnect" ? `<div class="mb-2 rounded-md bg-amber-50 border border-amber-200 p-2 text-xs text-amber-900">Sign-in expired. <button data-act="reconnect" data-ch="${c.id}" class="font-medium underline">Reconnect</button></div>` : ""}
+      ${its.map(i => `<button data-act="detail" data-id="${i.id}" class="w-full bg-white rounded-lg border border-slate-200 p-3 mb-2 text-left hover:border-indigo-400">
+        <div class="flex gap-3">${thumb(mediaById(i.media), "w-10 h-14")}
+          <div class="min-w-0 flex-1"><p class="text-xs text-slate-600">${fmtDay(i.at)} · ${fmtTime(i.at)}</p>
+          <p class="mt-0.5 text-sm line-clamp-2">${esc(i.caption)}</p></div></div>
+        <div class="mt-2 flex items-center justify-between">${statusPill(i.status)}${i.status === "failed" ? `<span class="text-xs text-red-700">${i.attempts} attempts</span>` : ""}</div>
+      </button>`).join("") || `<p class="text-xs text-slate-600 px-1 py-2">No posts.</p>`}
+      <button data-act="compose" data-ch="${c.id}" class="w-full rounded-lg border-2 border-dashed border-slate-300 py-2 text-sm text-slate-600 hover:border-indigo-400 hover:text-indigo-700">+ Add to queue</button>
+    </section>`;
+  };
+  return filterTabs() + `<div class="flex gap-6 overflow-x-auto pb-4 snap-x">${visProfiles().map(p => `<div class="shrink-0">
+      <h2 class="flex items-center gap-2 mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">${profDot(p.id)}${esc(p.name)}</h2>
+      <div class="flex gap-4">${channelsIn(p.id).map(col).join("") || `<p class="w-72 text-sm text-slate-600">No channels in this profile.</p>`}</div>
+    </div>`).join("")}</div>`;
+}
+
+function queuePage() {
+  if (!db().items.length && st.data === "empty") return pageHead("Queue") + emptyState("queue");
+  const sub = `${visItems().filter(i => i.status === "scheduled").length} scheduled across ${visChannels().length} channels${isAll() ? ` in ${db().profiles.length} profiles` : ` in ${profLabel()}`}`;
+  const right = visChannels().length ? `<button data-act="compose" class="${btnPrimary}">${icon("plus", "w-4 h-4")}New post</button>` : "";
+  return pageHead("Queue", sub, st.variant === "A" ? "" : right) + ({ A: queueA, B: queueB, C: queueC })[st.variant]();
+}
+
+/* ---------- Media ---------- */
+function check(m, pl, caption = "") {
+  if (m.uploading != null) return { ok: false, msg: "Still uploading" };
+  if (m.sec > LIM[pl].sec) return { ok: false, msg: `Too long for ${P[pl].name} (max ${dur(LIM[pl].sec)})` };
+  if (caption.length > LIM[pl].chars) return { ok: false, msg: `Caption too long for ${P[pl].name} (max ${LIM[pl].chars})` };
+  return { ok: true, msg: `Fits ${P[pl].name}` };
+}
+function uploadControl() {
+  if (!isAll()) return `<button data-act="upload" data-profile="${st.profile}" class="${btnPrimary}">${icon("upload", "w-4 h-4")}Upload to ${profLabel()}</button>`;
+  return `<div class="relative" data-upick><button data-act="upick" aria-expanded="${st.upick}" aria-haspopup="menu" class="${btnPrimary}">${icon("upload", "w-4 h-4")}Upload video${icon("chevron", "w-4 h-4")}</button>
+    ${st.upick ? `<ul class="absolute right-0 top-11 z-30 w-52 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+      <li class="px-2 py-1 text-xs text-slate-600">Upload to profile</li>
+      ${db().profiles.map(p => `<li><button data-act="upload" data-profile="${p.id}" class="w-full flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100">${profDot(p.id)}${esc(p.name)}</button></li>`).join("")}</ul>` : ""}</div>`;
+}
+function mediaPage() {
+  const ms = visMedia();
+  if (!db().profiles.length) return pageHead("Media") + emptyState("media");
+  if (!ms.length) return pageHead("Media", "", uploadControl()) + emptyState("media");
+  return pageHead("Media", `Videos in ${profLabel()}. Each video is checked against each platform's limits.`, uploadControl()) +
+  `<ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">${ms.map(m => {
+    const up = m.uploading != null;
+    const fails = up ? [] : ORDER.map(pl => check(m, pl)).filter(r => !r.ok);
+    return `<li class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div class="relative aspect-video bg-gradient-to-br ${m.grad} grid place-items-center text-white/90">${icon("play", "w-8 h-8")}
+        ${up ? "" : `<span class="absolute bottom-2 right-2 rounded bg-black/70 px-1.5 py-0.5 text-xs text-white tabular-nums">${dur(m.sec)}</span>`}</div>
+      <div class="p-3">
+        <div class="flex items-center gap-2"><h2 class="flex-1 min-w-0 text-sm font-medium truncate">${esc(m.name)}</h2>${isAll() ? profTag(m.profile) : ""}</div>
+        ${up ? `<div class="mt-2"><div class="h-1.5 rounded bg-slate-200" role="progressbar" aria-valuenow="${m.uploading}" aria-valuemin="0" aria-valuemax="100" aria-label="Upload progress"><div class="h-1.5 rounded bg-indigo-600" style="width:${m.uploading}%"></div></div><p class="mt-1 text-xs text-slate-600">Uploading ${m.uploading}%</p></div>`
+        : `<p class="mt-0.5 text-xs text-slate-600">${dur(m.sec)} · ${m.res} · ${m.mb} MB</p>
+        <ul class="mt-3 flex flex-wrap gap-1.5" aria-label="Platform checks">${ORDER.map(pl => { const r = check(m, pl); return `<li title="${r.msg}" class="flex items-center gap-1 rounded-full px-2 py-0.5 text-xs ${r.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}">${icon(r.ok ? "check" : "close", "w-3 h-3")}${P[pl].name}</li>`; }).join("")}</ul>
+        ${fails.map(f => `<p class="mt-1.5 text-xs text-red-700">${f.msg}</p>`).join("")}
+        ${m.link ? `<p class="mt-2 text-xs text-slate-600">Temporary public link active until ${m.link}. Deleted after the post goes out.</p>` : ""}`}
+      </div></li>`;
+  }).join("")}</ul>`;
+}
+
+/* ---------- Insights ---------- */
+function insightsPage() {
+  const chs = visChannels();
+  if (!db().channels.length) return pageHead("Insights") + emptyState("insights");
+  const native = chs.filter(c => c.via === "api" && CH_STATS[c.id]);
+  const sumOf = (list, k) => list.reduce((a, c) => a + CH_STATS[c.id][k], 0);
+  const views = sumOf(native, "views");
+  const published = visItems().filter(i => i.status === "published");
+  const tiles = [["Views", num(views), "+12% vs previous 30 days"], ["Likes", num(sumOf(native, "likes")), "+4%"], ["Comments", num(sumOf(native, "comments")), "-3%"], ["Posts published", published.length, "Last 30 days"]];
+  const scale = views / 39600 || 0.01;
+  const vals = [...Array(30)].map((_, i) => Math.round((500 + 260 * Math.sin(i / 3.2 + st.profile.length) + ((i * 37) % 180) + i * 12) * scale));
+  const max = Math.max(...vals, 1);
+  const th = (l, r = false) => `<th class="px-4 py-2 font-medium ${r ? "text-right" : ""}">${l}</th>`;
+  const td = (v, r = true) => `<td class="px-4 py-2 ${r ? "text-right tabular-nums" : ""}">${v}</td>`;
+  const byProfile = isAll() && db().profiles.length > 1 ? `<section class="mt-4 bg-white border border-slate-200 rounded-lg overflow-x-auto">
+    <h2 class="text-sm font-semibold px-4 pt-4">By profile</h2>
+    <table class="mt-2 w-full text-sm"><thead class="text-left text-xs text-slate-600"><tr>${th("Profile")}${th("Channels", true)}${th("Views", true)}${th("Likes", true)}${th("Comments", true)}</tr></thead>
+    <tbody class="divide-y divide-slate-200">${db().profiles.map(p => {
+      const n = channelsIn(p.id).filter(c => c.via === "api" && CH_STATS[c.id]);
+      return `<tr><td class="px-4 py-2"><button data-act="profile" data-v="${p.id}" class="flex items-center gap-2 underline-offset-2 hover:underline">${profDot(p.id)}${esc(p.name)}</button></td>
+        ${td(channelsIn(p.id).length)}${td(num(sumOf(n, "views")))}${td(sumOf(n, "likes"))}${td(sumOf(n, "comments"))}</tr>`;
+    }).join("")}</tbody></table></section>` : "";
+  return pageHead("Insights", `${profLabel()}. Direct channels only. Buffer channels do not share metrics.`,
+    `<label class="text-sm text-slate-600">Range <select class="ml-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-900"><option>Last 30 days</option><option>Last 7 days</option><option>Last 90 days</option></select></label>`) +
+  `<dl class="grid grid-cols-2 lg:grid-cols-4 gap-3">${tiles.map(([l, v, d]) => `<div class="bg-white border border-slate-200 rounded-lg p-4"><dt class="text-xs text-slate-600">${l}</dt><dd class="mt-1 text-2xl font-semibold tabular-nums">${v}</dd><dd class="text-xs text-slate-600">${d}</dd></div>`).join("")}</dl>
+  <section class="mt-4 bg-white border border-slate-200 rounded-lg p-4">
+    <h2 class="text-sm font-semibold">Views per day</h2>
+    <svg viewBox="0 0 300 100" preserveAspectRatio="none" class="mt-3 w-full h-32" role="img" aria-label="Bar chart of daily views for the last 30 days, peak ${max}">
+      ${vals.map((v, i) => `<rect x="${i * 10 + 1}" y="${100 - (v / max) * 96}" width="8" height="${(v / max) * 96}" rx="1" fill="#6366f1"><title>${v} views</title></rect>`).join("")}
+    </svg>
+  </section>
+  ${byProfile}
+  <section class="mt-4 bg-white border border-slate-200 rounded-lg overflow-x-auto">
+    <h2 class="text-sm font-semibold px-4 pt-4">By channel</h2>
+    <table class="mt-2 w-full text-sm"><thead class="text-left text-xs text-slate-600"><tr>${th("Channel")}${isAll() ? th("Profile") : ""}${th("Views", true)}${th("Likes", true)}${th("Comments", true)}${th("Followers", true)}${th("Last sync")}</tr></thead>
+    <tbody class="divide-y divide-slate-200">${chs.map(c => {
+      const s = CH_STATS[c.id];
+      const name = `<td class="px-4 py-2"><span class="flex items-center gap-2 whitespace-nowrap">${badge(c.platform, "w-5 h-5 text-[9px]")}${P[c.platform].name}<span class="text-slate-600">${esc(c.account)}</span></span></td>${isAll() ? `<td class="px-4 py-2">${profTag(c.profile)}</td>` : ""}`;
+      if (c.via === "buffer") return `<tr>${name}<td colspan="5" class="px-4 py-2 text-slate-600 italic">Cannot view metrics while using Buffer</td></tr>`;
+      if (!s) return `<tr>${name}<td colspan="5" class="px-4 py-2 text-slate-600">First sync runs within 1 hour.</td></tr>`;
+      return `<tr>${name}${td(num(s.views))}${td(s.likes)}${td(s.comments)}${td(s.followers)}<td class="px-4 py-2 ${c.health === "reconnect" ? "text-amber-800" : "text-slate-600"}">${s.sync}</td></tr>`;
+    }).join("")}</tbody></table>
+  </section>
+  <section class="mt-4 bg-white border border-slate-200 rounded-lg overflow-x-auto">
+    <h2 class="text-sm font-semibold px-4 pt-4">By post</h2>
+    <table class="mt-2 w-full text-sm"><thead class="text-left text-xs text-slate-600"><tr>${th("Post")}${th("Published")}${th("Views", true)}${th("Likes", true)}${th("Comments", true)}</tr></thead>
+    <tbody class="divide-y divide-slate-200">${published.map(i => { const c = chan(i.ch); return `<tr>
+      <td class="px-4 py-2"><span class="flex items-center gap-2 min-w-[16rem]">${badge(c.platform, "w-5 h-5 text-[9px]")}<span class="truncate">${esc(i.caption)}</span>${isAll() ? profTag(c.profile) : ""}</span></td>
+      <td class="px-4 py-2 whitespace-nowrap text-slate-600">${fmtDay(i.at)}</td>
+      ${c.via === "buffer" || !i.m ? `<td colspan="3" class="px-4 py-2 text-slate-600 italic">Cannot view metrics while using Buffer</td>`
+        : `${td(num(i.m.views))}${td(i.m.likes)}${td(i.m.comments)}`}
+    </tr>`; }).join("") || `<tr><td colspan="5" class="px-4 py-3 text-slate-600">No published posts in ${profLabel()}.</td></tr>`}</tbody></table>
+  </section>`;
+}
+
+/* ---------- Settings ---------- */
+function deleteBody() {
+  const d = db();
+  const scheduled = d.items.filter(i => i.status === "scheduled");
+  const inBuffer = scheduled.filter(i => chan(i.ch)?.via === "buffer").length;
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  if (!st.del) return `<p class="text-sm text-slate-700">This deletes your workspace and everything in it. You cannot undo this.</p>
+    <button data-act="del-open" class="mt-4 rounded-lg border border-red-600 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50">Delete account…</button>`;
+  const lines = [
+    [scheduled.length, `${n(scheduled.length, "scheduled post is", "scheduled posts are")} cancelled and never publish.`],
+    [inBuffer, `${n(inBuffer, "post", "posts")} we queued in Buffer ${inBuffer === 1 ? "is" : "are"} deleted from Buffer. If Buffer cannot delete one, delete it in Buffer yourself.`],
+    [d.channels.length, `${n(d.channels.length, "connected account is", "connected accounts are")} disconnected, and our access to ${d.channels.length === 1 ? "it is" : "each one is"} removed.`],
+    [d.media.length, `${n(d.media.length, "video is", "videos are")} deleted from storage.`],
+    [d.profiles.length, `${n(d.profiles.length, "profile", "profiles")} and all insights history are deleted.`],
+  ].filter(([k]) => k > 0).map(([, t]) => `<li>${t}</li>`).join("");
+  return `<form data-form="delete" novalidate>
+    <div class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+      <p class="font-medium">This cannot be undone. When you delete your account:</p>
+      <ul class="mt-1 list-disc space-y-0.5 pl-5">${lines}<li>Your sign-in email and password are deleted.</li>
+        <li>Posts that are already published stay on the platforms. Delete them there if you want them gone.</li></ul>
+    </div>
+    <label for="del-email" class="mt-4 block text-sm font-medium">Type <span class="font-mono">${EMAIL}</span> to confirm</label>
+    <input id="del-email" name="del-email" autocomplete="off" spellcheck="false" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    <label for="del-pw" class="mt-3 block text-sm font-medium">Password</label>
+    <input id="del-pw" name="del-pw" type="password" autocomplete="current-password" ${st.delError ? 'aria-invalid="true" aria-describedby="del-err"' : ""} class="mt-1 w-full rounded-lg border ${st.delError ? "border-red-600" : "border-slate-300"} px-3 py-2 text-sm">
+    ${st.delError ? `<p id="del-err" class="mt-1 text-xs text-red-700">${st.delError}</p>` : ""}
+    <div class="mt-4 flex flex-wrap justify-end gap-2">
+      <button type="button" data-act="del-cancel" class="${btnSecondary}">Cancel</button>
+      <button id="del-submit" disabled class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">Delete account permanently</button>
+    </div>
+  </form>`;
+}
+function settingsPage() {
+  const section = (id, title, desc, body, danger = false) => `<section aria-labelledby="set-${id}" class="mb-6 rounded-lg border ${danger ? "border-red-300" : "border-slate-200"} bg-white">
+    <div class="border-b ${danger ? "border-red-200" : "border-slate-200"} px-5 py-4"><h2 id="set-${id}" class="font-semibold ${danger ? "text-red-700" : ""}">${title}</h2>
+      ${desc ? `<p class="mt-0.5 text-sm text-slate-600">${desc}</p>` : ""}</div>
+    <div class="px-5 py-4">${body}</div></section>`;
+  return pageHead("Settings") + `<div class="max-w-2xl">
+    ${section("appearance", "Appearance", "How the app looks on this device.",
+      `<div class="flex items-center justify-between gap-4"><div><p id="dark-label" class="text-sm font-medium">Dark mode</p><p class="text-xs text-slate-600">Uses dark colors. Saved on this device.</p></div>${themeSwitch(false)}</div>`)}
+    ${section("account", "Account", "",
+      `<dl class="text-sm"><div class="flex flex-wrap justify-between gap-2"><dt class="text-slate-600">Email</dt><dd class="font-medium">${EMAIL}</dd></div></dl>
+       <div class="mt-4 flex flex-wrap gap-2"><a href="#/reset" class="${btnSecondary}">Reset password</a><button data-act="signout" class="${btnSecondary}">Sign out</button></div>`)}
+    ${section("delete", "Delete account", "Permanently delete your account and all its data.", deleteBody(), true)}
+  </div>`;
+}
+
+/* ---------- Profile switchers (one per variant) ---------- */
+function profileOptions(cls, activeCls) {
+  const opt = (id, label, dot, count) => `<li><button data-act="profile" data-v="${id}" aria-pressed="${st.profile === id}" class="w-full flex items-center gap-2 rounded-md px-3 py-1.5 text-sm ${st.profile === id ? activeCls : cls}">${dot}<span class="flex-1 text-left truncate">${label}</span><span class="text-xs opacity-70">${count}</span></button></li>`;
+  return opt("all", "All profiles", allDot(), db().channels.length) + db().profiles.map(p => opt(p.id, esc(p.name), profDot(p.id), channelsIn(p.id).length)).join("");
+}
+function profileListA() {
+  if (!db().profiles.length) return "";
+  return `<div class="mt-6"><h2 class="px-3 text-xs font-semibold uppercase tracking-wide text-slate-600">Profiles</h2>
+    <ul class="mt-2 space-y-0.5" aria-label="Show profile">${profileOptions("text-slate-700 hover:bg-slate-100", "bg-slate-900 text-white")}</ul></div>`;
+}
+function profileMenuB() {
+  if (!db().profiles.length) return "";
+  return `<div class="relative" data-pmenu><button data-act="pmenu" aria-expanded="${st.pmenu}" aria-haspopup="menu" class="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50">
+      ${isAll() ? allDot() : profDot(st.profile)}<span class="max-w-[7rem] truncate">${profLabel()}</span>${icon("chevron", "w-4 h-4 text-slate-500")}</button>
+    ${st.pmenu ? `<ul class="absolute left-0 top-11 z-30 w-56 rounded-lg border border-slate-200 bg-white p-1 shadow-lg" aria-label="Show profile">${profileOptions("text-slate-700 hover:bg-slate-100", "bg-indigo-50 text-indigo-800 font-medium")}</ul>` : ""}</div>`;
+}
+function profileRailC() {
+  if (!db().profiles.length) return "";
+  const ring = on => (on ? "ring-2 ring-white ring-offset-2 ring-offset-slate-900" : "opacity-80 hover:opacity-100");
+  return `<ul class="hidden md:flex flex-col items-center gap-2 mb-3 pb-3 border-b border-slate-700 w-full" aria-label="Show profile">
+    <li><button data-act="profile" data-v="all" aria-pressed="${isAll()}" title="All profiles" class="grid place-items-center w-10 h-10 rounded-xl text-[11px] font-semibold bg-slate-600 text-white ${ring(isAll())}">All</button></li>
+    ${db().profiles.map(p => `<li><button data-act="profile" data-v="${p.id}" aria-pressed="${st.profile === p.id}" title="${esc(p.name)}" class="grid place-items-center w-10 h-10 rounded-full text-sm font-semibold text-white ${PC[p.color].solid} ${ring(st.profile === p.id)}"><span class="sr-only">Profile: </span>${esc(p.name.slice(0, 2))}</button></li>`).join("")}
+  </ul>`;
+}
+function profileChipsC() {
+  if (!db().profiles.length) return "";
+  const chip = (id, label, dot) => `<button data-act="profile" data-v="${id}" aria-pressed="${st.profile === id}" class="flex items-center gap-1.5 shrink-0 rounded-full px-3 py-1 text-sm ${st.profile === id ? "bg-slate-900 text-white" : "bg-white border border-slate-300 text-slate-700"}">${dot}${label}</button>`;
+  return `<div class="md:hidden flex gap-2 overflow-x-auto px-4 py-2 bg-white border-b border-slate-200" role="group" aria-label="Show profile">
+    ${chip("all", "All", allDot())}${db().profiles.map(p => chip(p.id, esc(p.name), profDot(p.id))).join("")}</div>`;
+}
+
+/* ---------- Shells ---------- */
+function acctMenu(pos) {
+  return `<div data-acct role="menu" aria-label="Account" class="absolute ${pos} z-30 w-56 rounded-lg border border-slate-200 bg-white p-1 shadow-lg text-slate-900">
+    <p class="truncate px-2 py-2 text-sm font-medium border-b border-slate-200 mb-1">${EMAIL}</p>
+    <a href="#/settings" role="menuitem" class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-slate-100">${icon("settings", "w-4 h-4")}Settings</a>
+    <button data-act="signout" role="menuitem" class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100">${icon("signout", "w-4 h-4")}Sign out</button></div>`;
+}
+function themeSwitch(label = true, onDark = false) {
+  return `<button data-act="theme" role="switch" aria-checked="${st.dark}" class="inline-flex items-center gap-3 text-sm ${label ? "w-full justify-between" : ""} ${onDark ? "text-slate-300" : "text-slate-700"}">
+    ${label ? `<span>Dark mode</span>` : `<span class="sr-only">Dark mode</span>`}
+    <span class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${st.dark ? "bg-indigo-500" : "bg-slate-300"}" aria-hidden="true">
+      <span class="absolute left-0.5 grid h-5 w-5 place-items-center rounded-full bg-[#ffffff] text-[#334155] shadow transition-transform ${st.dark ? "translate-x-5" : ""}">${icon(st.dark ? "moon" : "sun", "w-3 h-3")}</span>
+    </span></button>`;
+}
+function acctButton(cls, pos) {
+  return `<div class="relative" data-acct><button data-act="acct" aria-expanded="${st.acct}" aria-haspopup="menu" class="${cls}"><span class="sr-only">Account menu</span>Y</button>${st.acct ? acctMenu(pos) : ""}</div>`;
+}
+
+function shellA(r, body) {
+  return `<div class="min-h-screen md:flex">
+    <header class="md:hidden flex items-center justify-between bg-white border-b border-slate-200 px-4 h-14">${logo()}
+      <button data-act="menu" aria-expanded="${st.menu}" aria-controls="sidenav" class="p-2 rounded-md hover:bg-slate-100">${icon(st.menu ? "close" : "menu")}<span class="sr-only">Menu</span></button></header>
+    <nav id="sidenav" aria-label="Main" class="${st.menu ? "flex" : "hidden"} md:flex flex-col md:w-60 md:shrink-0 md:h-screen md:sticky md:top-0 md:overflow-y-auto bg-white border-b md:border-b-0 md:border-r border-slate-200 px-3 py-4">
+      <div class="hidden md:block px-2 mb-6">${logo()}</div>
+      ${visChannels().length ? `<button data-act="compose" class="${btnPrimary} w-full mb-4">${icon("plus", "w-4 h-4")}New post</button>` : ""}
+      <ul class="space-y-1">${NAV.map(([k, l]) => `<li><a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium ${k === r ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-100"}">${icon(k)}${l}</a></li>`).join("")}</ul>
+      ${profileListA()}
+      <div class="relative mt-6 md:mt-auto border-t border-slate-200 pt-3" data-acct>
+        <button data-act="acct" aria-expanded="${st.acct}" aria-haspopup="menu" class="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-slate-100 ${r === "settings" ? "bg-slate-100" : ""}">
+          <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-200 text-sm font-semibold" aria-hidden="true">Y</span>
+          <span class="min-w-0 flex-1 truncate text-sm font-medium"><span class="sr-only">Account menu, </span>${EMAIL}</span>
+          ${icon("chevron", `w-4 h-4 shrink-0 text-slate-500 transition-transform ${st.acct ? "" : "rotate-180"}`)}
+        </button>
+        ${st.acct ? acctMenu("bottom-full left-0 right-0 mb-1 w-auto") : ""}
+      </div>
+    </nav>
+    <main class="flex-1 min-w-0 px-4 md:px-8 py-6 pb-32">${body}</main>
+  </div>`;
+}
+
+function shellB(r, body) {
+  return `<header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 h-14 flex items-center gap-3 md:gap-6">${logo()}
+      ${profileMenuB()}
+      <nav aria-label="Main" class="hidden md:flex self-stretch gap-1">${NAV.map(([k, l]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex items-center px-3 text-sm font-medium border-b-2 ${k === r ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-700 hover:text-slate-900"}">${l}</a>`).join("")}</nav>
+      <div class="ml-auto flex items-center gap-2">
+        ${acctButton("grid place-items-center w-9 h-9 rounded-full bg-slate-200 text-sm font-semibold hover:bg-slate-300", "right-0 top-11")}
+        <button data-act="menu" aria-expanded="${st.menu}" aria-controls="topnav-m" class="md:hidden p-2 rounded-md hover:bg-slate-100">${icon(st.menu ? "close" : "menu")}<span class="sr-only">Menu</span></button>
+      </div>
+    </div>
+    ${st.menu ? `<nav id="topnav-m" aria-label="Main" class="md:hidden border-t border-slate-200 px-4 py-2"><ul>${NAV.map(([k, l]) => `<li><a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="block py-2 text-sm font-medium ${k === r ? "text-indigo-700" : "text-slate-700"}">${l}</a></li>`).join("")}</ul></nav>` : ""}
+  </header>
+  <main class="max-w-6xl mx-auto px-4 py-6 pb-32">${body}</main>`;
+}
+
+function shellC(r, body) {
+  return `<div class="min-h-screen md:flex">
+    <nav aria-label="Main" class="fixed bottom-0 inset-x-0 z-20 bg-slate-900 text-slate-300 flex justify-around px-2 py-1 md:sticky md:top-0 md:h-screen md:w-20 md:flex-col md:justify-start md:items-center md:gap-1 md:py-4 md:overflow-y-auto">
+      <a href="#/queue" class="hidden md:grid place-items-center w-10 h-10 mb-3 rounded-lg bg-indigo-500 text-white font-semibold" aria-label="Scheduler home">S</a>
+      ${profileRailC()}
+      ${NAV.map(([k, l]) => `<a href="#/${k}" ${k === r ? 'aria-current="page"' : ""} class="flex flex-col items-center gap-0.5 w-16 py-1.5 rounded-lg text-[11px] ${k === r ? "bg-slate-700 text-white" : "hover:text-white hover:bg-slate-800"}">${icon(k)}${l}</a>`).join("")}
+      ${visChannels().length ? `<button data-act="compose" class="hidden md:grid place-items-center mt-3 w-10 h-10 rounded-lg bg-indigo-500 text-white hover:bg-indigo-400" aria-label="New post">${icon("plus")}</button>` : ""}
+      <div class="hidden md:flex flex-col items-center gap-3 mt-auto pt-3">${acctButton("grid place-items-center w-10 h-10 rounded-full bg-slate-700 text-sm font-semibold text-white hover:bg-slate-600", "left-12 bottom-0")}</div>
+    </nav>
+    <div class="flex-1 min-w-0">
+      <header class="md:hidden h-14 bg-white border-b border-slate-200 flex items-center justify-between px-4">${logo()}
+        <div class="flex items-center gap-3">${acctButton("grid place-items-center w-9 h-9 rounded-full bg-slate-200 text-sm font-semibold", "right-0 top-11")}</div></header>
+      ${profileChipsC()}
+      <main class="px-4 md:px-6 py-6 pb-44 md:pb-32">${body}</main>
+    </div>
+  </div>`;
+}
+
+/* ---------- Auth ---------- */
+function field(id, label, type, extra = "") {
+  const err = st.errors[id];
+  return `<div class="mt-4"><label for="${id}" class="block text-sm font-medium">${label}</label>
+    <input id="${id}" name="${id}" type="${type}" value="${esc(st.form[id] || "")}" ${err ? `aria-invalid="true" aria-describedby="${id}-err"` : ""} ${extra}
+      class="mt-1 w-full rounded-lg border ${err ? "border-red-600" : "border-slate-300"} px-3 py-2 text-sm">
+    ${err ? `<p id="${id}-err" class="mt-1 text-xs text-red-700">${err}</p>` : ""}</div>`;
+}
+function authPage(r) {
+  const n = st.notice;
+  const box = (h, inner, foot) => `<main class="min-h-screen grid place-items-center px-4 py-10"><div class="w-full max-w-sm">
+    <div class="fixed top-4 right-4">${themeSwitch(false)}</div>
+    <div class="flex justify-center">${logo()}</div>
+    <div class="mt-6 bg-white border border-slate-200 rounded-xl p-6 shadow-sm"><h1 class="text-xl font-semibold">${h}</h1>
+      ${n ? `<div role="${n.type === "error" ? "alert" : "status"}" class="mt-3 rounded-md p-3 text-sm ${n.type === "error" ? "bg-red-50 text-red-800" : n.type === "ok" ? "bg-emerald-50 text-emerald-900" : "bg-indigo-50 text-indigo-900"}">${n.text}</div>` : ""}
+      ${inner}</div>
+    <p class="mt-4 text-center text-sm text-slate-600">${foot}</p>
+    <p class="mt-6 rounded-md border border-dashed border-slate-300 p-2 text-xs text-slate-600">Prototype: password <code>wrong</code> shows the sign-in error. <code>taken@example.com</code> shows the "already registered" error.</p>
+  </div></main>`;
+  if (r === "signup") return box("Create your account", `<form data-form="signup" novalidate>
+      ${field("email", "Email", "email", 'autocomplete="email"')}${field("password", "Password", "password", 'autocomplete="new-password"')}
+      ${st.errors.password ? "" : `<p class="mt-1 text-xs text-slate-600">At least 12 characters.</p>`}
+      <button class="${btnPrimary} w-full mt-6">Create account</button></form>`,
+    `Already have an account? <a href="#/signin" class="font-medium text-indigo-700 underline">Sign in</a>`);
+  if (r === "reset") return box("Reset your password", `<form data-form="reset" novalidate>
+      <p class="mt-2 text-sm text-slate-600">We email you a link. It works once and expires in 1 hour.</p>
+      ${field("email", "Email", "email", 'autocomplete="email"')}
+      <button class="${btnPrimary} w-full mt-6">Send reset link</button></form>`,
+    `<a href="#/signin" class="font-medium text-indigo-700 underline">Back to sign in</a>`);
+  return box("Sign in", `<form data-form="signin" novalidate>
+      ${field("email", "Email", "email", 'autocomplete="email"')}${field("password", "Password", "password", 'autocomplete="current-password"')}
+      <div class="mt-2 text-right"><a href="#/reset" class="text-sm text-indigo-700 underline">Forgot password?</a></div>
+      <button class="${btnPrimary} w-full mt-4">Sign in</button></form>`,
+    `New here? <a href="#/signup" class="font-medium text-indigo-700 underline">Create an account</a>`);
+}
+
+/* ---------- Modals ---------- */
+function dialog(id, title, inner, wide = false) {
+  return `<div class="fixed inset-0 z-40 bg-slate-900/40 flex items-end md:items-center justify-center md:p-6" data-act="close-bg">
+    <div role="dialog" aria-modal="true" aria-labelledby="${id}" class="bg-white w-full ${wide ? "md:max-w-3xl" : "md:max-w-lg"} rounded-t-2xl md:rounded-2xl max-h-[92vh] overflow-y-auto shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-200 px-5 py-3"><h2 id="${id}" class="text-lg font-semibold">${title}</h2>
+        <button data-act="close" class="p-1.5 rounded-md hover:bg-slate-100" aria-label="Close">${icon("close")}</button></div>
+      ${inner}</div></div>`;
+}
+function detailModal(i) {
+  const m = mediaById(i.media), c = chan(i.ch);
+  const row = (k, v) => `<div class="flex justify-between gap-4 py-1.5"><dt class="text-slate-600">${k}</dt><dd class="text-right">${v}</dd></div>`;
+  return dialog("detail-title", "Post details", `<div class="p-5">
+    <div class="flex gap-4">${thumb(m, "w-16 h-24")}<div class="min-w-0"><p class="text-sm">${esc(i.caption)}</p><p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">${chanLine(i)}</p><div class="mt-2">${statusPill(i.status)}</div></div></div>
+    ${itemWarning(i)}
+    <dl class="mt-4 text-sm divide-y divide-slate-100">
+      ${row("Profile", `<span class="inline-flex items-center gap-1.5">${profDot(c.profile)}${esc(prof(c.profile).name)}</span>`)}
+      ${row("Scheduled for", `${fmtDay(i.at)}, ${fmtTime(i.at)}`)}
+      ${row("Video", m ? `${esc(m.name)} (${dur(m.sec)})` : "-")}
+      ${row("Sent through", c.via === "buffer" ? "Buffer" : `${P[c.platform].name} API`)}
+      ${row("Job id", `<code class="text-xs">publish:${i.id}:v1</code>`)}
+      ${row("Job status", `<code class="text-xs">${STATUS[i.status][3]}</code>`)}
+      ${i.attempts ? row("Attempts", i.attempts) : ""}
+    </dl>
+    <div class="mt-5 flex flex-wrap justify-end gap-2">
+      ${i.status === "scheduled" ? `<button data-act="cancel-post" data-id="${i.id}" class="${btnSecondary}">Cancel post</button><button data-act="close" class="${btnPrimary}">Reschedule</button>` : ""}
+      ${i.status === "failed" ? `<button data-act="retry" data-id="${i.id}" class="${btnPrimary}">Retry now</button>` : ""}
+      ${["published", "publishing", "cancelled"].includes(i.status) ? `<button data-act="close" class="${btnSecondary}">Close</button>` : ""}
+    </div></div>`);
+}
+function composerChecks() {
+  const c = st.c, m = mediaById(c.media);
+  return c.chans.map(id => {
+    const ch = chan(id), pl = ch.platform;
+    let r = m ? check(m, pl, c.caption) : { ok: false, msg: "Pick a video" };
+    if (r.ok && ch.health === "reconnect") r = { ok: false, msg: `Reconnect ${P[pl].name} (${esc(ch.account)}) first` };
+    if (r.ok && ch.via === "buffer" && queuedOn(id) >= 10) r = { ok: false, msg: `Buffer queue for ${esc(ch.account)} is full (10 of 10)` };
+    return `<li class="flex items-center gap-2 text-xs ${r.ok ? "text-emerald-800" : "text-red-700"}">${icon(r.ok ? "check" : "warn", "w-3.5 h-3.5")}${r.msg}${r.ok ? ` · ${c.caption.length}/${LIM[pl].chars}` : ""}</li>`;
+  }).join("");
+}
+function composerModal() {
+  const c = st.c;
+  const ready = db().media.filter(m => m.uploading == null && m.profile === c.profile);
+  return dialog("composer-title", "New post", `<form data-form="composer" novalidate>
+    <fieldset class="px-5 pt-5"><legend class="text-sm font-medium">Profile</legend>
+      <div class="mt-2 flex flex-wrap gap-2">${db().profiles.map(p => `<label class="cursor-pointer">
+        <input type="radio" name="cprofile" value="${p.id}" ${c.profile === p.id ? "checked" : ""} class="peer sr-only">
+        <span class="flex items-center gap-1.5 rounded-full border border-slate-300 px-3 py-1 text-sm peer-checked:border-slate-900 peer-checked:bg-slate-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500">${profDot(p.id)}${esc(p.name)}</span></label>`).join("")}</div>
+    </fieldset>
+    <div class="grid md:grid-cols-2 gap-6 p-5">
+      <div>
+        <fieldset><legend class="text-sm font-medium">Video</legend>
+          ${ready.length ? `<div class="mt-2 grid grid-cols-4 gap-2">${ready.map(m => `<label class="relative cursor-pointer">
+            <input type="radio" name="media" value="${m.id}" ${c.media === m.id ? "checked" : ""} class="peer sr-only">
+            <div class="aspect-[3/4] rounded-md bg-gradient-to-br ${m.grad} ring-offset-2 peer-checked:ring-2 peer-checked:ring-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-400 grid place-items-end p-1"><span class="rounded bg-black/70 px-1 text-[10px] text-white">${dur(m.sec)}</span></div>
+            <span class="mt-1 block truncate text-[11px] text-slate-600">${esc(m.name)}</span></label>`).join("")}</div>`
+          : `<p class="mt-2 text-sm text-slate-600">No videos in this profile. Upload one on the Media page.</p>`}
+        </fieldset>
+        <label for="caption" class="mt-4 block text-sm font-medium">Caption</label>
+        <textarea id="caption" name="caption" rows="5" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">${esc(c.caption)}</textarea>
+      </div>
+      <div>
+        <fieldset><legend class="text-sm font-medium">Channels</legend>
+          <ul class="mt-2 space-y-1">${channelsIn(c.profile).map(ch => `<li><label class="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50">
+            <input type="checkbox" name="chans" value="${ch.id}" ${c.chans.includes(ch.id) ? "checked" : ""} class="w-4 h-4 accent-indigo-600">
+            ${badge(ch.platform, "w-5 h-5 text-[9px]")}<span>${P[ch.platform].name}</span><span class="flex-1 truncate text-xs text-slate-600">${esc(ch.account)}</span>${ch.via === "buffer" ? `<span class="text-[11px] text-slate-600">via Buffer</span>` : ""}</label></li>`).join("") || `<li class="text-sm text-slate-600">No channels in this profile.</li>`}</ul>
+        </fieldset>
+        <ul id="checks" class="mt-3 space-y-1" aria-live="polite">${composerChecks()}</ul>
+        <fieldset class="mt-4"><legend class="text-sm font-medium">When</legend>
+          <div class="mt-2 flex gap-2"><label class="sr-only" for="date">Date</label><input id="date" name="date" type="date" value="${c.date}" class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm">
+          <label class="sr-only" for="time">Time</label><input id="time" name="time" type="time" value="${c.time}" class="w-28 rounded-lg border border-slate-300 px-3 py-2 text-sm"></div>
+        </fieldset>
+        ${c.error ? `<p role="alert" class="mt-3 text-sm text-red-700">${c.error}</p>` : ""}
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
+      <button type="button" data-act="close" class="${btnSecondary}">Cancel</button>
+      <button class="${btnPrimary}">Schedule</button></div>
+  </form>`, true);
+}
+
+/* ---------- Prototype bar ---------- */
+function protoBar(r) {
+  return `<div role="region" aria-label="Prototype controls" class="fixed left-1/2 -translate-x-1/2 ${st.variant === "C" && PROTECTED.includes(r) ? "bottom-20 md:bottom-4" : "bottom-4"} z-50 w-max max-w-[calc(100vw-1rem)] rounded-2xl bg-black text-white shadow-2xl ring-1 ring-white/20 px-2 py-1.5 text-xs">
+    <div class="flex flex-wrap items-center justify-center gap-1">
+      <button data-act="prev" class="px-2 py-1 rounded hover:bg-white/20" aria-label="Previous variant">←</button>
+      <span class="font-semibold px-1">${st.variant} · ${VARIANTS[st.variant]}</span>
+      <button data-act="next" class="px-2 py-1 rounded hover:bg-white/20" aria-label="Next variant">→</button>
+      <span class="w-px h-4 bg-white/30 mx-1"></span>
+      <button data-act="data" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20">Data: ${st.data === "empty" ? "Empty (app-shell)" : "Populated (all modules)"}</button>
+      <button data-act="reset-proto" class="px-2 py-1 rounded hover:bg-white/20">Reset</button>
+    </div>
+    ${r === "channels" && db().channels.length ? `<div class="mt-1 flex flex-wrap items-center justify-center gap-1 border-t border-white/20 pt-1"><span class="px-1 text-white/70">Account settings (side panel):</span>
+      ${[["dropdowns", "Drop-downs"], ["cards", "Option cards + Move"]].map(([k, l]) => `<button data-act="sview" data-v="${k}" aria-pressed="${st.sview === k}" class="rounded px-2 py-1 ${st.sview === k ? "bg-[#ffffff] font-semibold text-[#000000]" : "hover:bg-white/20"}">${l}</button>`).join("")}</div>` : ""}
+    <p class="text-center text-[10px] text-white/70 font-mono pt-0.5">variant=${st.variant} sview=${st.sview} theme=${st.dark ? "dark" : "light"} data=${st.data} profile=${st.profile} route=/${r} signedIn=${st.signedIn} posts=${visItems().length}/${db().items.length} channels=${visChannels().length}/${db().channels.length} · ${esc(st.lastAction)}</p>
+  </div>`;
+}
+
+/* ---------- Render ---------- */
+function render() {
+  let r = route();
+  if (!PROTECTED.includes(r) && !AUTH.includes(r)) r = "queue";
+  if (PROTECTED.includes(r) && !st.signedIn) {
+    st.next = r; st.notice = { type: "info", text: `Sign in to continue to ${PAGE_LABEL[r]}.` };
+    history.replaceState(null, "", location.search + "#/signin"); r = "signin";
+  }
+  const page = { channels: channelsPage, queue: queuePage, media: mediaPage, insights: insightsPage, settings: settingsPage }[r];
+  document.getElementById("app").innerHTML = page ? ({ A: shellA, B: shellB, C: shellC })[st.variant](r, page()) : authPage(r);
+  const md = st.modal;
+  document.getElementById("modal").innerHTML = (r === "channels" ? drawer() : "") + (!md ? "" : md.type === "composer" ? composerModal() : detailModal(db().items.find(i => i.id === md.id)));
+  document.getElementById("proto").innerHTML = protoBar(r);
+}
+
+function cycle(d) {
+  const keys = Object.keys(VARIANTS);
+  st.variant = keys[(keys.indexOf(st.variant) + d + keys.length) % keys.length];
+  setParam("variant", st.variant); st.menu = false; st.acct = false; st.pmenu = false;
+  act(`variant -> ${st.variant}`); render();
+}
+function openComposer(day, chId) {
+  const profile = chId ? chan(chId).profile : !isAll() ? st.profile : db().profiles[0].id;
+  st.c = { profile, media: null, caption: "", chans: chId ? [chId] : [], date: day || "2026-12-04", time: "10:00", error: null };
+  st.modal = { type: "composer" }; act("opened composer"); render();
+  document.getElementById("caption")?.focus();
+}
+
+window.addEventListener("hashchange", () => {
+  st.menu = false; st.acct = false; st.pmenu = false; st.upick = false; st.errors = {}; st.saved = null; st.drawer = null; st.del = false; st.delError = null;
+  if (PROTECTED.includes(route())) st.notice = null;
+  act(`route -> /${route()}`); render();
+});
+
+document.addEventListener("click", e => {
+  let dirty = false;
+  if (st.acct && !e.target.closest("[data-acct]")) { st.acct = false; dirty = true; }
+  if (st.pmenu && !e.target.closest("[data-pmenu]")) { st.pmenu = false; dirty = true; }
+  if (st.upick && !e.target.closest("[data-upick]")) { st.upick = false; dirty = true; }
+  const el = e.target.closest("[data-act]");
+  if (!el) { if (dirty) render(); return; }
+  const a = el.dataset.act;
+  if (a === "close-bg" && e.target !== el) { if (dirty) render(); return; }
+  const items = db().items;
+  switch (a) {
+    case "prev": return cycle(-1);
+    case "next": return cycle(1);
+    case "data": st.data = st.data === "empty" ? "populated" : "empty"; setParam("data", st.data); st.profile = "all"; setParam("profile", "all"); st.modal = null; st.drafts = {}; st.saved = null; act(`data -> ${st.data}`); break;
+    case "reset-proto": Object.assign(FULL, seed()); st.signedIn = true; st.modal = null; st.qf = "all"; st.week = 0; st.drafts = {}; st.saved = null; st.del = false; if (!prof(st.profile)) st.profile = "all"; act("reset sample data"); break;
+    case "theme": st.dark = !st.dark; document.documentElement.classList.toggle("dark", st.dark); try { localStorage.setItem("proto-theme", st.dark ? "dark" : "light"); } catch (err) {} act(`theme -> ${st.dark ? "dark" : "light"}`); break;
+    case "del-open": st.del = true; st.delError = null; setTimeout(() => document.getElementById("del-email")?.focus()); break;
+    case "del-cancel": st.del = false; st.delError = null; act("delete account cancelled"); break;
+    case "menu": st.menu = !st.menu; break;
+    case "acct": st.acct = !st.acct; break;
+    case "pmenu": st.pmenu = !st.pmenu; break;
+    case "upick": st.upick = !st.upick; break;
+    case "profile": setProfile(el.dataset.v); break;
+    case "signout": st.signedIn = false; st.acct = false; st.next = null; st.form = {}; st.notice = { type: "ok", text: "You are signed out." }; act("signed out"); history.replaceState(null, "", location.search + "#/signin"); break;
+    case "qf": st.qf = el.dataset.v; act(`filter -> ${st.qf}`); break;
+    case "week": st.week += Number(el.dataset.v); act(`week offset ${st.week}`); break;
+    case "compose": return openComposer(el.dataset.day, el.dataset.ch);
+    case "detail": st.modal = { type: "detail", id: el.dataset.id }; act(`opened ${el.dataset.id}`); break;
+    case "close": case "close-bg": st.modal = null; break;
+    case "cancel-post": { const i = items.find(x => x.id === el.dataset.id); i.status = "cancelled"; st.modal = null; act(`${i.id} cancelled (row updated, job terminated)`); break; }
+    case "retry": {
+      const i = items.find(x => x.id === el.dataset.id); i.status = "publishing"; i.attempts = 1; delete i.error; act(`${i.id} retry -> publishing`);
+      setTimeout(() => { i.status = "published"; i.m = { views: 0, likes: 0, comments: 0 }; act(`${i.id} -> published`); render(); }, 2000);
+      break;
+    }
+    case "new-profile": st.newProfile = !st.newProfile; if (st.newProfile) setTimeout(() => document.getElementById("pname")?.focus()); break;
+    case "ch-edit": st.drawer = { type: "channel", id: el.dataset.ch }; act(`opened ${el.dataset.ch}`); break;
+    case "connect-open": st.drawer = { type: "connect", profile: el.dataset.profile || (isAll() ? db().profiles[0].id : st.profile), platform: el.dataset.platform || null }; act("opened connect"); break;
+    case "drawer-close": st.drawer = null; st.moveOpen = null; break;
+    case "connect": {
+      const { profile, platform } = st.drawer;
+      const p = prof(profile);
+      FULL.channels.push({ id: "c" + Date.now(), platform, profile, account: `@${p.name.toLowerCase().replace(/\W+/g, "")}.example`, via: el.dataset.via, health: "ok" });
+      st.drawer = null; st.saved = `Connected ${P[platform].name} to ${p.name}${el.dataset.via === "buffer" ? " through Buffer" : ""}.`;
+      act(`connected ${platform} to ${profile} via ${el.dataset.via}`); break;
+    }
+    case "disconnect": { const c = chan(el.dataset.ch); if (st.drawer?.id === c.id) st.drawer = null; FULL.channels = FULL.channels.filter(x => x.id !== c.id); FULL.items = FULL.items.filter(i => i.ch !== c.id); act(`disconnected ${c.platform} ${c.account}`); break; }
+    case "reconnect": chan(el.dataset.ch).health = "ok"; act(`reconnected ${el.dataset.ch}`); break;
+    case "move-open": st.moveOpen = st.moveOpen === el.dataset.ch ? null : el.dataset.ch; break;
+    case "sview": st.sview = el.dataset.v; setParam("sview", st.sview); act(`account settings -> ${st.sview}`); break;
+    case "draft-cancel": st.moveOpen = null; delete st.drafts[el.dataset.ch]; act(`discarded changes to ${el.dataset.ch}`); break;
+    case "draft-save": {
+      const c = chan(el.dataset.ch), d = st.drafts[c.id] || {};
+      const msgs = [];
+      if (d.profile) msgs.push(`moved to ${prof(d.profile).name}`);
+      if (d.via) msgs.push(`now publishes with ${d.via === "buffer" ? "Buffer" : P[c.platform].name + " API"}`);
+      Object.assign(c, d); delete st.drafts[c.id]; st.moveOpen = null;
+      st.saved = `Saved. ${P[c.platform].name} ${c.account} ${msgs.join(" and ")}.`;
+      act(`saved ${c.id}: ${JSON.stringify(d)}`); break;
+    }
+    case "upload": {
+      const m = { id: "m" + Date.now(), profile: el.dataset.profile, name: "new-clip.mp4", sec: 58, res: "1080×1920", mb: 47, grad: "from-violet-500 to-fuchsia-600", uploading: 0 };
+      FULL.media.unshift(m); st.upick = false; act(`upload to ${m.profile} started`);
+      const t = setInterval(() => { m.uploading = Math.min(100, m.uploading + 20); if (m.uploading >= 100) { clearInterval(t); delete m.uploading; act("upload done, probed 0:58"); } render(); }, 500);
+      break;
+    }
+    default: return;
+  }
+  render();
+});
+
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.dataset.change === "via" || el.dataset.change === "move") {
+    const c = chan(el.dataset.ch), key = el.dataset.change === "via" ? "via" : "profile";
+    const d = { ...(st.drafts[c.id] || {}), [key]: el.value };
+    Object.keys(d).forEach(k => { if (d[k] === c[k]) delete d[k]; });
+    if (Object.keys(d).length) st.drafts[c.id] = d; else delete st.drafts[c.id];
+    st.saved = null;
+    act(`draft ${c.id}: ${JSON.stringify(d)} (not saved)`); render();
+    document.getElementById(el.id)?.focus(); return;
+  }
+  if ((el.name === "dprofile" || el.name === "dplatform") && st.drawer?.type === "connect") {
+    st.drawer[el.name === "dprofile" ? "profile" : "platform"] = el.value; render();
+    document.querySelector(`input[name="${el.name}"][value="${el.value}"]`)?.focus(); return;
+  }
+  if (st.modal?.type === "composer") {
+    if (el.name === "cprofile") { st.c.profile = el.value; st.c.media = null; st.c.chans = []; st.c.error = null; act(`composer profile -> ${el.value}`); render(); return; }
+    if (el.name === "media") st.c.media = el.value;
+    if (el.name === "chans") st.c.chans = [...document.querySelectorAll('input[name="chans"]:checked')].map(x => x.value);
+    if (el.name === "date") st.c.date = el.value;
+    if (el.name === "time") st.c.time = el.value;
+    document.getElementById("checks").innerHTML = composerChecks();
+  }
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "del-email" || e.target.id === "del-pw") {
+    const ok = document.getElementById("del-email").value.trim() === EMAIL && document.getElementById("del-pw").value.length > 0;
+    document.getElementById("del-submit").disabled = !ok;
+  }
+  if (e.target.id === "caption" && st.c) { st.c.caption = e.target.value; document.getElementById("checks").innerHTML = composerChecks(); }
+  const f = e.target.form?.dataset.form;
+  if (f && f !== "composer" && f !== "profile") st.form[e.target.name] = e.target.value;
+});
+
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  const f = e.target.dataset.form;
+  const email = (st.form.email || "").trim(), pw = st.form.password || "";
+  st.errors = {}; st.notice = null;
+  if (f === "signin") {
+    if (pw === "wrong" || !email || !pw) { st.notice = { type: "error", text: "Email or password is incorrect." }; act("sign-in rejected"); }
+    else { st.signedIn = true; st.form = {}; act("signed in"); const n = st.next || "queue"; st.next = null; go(n); return; }
+  } else if (f === "signup") {
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) st.errors.email = "Enter a valid email address.";
+    else if (email === "taken@example.com") st.errors.email = 'An account with this email already exists. <a href="#/signin" class="underline">Sign in instead</a>.';
+    if (pw.length < 12) st.errors.password = "Use at least 12 characters.";
+    if (!Object.keys(st.errors).length) { st.signedIn = true; st.data = "empty"; setParam("data", "empty"); st.profile = "all"; setParam("profile", "all"); st.form = {}; act("signed up, workspace created"); go("queue"); return; }
+    act("sign-up rejected");
+  } else if (f === "reset") {
+    st.notice = { type: "ok", text: `If an account exists for ${esc(email || "that email")}, we sent a reset link. It expires in 1 hour.` }; act("reset link sent (logged by mail stub)");
+  } else if (f === "delete") {
+    const pw = document.getElementById("del-pw").value;
+    if (document.getElementById("del-email").value.trim() !== EMAIL || !pw) return;
+    if (pw === "wrong") { st.delError = "Password is incorrect."; act("delete rejected: wrong password"); render(); return; }
+    Object.assign(FULL, EMPTY, { profiles: [], channels: [], media: [], items: [] });
+    st.del = false; st.delError = null; st.signedIn = false; st.drafts = {}; st.profile = "all"; setParam("profile", "all"); st.form = {};
+    st.notice = { type: "ok", text: "Your account and all its data were deleted." };
+    act("account deleted (Reset restores sample data)");
+    history.replaceState(null, "", location.search + "#/signin"); render(); return;
+  } else if (f === "profile") {
+    const name = e.target.pname.value.trim();
+    if (name) {
+      const colors = Object.keys(PC);
+      const id = name.toLowerCase().replace(/\W+/g, "-") + "-" + Date.now().toString(36);
+      FULL.profiles.push({ id, name, color: colors[FULL.profiles.length % colors.length] });
+      st.newProfile = false; setProfile(id); act(`created profile ${name}`);
+    }
+  } else if (f === "composer") {
+    const c = st.c;
+    if (!c.media || !c.chans.length) c.error = "Pick a video and at least one channel.";
+    else if (document.querySelector("#checks .text-red-700")) c.error = "Fix the problems marked above.";
+    else {
+      c.chans.forEach(ch => FULL.items.push({ id: "p" + Date.now() + ch, at: `${c.date}T${c.time}`, ch, media: c.media, caption: c.caption || "(no caption)", status: "scheduled" }));
+      act(`scheduled ${c.chans.length} post(s) in ${c.profile} for ${c.date} ${c.time}`); st.modal = null; st.c = null; st.qf = "all";
+      if (route() !== "queue") { go("queue"); return; }
+    }
+  }
+  render();
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && st.drawer && !st.modal) { st.drawer = null; render(); return; }
+  if (e.key === "Escape" && (st.modal || st.acct || st.menu || st.pmenu || st.upick)) { st.modal = null; st.acct = false; st.menu = false; st.pmenu = false; st.upick = false; render(); return; }
+  if (e.target.closest("input, textarea, select, [contenteditable]")) return;
+  if (e.key === "ArrowLeft") cycle(-1);
+  if (e.key === "ArrowRight") cycle(1);
+});
+
+render();
+</script>
+</body>
+</html>

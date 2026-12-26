@@ -1,0 +1,22 @@
+{
+	"name": "@app/media",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./testing": "./testing/index.ts",
+		"./testing/source": "./testing/source.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@app/connections": "workspace:*",
+		"@app/db": "workspace:*",
+		"@app/workspace": "workspace:*",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@app/testing": "workspace:*"
+	}
+}

@@ -1,0 +1,24 @@
+{
+	"name": "@app/connections",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./result-codes": "./src/oauth/result-codes.ts",
+		"./testing": "./testing/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@app/db": "workspace:*",
+		"@app/jobs": "workspace:*",
+		"@atproto-labs/handle-resolver": "0.4.12",
+		"@atproto/jwk-webcrypto": "0.3.5",
+		"@atproto/oauth-client": "0.10.1",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@app/testing": "workspace:*"
+	}
+}

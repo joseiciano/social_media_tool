@@ -1,0 +1,27 @@
+{
+	"name": "@app/scheduler",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./post-options-model": "./src/post-options-model.ts",
+		"./queue-window": "./src/queue-window.ts",
+		"./schedule-window": "./src/schedule-window.ts",
+		"./register-video-usage": "./src/register-video-usage.ts",
+		"./registrations": "./src/registrations.ts",
+		"./testing": "./testing/support.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@app/connections": "workspace:*",
+		"@app/db": "workspace:*",
+		"@app/jobs": "workspace:*",
+		"@app/media": "workspace:*",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@app/testing": "workspace:*"
+	}
+}

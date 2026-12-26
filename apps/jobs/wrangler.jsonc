@@ -1,0 +1,77 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "app-jobs",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-08-04",
+	"compatibility_flags": ["nodejs_compat"],
+	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "app-media" }],
+	"kv_namespaces": [
+		{ "binding": "HEARTBEAT_KV", "id": "00000000000000000000000000000000" }
+	],
+	"triggers": { "crons": ["*/5 * * * *", "7 * * * *"] },
+	"workflows": [
+		{
+			"name": "noop-workflow",
+			"binding": "NOOP_WORKFLOW",
+			"class_name": "NoopWorkflow",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		},
+		{
+			"name": "account-deletion",
+			"binding": "ACCOUNT_DELETION_WORKFLOW",
+			"class_name": "AccountDeletionWorkflow",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		},
+		{
+			"name": "credential-release",
+			"binding": "CREDENTIAL_RELEASE_WORKFLOW",
+			"class_name": "CredentialReleaseWorkflow",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		},
+		{
+			"name": "credential-expiry",
+			"binding": "CREDENTIAL_EXPIRY_WORKFLOW",
+			"class_name": "CredentialExpiryWorkflow",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		},
+		{
+			"name": "publish-post",
+			"binding": "PUBLISH_POST_WORKFLOW",
+			"class_name": "PublishPostWorkflow",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		},
+		{
+			"name": "channel-metrics",
+			"binding": "CHANNEL_METRICS_WORKFLOW",
+			"class_name": "ChannelMetricsWorkflow",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		},
+		{
+			"name": "post-metrics",
+			"binding": "POST_METRICS_WORKFLOW",
+			"class_name": "PostMetricsWorkflow",
+			"default_retention": {
+				"success_retention": "30 days",
+				"error_retention": "30 days"
+			}
+		}
+	]
+}
